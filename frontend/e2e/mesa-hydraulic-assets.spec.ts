@@ -246,9 +246,7 @@ test("Guardar una curva invalida la preparación visible aunque no cambien los e
     }),
   );
   const fixture = await openMesa(page, "Curva y preparación");
-  await page
-    .getByText("Preparar ejecución hidráulica", { exact: true })
-    .click();
+  await page.getByText("Preparar ejecución", { exact: true }).click();
   await page
     .getByLabel("Versión fuente de la red")
     .selectOption(String(fixture.version.id));
@@ -502,9 +500,7 @@ test("Completar embalse y central permite promover y ejecutar sus resultados en 
   await page
     .getByRole("button", { name: "Preparar versión en la mesa", exact: true })
     .click({ timeout: 5000 });
-  await page
-    .getByText("Preparar ejecución hidráulica", { exact: true })
-    .click();
+  await page.getByText("Preparar ejecución", { exact: true }).click();
   await page
     .getByLabel("Versión fuente de la red")
     .selectOption(String(version.id));

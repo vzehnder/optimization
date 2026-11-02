@@ -168,7 +168,7 @@ export function MesaExecution({
     <section className="mesa-execution" aria-label="Ejecución del caso">
       <div className="mesa-execution-summary">
         <details className="mesa-execution-form">
-          <summary>Preparar ejecución eléctrica</summary>
+          <summary>Preparar ejecución</summary>
           {enabled ? (
             <form
               onSubmit={(event) => {

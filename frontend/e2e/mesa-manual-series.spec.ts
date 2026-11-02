@@ -285,7 +285,7 @@ test("Editar un apoyo sin vínculo conserva la preparación eléctrica validada"
       },
     }),
   );
-  await page.getByText("Preparar ejecución eléctrica", { exact: true }).click();
+  await page.getByText("Preparar ejecución", { exact: true }).click();
   await page
     .getByRole("button", { name: "Validar preparación", exact: true })
     .click();

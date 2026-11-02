@@ -96,7 +96,7 @@ test("Ejecución eléctrica valida, recupera el mismo run al recargar y consulta
   await expect(
     demand.getByRole("cell", { name: "15", exact: true }),
   ).toBeVisible();
-  await page.getByText("Preparar ejecución eléctrica", { exact: true }).click();
+  await page.getByText("Preparar ejecución", { exact: true }).click();
   await page.getByLabel("Inicio de ejecución").fill("2026-10-20T00:00");
   await page
     .getByLabel("Fin de ejecución (exclusivo)")
@@ -284,7 +284,7 @@ test("Cambiar fechas o guardar una entrada exige volver a validar la ejecución"
     });
   });
   await openPersonalMesa(page, "Revalidar ejecución", false, true);
-  await page.getByText("Preparar ejecución eléctrica", { exact: true }).click();
+  await page.getByText("Preparar ejecución", { exact: true }).click();
   const validate = page.getByRole("button", {
     name: "Validar preparación",
     exact: true,

@@ -171,7 +171,7 @@ test("las fechas de ejecución ajustan todos los gráficos y restablecen el zoom
   const dialog = page.getByRole("dialog", { name: "Configurar vista" });
   await dialog.getByLabel("Título").fill("Otra vista");
   await dialog.getByRole("button", { name: "Aplicar", exact: true }).click();
-  await page.getByText("Preparar ejecución eléctrica", { exact: true }).click();
+  await page.getByText("Preparar ejecución", { exact: true }).click();
   const charts = page.locator(".mesa-chart");
   await expect(charts).toHaveCount(2);
   const area = charts.first().locator(".mesa-chart-hit-area");

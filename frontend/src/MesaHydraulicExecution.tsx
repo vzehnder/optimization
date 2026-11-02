@@ -96,7 +96,18 @@ export function MesaHydraulicExecution({
     refetchOnWindowFocus: false,
     retry: false,
   });
-  const [form, setForm] = useState<Preparation | null>(null);
+  const [form, setForm] = useState<Preparation>(() => ({
+    case_id: caseId,
+    source_scenario_version_id: 0,
+    range_start: "",
+    range_end: "",
+    resolution_hours: 1,
+    objective: "market_value",
+    terminal_water_values_usd_per_hm3: {},
+    mip_rel_gap: 0.0001,
+    price_signal_key: "price_usd_per_mwh",
+    price_time_series_set_id: null,
+  }));
   const [prepared, setPrepared] = useState<{
     preview: Preview;
     request: RunRequest;
@@ -108,7 +119,7 @@ export function MesaHydraulicExecution({
   const run = state.data?.run;
   const active = !!run && ["queued", "running"].includes(run.status);
   const source = sources.data?.sources.find(
-    (s) => s.id === form?.source_scenario_version_id,
+    (s) => s.id === form.source_scenario_version_id,
   );
   const signature = JSON.stringify([
     caseRevision,
@@ -124,9 +135,9 @@ export function MesaHydraulicExecution({
   const executed = run?.materialized_lineage?.mesa_hydraulic_execution;
 
   function change(changes: Partial<Preparation>) {
-    const next = form ? { ...form, ...changes } : null;
+    const next = { ...form, ...changes };
     setForm(next);
-    if (next && ("range_start" in changes || "range_end" in changes)) {
+    if ("range_start" in changes || "range_end" in changes) {
       const range = executionChartRange({ ...next, timezone: "UTC" });
       if (range) onRangeChange(range);
     }
@@ -135,31 +146,28 @@ export function MesaHydraulicExecution({
   }
   function selectSource(id: number) {
     const chosen = sources.data?.sources.find((s) => s.id === id);
-    onRangeChange(
-      chosen ? executionChartRange({ ...chosen, timezone: "UTC" }) : null,
-    );
+    const next = chosen
+      ? {
+          case_id: caseId,
+          source_scenario_version_id: id,
+          range_start: form.range_start || chosen.range_start,
+          range_end: form.range_end || chosen.range_end,
+          resolution_hours: chosen.resolution_hours,
+          objective: form.objective,
+          terminal_water_values_usd_per_hm3:
+            chosen.terminal_water_values_usd_per_hm3,
+          mip_rel_gap: chosen.mip_rel_gap,
+          price_signal_key: form.price_signal_key,
+          price_time_series_set_id: form.price_time_series_set_id,
+        }
+      : { ...form, source_scenario_version_id: 0 };
+    onRangeChange(executionChartRange({ ...next, timezone: "UTC" }));
     setPrepared(null);
     setError("");
-    setForm(
-      chosen
-        ? {
-            case_id: caseId,
-            source_scenario_version_id: id,
-            range_start: chosen.range_start,
-            range_end: chosen.range_end,
-            resolution_hours: chosen.resolution_hours,
-            objective: "market_value",
-            terminal_water_values_usd_per_hm3:
-              chosen.terminal_water_values_usd_per_hm3,
-            mip_rel_gap: chosen.mip_rel_gap,
-            price_signal_key: "price_usd_per_mwh",
-            price_time_series_set_id: null,
-          }
-        : null,
-    );
+    setForm(next);
   }
   async function validate() {
-    if (busy.current || !form) return;
+    if (busy.current || !source) return;
     busy.current = true;
     setPending(true);
     setError("");
@@ -215,7 +223,7 @@ export function MesaHydraulicExecution({
       })),
   );
   const incompatibleWater =
-    form?.objective === "energy" &&
+    form.objective === "energy" &&
     Object.values(form.terminal_water_values_usd_per_hm3 ?? {}).some(
       (v) => v > 0,
     );
@@ -226,12 +234,45 @@ export function MesaHydraulicExecution({
     >
       <div className="mesa-execution-summary">
         <details className="mesa-execution-form">
-          <summary>Preparar ejecución hidráulica</summary>
+          <summary>Preparar ejecución</summary>
           <p>
-            Red v3 · Entradas de la versión fuente. Los cambios actuales del
-            diagrama o de la variante requieren otra versión promovida para
-            participar en esta ejecución.
+            Elige el período y la versión de la red que quieres ejecutar. Puedes
+            indicar las fechas antes de seleccionar la versión; si las dejas
+            vacías, se completan con su cobertura.
           </p>
+          <details>
+            <summary>Qué son las versiones y qué hace cada botón</summary>
+            <p>
+              Una versión es una copia guardada e inmutable de la red, sus
+              parámetros y sus series de entrada. La ejecución utiliza las
+              entradas de la versión fuente que selecciones. Cambiar la variante
+              de la mesa no sustituye esa versión. Para ejecutar cambios
+              posteriores, incorpóralos en una nueva versión validada y
+              promovida desde el diagrama hidráulico. «v3» identifica el formato
+              del modelo, no el número de versión.
+            </p>
+            <ul>
+              <li>
+                <strong>Actualizar versiones:</strong> vuelve a consultar la
+                lista disponible; no crea una versión ni incorpora cambios.
+              </li>
+              <li>
+                <strong>Validar red hidráulica:</strong> comprueba las entradas
+                y la cobertura del período, adapta las series a la resolución
+                elegida y muestra una vista previa. No ejecuta el cálculo.
+              </li>
+              <li>
+                <strong>Ejecutar red hidráulica:</strong> guarda una nueva
+                versión con las entradas y opciones validadas e inicia el
+                cálculo. Si cambias la preparación, debes volver a validar.
+              </li>
+              <li>
+                <strong>Ver avance y log hidráulico:</strong> muestra el estado
+                y los mensajes del cálculo. Al completarse, «Ver resultados
+                hidráulicos en la mesa» carga sus resultados en los gráficos.
+              </li>
+            </ul>
+          </details>
           {sources.isPending && (
             <p role="status">Cargando versiones de la red…</p>
           )}
@@ -245,8 +286,9 @@ export function MesaHydraulicExecution({
           )}
           {sources.data?.sources.length === 0 && (
             <p role="status">
-              No hay versiones v3. Valida y promueve la red desde el diagrama
-              hidráulico del escenario.
+              No hay versiones de la red disponibles. Puedes indicar las fechas,
+              pero para validar y ejecutar debes crear una versión: valida y
+              promueve la red desde el diagrama hidráulico del escenario.
             </p>
           )}
           <form
@@ -259,11 +301,11 @@ export function MesaHydraulicExecution({
               <label>
                 Versión fuente de la red
                 <select
-                  value={form?.source_scenario_version_id ?? ""}
+                  value={form.source_scenario_version_id || ""}
                   required
                   onChange={(e) => selectSource(Number(e.target.value))}
                 >
-                  <option value="">Selecciona una versión v3</option>
+                  <option value="">Selecciona una versión de la red</option>
                   {sources.data?.sources.map((s) => (
                     <option key={s.id} value={s.id}>
                       Versión {s.version_number} · #{s.id}
@@ -274,30 +316,36 @@ export function MesaHydraulicExecution({
               <button type="button" onClick={() => void sources.refetch()}>
                 Actualizar versiones
               </button>
-              {form && (
+              <label>
+                Inicio de ejecución (UTC)
+                <input
+                  type="datetime-local"
+                  required
+                  value={form.range_start.slice(0, 16)}
+                  onChange={(e) =>
+                    change({
+                      range_start: e.target.value
+                        ? `${e.target.value}:00Z`
+                        : "",
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Fin de ejecución (exclusivo, UTC)
+                <input
+                  type="datetime-local"
+                  required
+                  value={form.range_end.slice(0, 16)}
+                  onChange={(e) =>
+                    change({
+                      range_end: e.target.value ? `${e.target.value}:00Z` : "",
+                    })
+                  }
+                />
+              </label>
+              {source && (
                 <>
-                  <label>
-                    Inicio hidráulico (UTC)
-                    <input
-                      type="datetime-local"
-                      required
-                      value={form.range_start.slice(0, 16)}
-                      onChange={(e) =>
-                        change({ range_start: `${e.target.value}:00Z` })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Fin hidráulico exclusivo (UTC)
-                    <input
-                      type="datetime-local"
-                      required
-                      value={form.range_end.slice(0, 16)}
-                      onChange={(e) =>
-                        change({ range_end: `${e.target.value}:00Z` })
-                      }
-                    />
-                  </label>
                   <label>
                     Resolución hidráulica (horas)
                     <input
@@ -394,8 +442,24 @@ export function MesaHydraulicExecution({
                 </>
               )}
             </fieldset>
+            {!source && sources.data && sources.data.sources.length > 0 && (
+              <p role="status">
+                Selecciona una versión de la red para habilitar la validación.
+                Las fechas que indiques se conservarán.
+              </p>
+            )}
+            <p>
+              Fechas en UTC. El fin es exclusivo: para incluir un día completo,
+              termina a las 00:00 del día siguiente. Los gráficos se ajustan al
+              período elegido.
+            </p>
             {source && (
               <>
+                <p>
+                  Se ejecutarán las entradas guardadas en la versión
+                  seleccionada. Los cambios posteriores necesitan una nueva
+                  versión.
+                </p>
                 <p>
                   Fuente #{source.id} · Cobertura: {source.range_start} →{" "}
                   {source.range_end} · [inicio, fin exclusivo), UTC. Resolución
@@ -503,7 +567,7 @@ export function MesaHydraulicExecution({
               <button
                 type="submit"
                 disabled={
-                  !form || pending || editing || active || incompatibleWater
+                  !source || pending || editing || active || incompatibleWater
                 }
               >
                 Validar red hidráulica

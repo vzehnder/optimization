@@ -88,7 +88,7 @@ class MesaHydraulicExecutionTests(unittest.TestCase):
             "timezone": "UTC", "resolution_hours": 1,
         })
         self.assertEqual(response.status_code, 400, response.text)
-        self.assertIn("Preparar ejecución hidráulica", response.json()["detail"])
+        self.assertIn("Preparar ejecución", response.json()["detail"])
         self.assertNotIn("missing required bindings", response.text)
         self.assertEqual(self.store.list_scenario_runs(self.fixture["scenario"]["id"]), [])
 
