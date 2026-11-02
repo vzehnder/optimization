@@ -154,13 +154,21 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
         const series = visible.filter((entry) => entry.axis === axis);
         const units = [...new Set(series.map((entry) => entry.series.unit))];
         const values = series.flatMap((entry) => entry.points);
-        const min = values.reduce((value, p) => Math.min(value, p.value), 0);
-        const max = values.reduce((value, p) => Math.max(value, p.value), 0);
-        const padding = (max - min || 1) * 0.08;
+        const initialValue = values[0]?.value ?? 0;
+        const min = values.reduce(
+          (value, p) => Math.min(value, p.value),
+          initialValue,
+        );
+        const max = values.reduce(
+          (value, p) => Math.max(value, p.value),
+          initialValue,
+        );
+        // Constant series still need a nonzero range, including when all values are zero.
+        const padding = (max - min || Math.abs(max) || 1) * 0.08;
         return {
           axis,
           units,
-          min: min < 0 ? min - padding : 0,
+          min: min >= 0 ? Math.max(0, min - padding) : min - padding,
           max: max + padding,
           active: series.length > 0,
           hasValues: values.length > 0,
