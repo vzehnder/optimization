@@ -237,7 +237,7 @@ class MesaEditingApiTests(unittest.TestCase):
         series = next(c["series"] for c in mesa["components"] if c["entity_id"] == "load_north")
         self.assertEqual(series["binding_state"], "valid_pinned")
         self.assertFalse(series["editable"])
-        self.assertEqual(self.save(edit).status_code, 400)
+        self.assertEqual(self.save(edit).status_code, 409)
 
     def test_the_same_edit_contract_supports_canonical_renewable_and_inflow_inputs(self):
         for hydraulic in (False, True):

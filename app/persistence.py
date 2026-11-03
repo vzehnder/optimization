@@ -439,6 +439,9 @@ class AnalystStore:
             initialize_preferences(self)
             from app.component_rules import RuleRepository
             RuleRepository(self)
+            from app.variant_revisions import initialize, migrate_existing
+            initialize(self)
+            migrate_existing(self)
         except Exception:
             self.close()
             raise
@@ -12369,6 +12372,10 @@ class AnalystStore:
             results.append(result)
             observations.append(observation)
         request_hash = binding_request_hash(normalized)
+        if getattr(self, "_variant_revisions_ready", False):
+            from app.variant_revisions import ensure_revision
+            saved_revision = ensure_revision(self, scenario_id, variant_id)
+            observations.append({"variant_revision_id": saved_revision["id"] if saved_revision else None})
         commit_etag = binding_commit_etag(
             normalized,
             observations,
@@ -13026,6 +13033,8 @@ class AnalystStore:
                     new_revision = current["observed_bindings_revision"] + int(
                         structural_mutation
                     )
+                    from app.variant_revisions import record_binding_change
+                    record_binding_change(self, scenario_id, variant_id, actor_user["email"])
                     response = {
                         "outcome": "created",
                         "batch_id": batch_id,
@@ -20919,8 +20928,12 @@ class AnalystStore:
                         {"binding_id": b["binding_id"], "linkable_object_id": b["object"]["id"]}
                         for b in bindings["items"] if b["status"] == "active"
                     ]})
-                    return save_edit(self, scenario_id=scenario_id, object_id=object_id,
-                                     signal_key=signal_key, payload=payload, actor_user=actor_user)
+                    from app.variant_revisions import ensure_revision, assert_revision, current
+                    ensure_revision(self, scenario_id, payload.variant_id)
+                    assert_revision(self, payload.variant_id, payload.expected.variant_revision_id)
+                    result = save_edit(self, scenario_id=scenario_id, object_id=object_id,
+                                       signal_key=signal_key, payload=payload, actor_user=actor_user)
+                    return {**result, "variant_revision_id": current(self, payload.variant_id)["id"]}
                 finally:
                     self._mesa_transaction_active = False
 
@@ -28719,6 +28732,9 @@ class AnalystStore:
     ) -> dict[str, Any]:
         with self._lock, self._run_materialization_transaction():
             source_variant = self.get_case_input_variant_for_case(case_id, source_variant_id)
+            from app.variant_revisions import clone_revision
+            scenario_id = self.connection.execute("SELECT scenario_id FROM optimization_cases WHERE id = ?", (case_id,)).fetchone()["scenario_id"]
+            self._lock_canonical_run_inputs(variant_id=source_variant_id)
             clone = self.create_case_input_variant(
                 case_id=case_id, display_name=display_name, created_by=created_by, commit=False,
             )
@@ -28731,6 +28747,7 @@ class AnalystStore:
             if getattr(self, "component_rule_repository", None):
                 from app.rule_library import clone_rules
                 clone_rules(self.component_rule_repository, source_variant_id, clone["id"], created_by, rule_object_map)
+            clone_revision(self, scenario_id, source_variant_id, clone["id"], created_by)
             return clone
 
     def create_operator_console(
@@ -31470,8 +31487,22 @@ class AnalystStore:
         time_series_set_id: int,
         created_by: str = "internal_analyst",
         commit: bool = True,
+        expected_variant_revision_id: int | None = None,
     ) -> dict[str, Any]:
         self._require_no_legacy_mutation_pause("upsert_case_time_series_binding")
+        if commit and getattr(self, "_variant_revisions_ready", False):
+            from app.variant_revisions import current, assert_revision, record_binding_change
+            if current(self, case_input_variant_id):
+                with self._lock, self._run_materialization_transaction():
+                    self._lock_canonical_run_inputs(variant_id=case_input_variant_id)
+                    assert_revision(self, case_input_variant_id, expected_variant_revision_id)
+                    result = self.upsert_case_time_series_binding(case_input_variant_id=case_input_variant_id,
+                        signal_key=signal_key, entity_type=entity_type, entity_id=entity_id,
+                        time_series_set_id=time_series_set_id, created_by=created_by, commit=False)
+                    scenario = self.connection.execute("""SELECT c.scenario_id FROM optimization_cases c
+                        JOIN case_input_variants v ON v.case_id = c.id WHERE v.id = ?""", (case_input_variant_id,)).fetchone()
+                    revision = record_binding_change(self, scenario["scenario_id"], case_input_variant_id, created_by)
+                    return {**result, "variant_revision_id": revision["id"]}
         now = utc_now_iso()
         normalized_entity_type = normalize_optional_text(entity_type)
         normalized_entity_id = normalize_optional_text(entity_id)
@@ -31537,7 +31568,23 @@ class AnalystStore:
             self.connection.commit()
         return self._get_case_time_series_binding(int(cursor.lastrowid))
 
-    def bind_case_time_series_from_legacy_alias(
+    def bind_case_time_series_from_legacy_alias(self, *, expected_variant_revision_id=None, **kwargs):
+        from app.variant_revisions import current, assert_revision
+        variant_id = kwargs["case_input_variant_id"]
+        with self._lock, self._run_materialization_transaction():
+            self._lock_canonical_run_inputs(variant_id=variant_id)
+            if current(self, variant_id):
+                assert_revision(self, variant_id, expected_variant_revision_id)
+            nested = getattr(self, "_mesa_transaction_active", False)
+            self._mesa_transaction_active = True
+            try:
+                result = self._bind_case_time_series_from_legacy_alias(**kwargs)
+                revision = current(self, variant_id)
+                return {**result, "variant_revision_id": revision["id"] if revision else None}
+            finally:
+                self._mesa_transaction_active = nested
+
+    def _bind_case_time_series_from_legacy_alias(
         self,
         *,
         scenario_id: int,
@@ -31848,7 +31895,10 @@ class AnalystStore:
                     }
                 )
         try:
-            base = self._generate_base_system_case_for_variant(scenario_id)
+            from app.variant_revisions import current, model_for_revision
+            revision = current(self, variant_id)
+            base = (model_for_revision(self, revision) if revision and revision["configuration"].get("base_scenario_version_id")
+                    else self._generate_base_system_case_for_variant(scenario_id))
             required = discover_required_signals(base, separate_grid_prices=protected)
             model_status = "available"
         except (KeyError, DraftGenerationError):

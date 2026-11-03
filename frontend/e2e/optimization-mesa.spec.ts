@@ -89,9 +89,7 @@ test("Ejecución eléctrica valida, recupera el mismo run al recargar y consulta
     .getByLabel("Motivo del cambio")
     .fill("Preparar ejecución eléctrica");
   await editor.getByLabel("Confirmo el alcance de esta edición").check();
-  await editor
-    .getByRole("button", { name: "Guardar entrada", exact: true })
-    .click();
+  await editor.getByRole("button", { name: /Guardar cambios en/ }).click();
   await expect(editor).not.toBeVisible();
   await expect(
     demand.getByRole("cell", { name: "15", exact: true }),
@@ -319,9 +317,7 @@ test("Cambiar fechas o guardar una entrada exige volver a validar la ejecución"
   await expect(execute).toBeDisabled();
   await editor.getByLabel("Motivo del cambio").fill("Corrección para ejecutar");
   await editor.getByLabel("Confirmo el alcance de esta edición").check();
-  await editor
-    .getByRole("button", { name: "Guardar entrada", exact: true })
-    .click();
+  await editor.getByRole("button", { name: /Guardar cambios en/ }).click();
   await expect(editor).not.toBeVisible();
   await expect(
     demand.getByRole("cell", { name: "15", exact: true }),
@@ -370,9 +366,7 @@ test("Edición de demanda guarda una revisión y la recupera en tabla y gráfico
     path: testInfo.outputPath("mesa-edicion-390.png"),
     fullPage: true,
   });
-  await editor
-    .getByRole("button", { name: "Guardar entrada", exact: true })
-    .click();
+  await editor.getByRole("button", { name: /Guardar cambios en/ }).click();
   await expect(editor).not.toBeVisible();
   await expect(
     page.getByText(/Entrada guardada.*pendiente de revalidación/),
@@ -469,10 +463,8 @@ test("Conflicto de entrada conserva el borrador y permite comparar la revisión 
   expect(saved.status()).toBe(201);
   await editor.getByLabel("Motivo del cambio").fill("Mi borrador");
   await editor.getByLabel("Confirmo el alcance de esta edición").check();
-  await editor
-    .getByRole("button", { name: "Guardar entrada", exact: true })
-    .click();
-  await expect(editor.getByRole("alert")).toContainText("La entrada cambió");
+  await editor.getByRole("button", { name: /Guardar cambios en/ }).click();
+  await expect(editor.getByRole("alert")).toContainText("La variante cambió");
   await expect(editor.getByLabel("Valor del intervalo 2 (MW)")).toHaveValue(
     "99",
   );
@@ -490,7 +482,7 @@ test("Conflicto de entrada conserva el borrador y permite comparar la revisión 
     "15",
   );
   await expect(
-    editor.getByRole("button", { name: "Guardar entrada", exact: true }),
+    editor.getByRole("button", { name: /Guardar cambios en/ }),
   ).toBeDisabled();
 });
 
@@ -518,12 +510,12 @@ test("Edición valida números y protege la navegación a otro contexto", async 
   await value.fill("texto");
   await expect(editor.getByRole("alert")).toContainText("número finito");
   await expect(
-    editor.getByRole("button", { name: "Guardar entrada" }),
+    editor.getByRole("button", { name: /Guardar cambios en/ }),
   ).toBeDisabled();
   await value.fill("-1");
   await editor.getByLabel("Motivo del cambio").fill("Revisar valor");
   await editor.getByLabel("Confirmo el alcance de esta edición").check();
-  await editor.getByRole("button", { name: "Guardar entrada" }).click();
+  await editor.getByRole("button", { name: /Guardar cambios en/ }).click();
   await expect(editor.getByRole("alert")).toContainText(
     "Valor inválido en intervalo 2",
   );
@@ -560,14 +552,10 @@ test("Una pérdida de conexión conserva la edición y permite reintentar", asyn
   await editor.getByLabel("Motivo del cambio").fill("Corrección sin conexión");
   await editor.getByLabel("Confirmo el alcance de esta edición").check();
   await page.context().setOffline(true);
-  await editor
-    .getByRole("button", { name: "Guardar entrada", exact: true })
-    .click();
+  await editor.getByRole("button", { name: /Guardar cambios en/ }).click();
   await expect(editor.getByRole("alert")).toBeVisible();
   await page.context().setOffline(false);
-  await editor
-    .getByRole("button", { name: "Guardar entrada", exact: true })
-    .click();
+  await editor.getByRole("button", { name: /Guardar cambios en/ }).click();
   await expect(editor).not.toBeVisible();
   await expect(
     panel.getByRole("cell", { name: "15", exact: true }),

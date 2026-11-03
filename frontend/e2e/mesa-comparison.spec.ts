@@ -102,9 +102,7 @@ test("Comparar conserva entradas congeladas y sincroniza antes, después y delta
   await editor.getByLabel("Valor del intervalo 1 (MW)").fill("12");
   await editor.getByLabel("Motivo del cambio").fill("Edición posterior al run");
   await editor.getByLabel("Confirmo el alcance de esta edición").check();
-  await editor
-    .getByRole("button", { name: "Guardar entrada", exact: true })
-    .click();
+  await editor.getByRole("button", { name: /Guardar cambios en/ }).click();
   await expect(editor).not.toBeVisible();
   await expect(
     page.getByText(/Preparación pendiente de revalidación/),

@@ -137,9 +137,7 @@ test("edita el período seleccionado, guarda en la variante y conserva las fecha
     .getByLabel("Motivo del cambio")
     .fill("Corrección de la hora seleccionada");
   await editor.getByLabel("Confirmo el alcance de esta edición").check();
-  await editor
-    .getByRole("button", { name: "Guardar entrada", exact: true })
-    .click();
+  await editor.getByRole("button", { name: /Guardar cambios en/ }).click();
   await expect(editor).not.toBeVisible();
   await expect(table.locator("tbody tr")).toContainText("18");
   const body = await (

@@ -102,6 +102,7 @@ function EditForm({
               reason,
             }),
           });
+          if (blocker.state === "blocked") blocker.proceed();
           onSaved();
         } catch (caught) {
           setError(
@@ -327,7 +328,9 @@ function EditForm({
             conflict
           }
         >
-          {pending ? "Procesando entrada…" : "Guardar entrada"}
+          {pending
+            ? "Procesando entrada…"
+            : `Guardar cambios en «${context.variant_name}»`}
         </button>
         <button
           type="button"

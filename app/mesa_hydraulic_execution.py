@@ -9,12 +9,18 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.hydraulic_simulation import HydraulicSimulationRequest, prepare_hydraulic_simulation
 from app.mesa_execution import digest
 from app.run_progress import read_run_progress
+from app.variant_revisions import (VariantRevisionConflict, ensure_revision, assert_revision,
+    create_execution, lock_execution, replay_receipt)
+from app.variant_preparation import hydraulic_document
+from app.time_series_bindings import BindingMutationError
 
 
 class MesaHydraulicRequest(HydraulicSimulationRequest):
     model_config = ConfigDict(extra="forbid")
     case_id: int = Field(gt=0)
-    source_scenario_version_id: int = Field(gt=0)
+    source_scenario_version_id: int | None = Field(default=None, gt=0)
+    variant_id: int | None = Field(default=None, gt=0)
+    variant_revision_id: int | None = Field(default=None, gt=0)
 
 
 class MesaHydraulicRunRequest(MesaHydraulicRequest):
@@ -70,6 +76,43 @@ def case_context(store, scenario_id, case_id):
 
 def prepare(store, scenario_id, payload):
     case_context(store, scenario_id, payload.case_id)
+    if payload.variant_id is not None:
+        from app.rule_applications import guard_uncompiled_run
+        guard_uncompiled_run(store, variant_id=payload.variant_id)
+        variant = store.get_case_input_variant_for_case(payload.case_id, payload.variant_id)
+        store.assert_case_bindings_executable(scenario_id=scenario_id, variant_id=payload.variant_id)
+        revision = ensure_revision(store, scenario_id, payload.variant_id)
+        if payload.variant_revision_id is not None:
+            assert_revision(store, payload.variant_id, payload.variant_revision_id)
+        source_id = revision["configuration"]["base_scenario_version_id"]
+        if source_id is None:
+            raise ValueError("La variante todavía no tiene base. Elige una red promovida compatible y guarda la asociación.")
+        if payload.source_scenario_version_id is not None and payload.source_scenario_version_id != source_id:
+            raise VariantRevisionConflict("La versión fuente no coincide con la base guardada de la variante.")
+        source = store.get_scenario_version(source_id)
+        if source["scenario_id"] != scenario_id:
+            raise HTTPException(404, "La base de la variante no pertenece al escenario.")
+        document, series, options = hydraulic_document(store, scenario_id, payload.variant_id, revision, payload)
+        for key in ("objective", "mip_rel_gap", "terminal_water_values_usd_per_hm3"):
+            if key in payload.model_fields_set and getattr(payload, key) != options[key]:
+                raise VariantRevisionConflict("Hay cambios de parámetros sin guardar. Guarda o descarta antes de validar.")
+        parameters = revision["configuration"]["parameters"]
+        for key, default in (("price_time_series_set_id", None), ("price_signal_key", "price_usd_per_mwh")):
+            if key in payload.model_fields_set and getattr(payload, key) != parameters.get(key, default):
+                raise VariantRevisionConflict("Hay cambios de CMg sin guardar. Guarda o descarta antes de validar.")
+        metadata = {"kind": "case_input_variant", "input_variant": {"id": variant["id"], "display_name": variant["display_name"]},
+            "variant_revision_id": revision["id"], "variant_base": source_id, "source_scenario_version_id": source_id,
+            "series_bindings": series, "date_range": {"start": document["time_series"][0]["timestamp"],
+                "end": (datetime.fromisoformat(document["time_series"][-1]["timestamp"]) + timedelta(hours=payload.resolution_hours)).isoformat()},
+            "hydraulic_simulation": options,
+            "mesa_hydraulic_execution": {**payload.model_dump(exclude={"expected_preparation_hash", "idempotency_key"}),
+                "variant_revision_id": revision["id"], "source_scenario_version_id": source_id, **options}}
+        fingerprint = digest({"document": document, "metadata": metadata})
+        return document, metadata, {"preparation_hash": fingerprint, "period_count": len(document["time_series"]),
+            "preview_periods": document["time_series"][:12], "generation_metadata": metadata,
+            "variant_revision_id": revision["id"], "base_scenario_version_id": source_id}
+    if payload.source_scenario_version_id is None:
+        raise ValueError("Selecciona una variante de entrada o una versión guardada.")
     source = store.get_scenario_version(payload.source_scenario_version_id)
     if source["scenario_id"] != scenario_id:
         raise HTTPException(404, "La versión fuente no pertenece al escenario.")
@@ -91,10 +134,18 @@ def prepare(store, scenario_id, payload):
 
 def replay(store, scenario_id, payload, actor):
     case_context(store, scenario_id, payload.case_id)
+    if payload.variant_id:
+        store.get_case_input_variant_for_case(payload.case_id, payload.variant_id)
+    accepted = replay_receipt(store, scenario_id, payload, actor)
+    if accepted:
+        return accepted
     for run in store.list_scenario_runs(scenario_id):
         receipt = run.get("materialized_lineage", {}).get("mesa_hydraulic_request", {})
         if receipt.get("key") == payload.idempotency_key and receipt.get("actor_id") == actor.get("id"):
-            if receipt["hash"] != digest(payload.model_dump()):
+            hashes = {digest(payload.model_dump())}
+            if payload.variant_id is None and payload.variant_revision_id is None:
+                hashes.add(digest(payload.model_dump(exclude={"variant_id", "variant_revision_id"})))
+            if receipt["hash"] not in hashes:
                 raise HTTPException(409, "La clave de solicitud ya se usó con otra preparación. Vuelve a validar.")
             return run
     return None
@@ -106,6 +157,8 @@ def register_mesa_hydraulic_execution_routes(app, store, validation_service, que
             return action()
         except KeyError as error:
             raise HTTPException(404, str(error)) from error
+        except (VariantRevisionConflict, BindingMutationError) as error:
+            raise HTTPException(409, str(error)) from error
         except (ValueError, OverflowError) as error:
             raise HTTPException(400, str(error)) from error
 
@@ -126,12 +179,15 @@ def register_mesa_hydraulic_execution_routes(app, store, validation_service, que
         return translated(read)
 
     @app.get("/api/scenarios/{scenario_id}/mesa/hydraulic-execution")
-    def state(scenario_id: int, case_id: int):
+    def state(scenario_id: int, case_id: int, variant_id: int | None = None):
         def read():
             with store._lock:
                 case_context(store, scenario_id, case_id)
+                if variant_id:
+                    store.get_case_input_variant_for_case(case_id, variant_id)
                 run = next((r for r in store.list_scenario_runs(scenario_id)
-                    if r.get("materialized_lineage", {}).get("mesa_hydraulic_execution", {}).get("case_id") == case_id), None)
+                    if r.get("materialized_lineage", {}).get("mesa_hydraulic_execution", {}).get("case_id") == case_id
+                    and (variant_id is None or r.get("materialized_lineage", {}).get("input_variant", {}).get("id") == variant_id)), None)
             return {"run": {**run, "progress": read_run_progress(run, artifact_root)} if run else None}
         return translated(read)
 
@@ -157,8 +213,7 @@ def register_mesa_hydraulic_execution_routes(app, store, validation_service, que
                     raise HTTPException(409, "La preparación cambió. Vuelve a validar antes de ejecutar.")
             validation = validated(document)
             with store._lock, store._run_materialization_transaction():
-                if store.database_backend == "postgresql":
-                    store.connection.execute("SELECT id FROM scenarios WHERE id = ? FOR UPDATE", (scenario_id,)).fetchone()
+                lock_execution(store, scenario_id, payload.variant_id)
                 existing = replay(store, scenario_id, payload, actor)
                 if existing:
                     return existing
@@ -168,22 +223,10 @@ def register_mesa_hydraulic_execution_routes(app, store, validation_service, que
                 _, _, current = prepare(store, scenario_id, payload)
                 if current["preparation_hash"] != payload.expected_preparation_hash:
                     raise HTTPException(409, "La preparación cambió durante la validación. Vuelve a validar.")
-                version = store.create_scenario_version(scenario_id=scenario_id, system_case_json=document,
-                    validation_payload=validation.payload, generation_metadata=metadata,
-                    created_by=actor.get("email", "internal_analyst"), commit=False)
-                try:
-                    layout = store.get_scenario_version_hydraulic_diagram_snapshot(payload.source_scenario_version_id)
-                except KeyError:
-                    layout = None
-                if layout:
-                    store.persist_scenario_version_hydraulic_diagram_snapshot(scenario_version_id=version["id"],
-                        layout_snapshot=layout["layout_snapshot"], source_case_id=layout.get("source_case_id"),
-                        created_by=actor.get("email", "internal_analyst"), commit=False)
-                run = store.create_run(scenario_version_id=version["id"], triggered_by=actor.get("email", "internal_analyst"),
-                    triggered_by_user_id=actor.get("id"), triggered_by_display_name=actor.get("display_name"),
-                    materialized_lineage={**metadata, "preparation_hash": preview["preparation_hash"],
-                        "mesa_hydraulic_request": {"key": payload.idempotency_key, "actor_id": actor.get("id"),
-                            "hash": digest(payload.model_dump())}}, commit=False)
+                run = create_execution(store, scenario_id=scenario_id, case_id=payload.case_id,
+                    variant_id=payload.variant_id, document=document,
+                    metadata={**metadata, "preparation_hash": preview["preparation_hash"]},
+                    validation=validation, payload=payload, actor=actor, source_id=metadata["source_scenario_version_id"])
             queue.enqueue(run["id"])
             return run
         return translated(execute)

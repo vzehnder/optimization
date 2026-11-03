@@ -8822,6 +8822,7 @@ function CaseInputVariantBindingEditor({
   const saveSourcesMutation = useMutation({
     retry: false,
     mutationFn: async () => {
+      let expectedVariantRevision = variantDetail.variant.current_revision_id;
       saveProgress.current = {
         accepted: 0,
         total: requiredSignals.filter(
@@ -8841,13 +8842,20 @@ function CaseInputVariantBindingEditor({
           selectedSetId
         )
           continue;
-        await bindCaseTimeSeries(scenarioId, variantDetail.variant.id, {
-          ...buildRequiredSignalBindingPayload(
-            signal,
-            selectedSetId,
-            selectedSetDetailsById.get(selectedSetId),
-          ),
-        });
+        const receipt = await bindCaseTimeSeries(
+          scenarioId,
+          variantDetail.variant.id,
+          {
+            expected_variant_revision_id: expectedVariantRevision,
+            ...buildRequiredSignalBindingPayload(
+              signal,
+              selectedSetId,
+              selectedSetDetailsById.get(selectedSetId),
+            ),
+          },
+        );
+        expectedVariantRevision =
+          receipt.variant_revision_id ?? expectedVariantRevision;
         saveProgress.current.accepted += 1;
         setConfirmedSetIds((current) => ({
           ...current,

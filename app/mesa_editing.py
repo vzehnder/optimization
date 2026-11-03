@@ -21,6 +21,7 @@ class MesaEditExpected(BaseModel):
     revision_id: int
     content_hash: str
     source_revision_id: int
+    variant_revision_id: int
 
 
 class MesaEditContext(BaseModel):
@@ -50,6 +51,8 @@ class MesaEditRequest(BaseModel):
 
 
 def _edit_source(store, *, scenario_id, case_id, variant_id, object_id, signal_key):
+    from app.variant_revisions import ensure_revision
+    variant_revision = ensure_revision(store, scenario_id, variant_id)
     mesa = read_mesa(store, scenario_id=scenario_id, case_id=case_id, variant_id=variant_id)
     component = next((c for c in mesa["components"] if c["linkable_object_id"] == object_id), None)
     if component is None:
@@ -92,6 +95,7 @@ def _edit_source(store, *, scenario_id, case_id, variant_id, object_id, signal_k
     context = {
         "series": series,
         "expected": {"binding_id": binding["binding_id"], "bindings_revision": collection["meta"]["bindings_revision"],
+                     "variant_revision_id": variant_revision["id"],
                      "revision_id": series["revision_id"], "content_hash": series["content_hash"],
                      "source_revision_id": catalog["current_revision"]["id"]},
         "scope": "local_revision" if reusable else "local_copy",
@@ -129,6 +133,8 @@ def save_edit(store, *, scenario_id, object_id, signal_key, payload, actor_user)
             raise ObjectSeriesError("TS_INGEST_VALIDATION_FAILED",
                 detail=f"Valor inválido en intervalo {index}: respeta los límites de la señal {rules} ({payload.unit}).")
     actor = actor_user["email"]
+    if [p.value for p in payload.points] == [p["value"] for p in context["series"]["points"]]:
+        return {"revision_id": context["series"]["revision_id"], "preparation_status": "pending_validation"}
     root = dict(project_id=project_id, linkable_object_id=object_id)
     if local is None:
         contract = catalog["contract"]

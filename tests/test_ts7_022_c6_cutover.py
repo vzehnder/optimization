@@ -621,7 +621,9 @@ class C6CutoverStateTests(unittest.TestCase):
             canonical["items"][0]["binding_id"], created.json()["binding_id"]
         )
 
-        repeated = self.client.post(route, json=payload)
+        stale = self.client.post(route, json={**payload, "expected_variant_revision_id": created.json()["variant_revision_id"] + 1})
+        self.assertEqual(stale.status_code, 409, stale.text)
+        repeated = self.client.post(route, json={**payload, "expected_variant_revision_id": created.json()["variant_revision_id"]})
         self.assertEqual(repeated.status_code, 201, repeated.text)
         self.assertEqual(repeated.json()["binding_id"], created.json()["binding_id"])
 

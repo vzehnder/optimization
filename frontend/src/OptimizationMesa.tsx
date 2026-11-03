@@ -8,6 +8,9 @@ import { MesaExecution } from "./MesaExecution";
 import { MesaHydraulicExecution } from "./MesaHydraulicExecution";
 import { MesaHydraulicAssets } from "./MesaHydraulicAssets";
 import { MesaHistory } from "./MesaHistory";
+import { MesaVariantSelector } from "./MesaVariantSelector";
+import { MesaVariantParameters } from "./MesaVariantParameters";
+import type { VariantDraft } from "./mesaVariants";
 import { MesaExport } from "./MesaExport";
 import { MesaHelp } from "./MesaHelp";
 import { MesaComparisonRange } from "./MesaComparisonRange";
@@ -349,6 +352,8 @@ function SeriesPanel({
 }
 
 function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
+  const variantDraft = useRef<VariantDraft | null>(null);
+  const [parameterDirty, setParameterDirty] = useState(false);
   const [chartRange, setChartRange] = useState<ChartRange | null>(() =>
     data.context.model_contract === "bess_system_dispatch.v3"
       ? null
@@ -420,6 +425,7 @@ function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
         </Link>
       </nav>
       <div className="mesa-case-execution">
+        <MesaVariantSelector context={context} draft={variantDraft} />
         <MesaHistory
           context={context}
           editing={!!editor || hydraulicEditor || manualCreate}
@@ -429,10 +435,31 @@ function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
           {context.model_contract ?? "Modelo no disponible"}
         </p>
         {context.model_contract !== "bess_system_dispatch.v3" && (
+          <MesaVariantParameters
+            data={data}
+            draftRef={variantDraft}
+            onDirty={setParameterDirty}
+            disabled={!!editor || manualCreate}
+          />
+        )}
+        {context.model_contract === "bess_system_dispatch.v3" && (
+          <button
+            className="mesa-hydraulic-trigger"
+            ref={hydraulicTrigger}
+            type="button"
+            disabled={!!editor || hydraulicEditor}
+            onClick={() => setHydraulicEditor(true)}
+          >
+            Editar activos hidráulicos
+          </button>
+        )}
+        {context.model_contract !== "bess_system_dispatch.v3" && (
           <MesaExecution
             data={data}
             onRangeChange={setChartRange}
-            editing={!!editor || hydraulicEditor || manualCreate}
+            editing={
+              !!editor || hydraulicEditor || manualCreate || parameterDirty
+            }
             onResults={(runId) => {
               void queryClient.invalidateQueries({
                 queryKey: ["optimization-mesa"],
@@ -445,6 +472,7 @@ function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
         )}
         {context.model_contract === "bess_system_dispatch.v3" && (
           <MesaHydraulicExecution
+            draftRef={variantDraft}
             data={data}
             onRangeChange={setChartRange}
             caseRevision={hydraulicRevision}
@@ -458,17 +486,6 @@ function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
               setSearch(next);
             }}
           />
-        )}
-        {context.model_contract === "bess_system_dispatch.v3" && (
-          <button
-            className="mesa-hydraulic-trigger"
-            ref={hydraulicTrigger}
-            type="button"
-            disabled={!!editor || hydraulicEditor}
-            onClick={() => setHydraulicEditor(true)}
-          >
-            Editar activos hidráulicos
-          </button>
         )}
       </div>
       {manualCreate && (

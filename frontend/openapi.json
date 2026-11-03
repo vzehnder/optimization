@@ -672,6 +672,18 @@
             ],
             "title": "Entity Type"
           },
+          "expected_variant_revision_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Variant Revision Id"
+          },
           "signal_key": {
             "minLength": 1,
             "title": "Signal Key",
@@ -3265,6 +3277,17 @@
       },
       "MesaContext": {
         "properties": {
+          "base_scenario_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Scenario Version Id"
+          },
           "case_id": {
             "title": "Case Id",
             "type": "integer"
@@ -3303,6 +3326,17 @@
           "variant_name": {
             "title": "Variant Name",
             "type": "string"
+          },
+          "variant_revision_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Revision Id"
           }
         },
         "required": [
@@ -3381,6 +3415,10 @@
           "source_revision_id": {
             "title": "Source Revision Id",
             "type": "integer"
+          },
+          "variant_revision_id": {
+            "title": "Variant Revision Id",
+            "type": "integer"
           }
         },
         "required": [
@@ -3388,7 +3426,8 @@
           "bindings_revision",
           "revision_id",
           "content_hash",
-          "source_revision_id"
+          "source_revision_id",
+          "variant_revision_id"
         ],
         "title": "MesaEditExpected",
         "type": "object"
@@ -3468,6 +3507,17 @@
       },
       "MesaExecutionPreview": {
         "properties": {
+          "base_scenario_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Scenario Version Id"
+          },
           "model_contract": {
             "title": "Model Contract",
             "type": "string"
@@ -3503,6 +3553,10 @@
           "timezone": {
             "title": "Timezone",
             "type": "string"
+          },
+          "variant_revision_id": {
+            "title": "Variant Revision Id",
+            "type": "integer"
           }
         },
         "required": [
@@ -3513,7 +3567,8 @@
           "timezone",
           "resolution_hours",
           "model_contract",
-          "series_bindings"
+          "series_bindings",
+          "variant_revision_id"
         ],
         "title": "MesaExecutionPreview",
         "type": "object"
@@ -3547,6 +3602,18 @@
             "exclusiveMinimum": 0.0,
             "title": "Variant Id",
             "type": "integer"
+          },
+          "variant_revision_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Revision Id"
           }
         },
         "required": [
@@ -3601,6 +3668,18 @@
             "exclusiveMinimum": 0.0,
             "title": "Variant Id",
             "type": "integer"
+          },
+          "variant_revision_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Revision Id"
           }
         },
         "required": [
@@ -3740,11 +3819,26 @@
             "title": "Case Id",
             "type": "integer"
           },
+          "revisions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Revisions",
+            "type": "array"
+          },
           "runs": {
             "items": {
               "$ref": "#/components/schemas/MesaHistoryRun"
             },
             "title": "Runs",
+            "type": "array"
+          },
+          "unassigned_runs": {
+            "items": {
+              "$ref": "#/components/schemas/MesaHistoryRun"
+            },
+            "title": "Unassigned Runs",
             "type": "array"
           }
         },
@@ -3768,6 +3862,11 @@
           "model_contract": {
             "title": "Model Contract",
             "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
           },
           "range_end": {
             "anyOf": [
@@ -3831,6 +3930,17 @@
               }
             ],
             "title": "Variant Id"
+          },
+          "variant_revision_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Revision Id"
           }
         },
         "required": [
@@ -3940,9 +4050,16 @@
             "type": "number"
           },
           "source_scenario_version_id": {
-            "exclusiveMinimum": 0.0,
-            "title": "Source Scenario Version Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Scenario Version Id"
           },
           "terminal_water_values_usd_per_hm3": {
             "additionalProperties": {
@@ -3951,14 +4068,37 @@
             },
             "title": "Terminal Water Values Usd Per Hm3",
             "type": "object"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "variant_revision_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Revision Id"
           }
         },
         "required": [
           "range_start",
           "range_end",
           "resolution_hours",
-          "case_id",
-          "source_scenario_version_id"
+          "case_id"
         ],
         "title": "MesaHydraulicRequest",
         "type": "object"
@@ -4038,9 +4178,16 @@
             "type": "number"
           },
           "source_scenario_version_id": {
-            "exclusiveMinimum": 0.0,
-            "title": "Source Scenario Version Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Scenario Version Id"
           },
           "terminal_water_values_usd_per_hm3": {
             "additionalProperties": {
@@ -4049,6 +4196,30 @@
             },
             "title": "Terminal Water Values Usd Per Hm3",
             "type": "object"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "variant_revision_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Revision Id"
           }
         },
         "required": [
@@ -4057,7 +4228,6 @@
           "resolution_hours",
           "expected_preparation_hash",
           "case_id",
-          "source_scenario_version_id",
           "idempotency_key"
         ],
         "title": "MesaHydraulicRunRequest",
@@ -4793,6 +4963,28 @@
               }
             ],
             "title": "Timezone"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "variant_revision_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Revision Id"
           }
         },
         "required": [
@@ -7599,6 +7791,59 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VariantSaveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "base_scenario_version_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Scenario Version Id"
+          },
+          "case_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "expected_revision_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Expected Revision Id",
+            "type": "integer"
+          },
+          "inherit_series": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inherit Series"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          }
+        },
+        "required": [
+          "case_id",
+          "expected_revision_id"
+        ],
+        "title": "VariantSaveRequest",
         "type": "object"
       }
     }
@@ -17615,6 +17860,22 @@
               "title": "Case Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "variant_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Variant Id"
+            }
           }
         ],
         "responses": {
@@ -18310,6 +18571,161 @@
           }
         },
         "summary": "Put Mesa Preferences"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/variants": {
+      "get": {
+        "operationId": "list_variants_api_scenarios__scenario_id__mesa_variants_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Variants"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/variants/{variant_id}": {
+      "get": {
+        "operationId": "read_variant_api_scenarios__scenario_id__mesa_variants__variant_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "variant_id",
+            "required": true,
+            "schema": {
+              "title": "Variant Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Variant"
+      },
+      "put": {
+        "operationId": "save_api_scenarios__scenario_id__mesa_variants__variant_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "variant_id",
+            "required": true,
+            "schema": {
+              "title": "Variant Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VariantSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save"
       }
     },
     "/api/scenarios/{scenario_id}/runs": {

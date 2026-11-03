@@ -27,6 +27,19 @@ def seed_rule_classification(store):
     def identity(table, key, value):
         return store.connection.execute(f"SELECT id FROM {table} WHERE {key} = ?", (value,)).fetchone()["id"]
 
+    # New ports use natural keys: installed catalogs already have custom/rule IDs
+    # immediately after the original fixed seed rows.
+    price_semantic = store.connection.execute("SELECT * FROM time_series_semantic_types WHERE semantic_key = ?", ("energy_price",)).fetchone()
+    price_role = ensure(tables[1], {"role_key": "hydraulic_plant_price"},
+        {"dimension_id": price_semantic["dimension_id"], "canonical_unit_id": price_semantic["canonical_unit_id"],
+         "association_allowed": 1, "execution_allowed": 1, "execution_contract_key": "price_usd_per_mwh", "is_system": 1},
+        {"display_name": "CMg de la central"})
+    ensure(tables[2], {"semantic_type_id": price_semantic["id"], "binding_role_id": price_role,
+        "object_type_id": identity("linkable_object_types", "object_type_key", "hydraulic_plant"), "rule_version": 1},
+        {"association_allowed": 1, "execution_allowed": 1},
+        {"supersedes_rule_id": None, "created_at": "2026-11-03T00:00:00+00:00", "created_by": "mesa-plant-cmg",
+         "archived_at": None, "archived_by": None})
+
     volume = ensure("measurement_dimensions", {"dimension_key": "volume"}, {"value_kind": "numeric"}, {"display_name": "Volume"})
     ensure("measurement_units", {"unit_key": "hm3"}, {"dimension_id": volume, "physical_dimension": "volume"}, {"symbol": "hm³"})
     ensure("measurement_units", {"unit_key": "m3"}, {"dimension_id": volume, "physical_dimension": "volume"}, {"symbol": "m³"})

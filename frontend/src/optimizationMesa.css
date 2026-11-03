@@ -67,13 +67,62 @@ main:has(.mesa-view) {
   border-radius: 12px;
   min-width: 0;
   font-size: 0.85rem;
-  flex: 1;
+  flex: 1 1 100%;
 }
 .mesa-case-execution {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
   min-width: 0;
+}
+.mesa-variant-selector {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.mesa-variant-selector label {
+  font-weight: 600;
+}
+.mesa-variant-selector select {
+  min-width: 9rem;
+  max-width: 100%;
+  padding: 0.4rem;
+}
+.mesa-variant-selector > p,
+.mesa-variant-selector > [role="dialog"] {
+  flex-basis: 100%;
+}
+.mesa-variant-selector [role="dialog"] {
+  border: 1px solid var(--theme-line);
+  border-radius: 8px;
+  padding: 0.75rem;
+  background: var(--theme-surface);
+}
+.mesa-variant-selector [role="dialog"] button {
+  margin: 0.25rem;
+}
+.mesa-variant-parameters[open] {
+  flex-basis: 100%;
+}
+.mesa-variant-parameters fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.mesa-variant-parameters label {
+  display: grid;
+  gap: 0.3rem;
+  max-width: 100%;
+}
+.mesa-revision-history {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--theme-line);
+  padding-top: 0.75rem;
+  overflow-wrap: anywhere;
 }
 .mesa-case-execution > p {
   margin: 0;

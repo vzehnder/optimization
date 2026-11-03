@@ -171,7 +171,7 @@ def materialize_variant_time_series(
             "duration_hours": reference_row["duration_hours"],
         }
         for binding_key, rows in bound_signal_series.items():
-            signal_key, _, entity_id = _parse_bound_signal_key(binding_key)
+            signal_key, entity_type, entity_id = _parse_bound_signal_key(binding_key)
             if len(rows) != len(reference_rows):
                 raise InputVariantRangeError(
                     f"horizon incompatible: bound signal {signal_key!r} has {len(rows)} periods, "
@@ -191,7 +191,9 @@ def materialize_variant_time_series(
                     f"{row['duration_hours']} at timestamp {row['timestamp']}; no implicit resampling"
                 )
             signal_definition = TIME_SERIES_SIGNAL_CATALOG.get(signal_key)
-            if signal_definition is not None and signal_definition.entity_type is not None and entity_id is not None:
+            if entity_type == "hydraulic_plant" and signal_key == "price_usd_per_mwh" and entity_id is not None:
+                row.setdefault("plant_price_usd_per_mwh", {})[entity_id] = other_row[signal_key]
+            elif signal_definition is not None and signal_definition.entity_type is not None and entity_id is not None:
                 signal_map = row.setdefault(signal_key, {})
                 if not isinstance(signal_map, dict):
                     raise InputVariantRangeError(

@@ -14,7 +14,8 @@ from app.auth import hash_password
 from app.main import create_app
 from app.persistence import AnalystStore
 from tests.mesa_fixture import seed_mesa_case, seed_mesa_run
-from tests.mesa_hydraulic_fixture import seed_hydraulic_mesa, seed_hydraulic_mesa_run
+from tests.mesa_hydraulic_fixture import seed_hydraulic_mesa, seed_hydraulic_mesa_run, bind_hydraulic_plant_price
+from app.variant_revisions import ensure_revision, save_variant, VariantSaveRequest
 from tests.mesa_execution_fixture import seed_executable_mesa
 from tests.mesa_comparison_fixture import seed_comparison_runs
 from tests.mesa_hydraulic_execution_fixture import seed_executable_hydraulic_mesa, add_unbound_electrical_draft
@@ -31,13 +32,19 @@ def main():
     app = create_app(store=store, auth_enabled=True, artifact_root=artifact_dir.name)
 
     @app.get("/api/auth/mesa-fixture", include_in_schema=False)
-    async def mesa_test_fixture(case_name: str | None = None, with_replacement: bool = False, electrical: bool = False, with_run: bool = False, hydraulic: bool = False, executable: bool = False, hydraulic_execution: bool = False, comparison: bool = False, market_prices: bool = False, electrical_draft: bool = False):
+    async def mesa_test_fixture(case_name: str | None = None, with_replacement: bool = False, electrical: bool = False, with_run: bool = False, hydraulic: bool = False, executable: bool = False, hydraulic_execution: bool = False, comparison: bool = False, market_prices: bool = False, electrical_draft: bool = False, plant_prices: bool = False):
         result = (seed_executable_hydraulic_mesa(store, name=case_name or "Ejecución hidráulica") if hydraulic_execution else
                   seed_executable_mesa(store, name=case_name or "Ejecución eléctrica") if executable or (comparison and not hydraulic) else
                   seed_hydraulic_mesa(store, name=case_name or "Consulta hidráulica") if hydraulic else
                   seed_mesa_case(store, name=case_name, variant_name="Demanda alternativa", electrical=electrical) if case_name else fixture)
         if electrical_draft:
             add_unbound_electrical_draft(store, result)
+        if plant_prices:
+            bind_hydraulic_plant_price(store, result, result["variant"])
+            revision = ensure_revision(store, result["scenario"]["id"], result["variant"]["id"])
+            save_variant(store, result["scenario"]["id"], result["variant"]["id"], VariantSaveRequest(
+                case_id=result["case"]["id"], expected_revision_id=revision["id"], base_scenario_version_id=result["version"]["id"],
+                parameters={"objective": "market_value"}), "mesa-fixture")
         if with_run:
             options = {}
             if hydraulic and market_prices:

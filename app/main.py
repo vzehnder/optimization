@@ -56,6 +56,7 @@ from app.mesa_comparison import MesaComparisonResponse, read_comparison
 from app.mesa_history import MesaHistoryResponse, read_history
 from app.mesa_export import MesaExportRequest, export_comparison
 from app.mesa_editing import MesaEditConflict, MesaEditContext, MesaEditRequest, read_edit_context
+from app.variant_revisions import VariantRevisionConflict
 from app.mesa_execution import register_mesa_execution_routes
 from app.mesa_manual_series import register_mesa_manual_routes
 from app.mesa_hydraulic_execution import register_mesa_hydraulic_execution_routes
@@ -523,6 +524,7 @@ class ScenarioDraftWriteRequest(BaseModel):
 
 
 class CaseTimeSeriesBindingRequest(BaseModel):
+    expected_variant_revision_id: int | None = Field(default=None, gt=0)
     signal_key: str = Field(min_length=1)
     entity_type: str | None = None
     entity_id: str | None = None
@@ -1482,6 +1484,8 @@ def create_app(
 
     register_hydraulic_simulation_routes(app, analyst_store, service, create_and_enqueue_run, configured_input_source_root)
     register_mesa_execution_routes(app, analyst_store, service, local_run_queue, configured_artifact_root)
+    from app.variant_revisions import register_routes as register_variant_revision_routes
+    register_variant_revision_routes(app, analyst_store)
     register_mesa_manual_routes(app, analyst_store)
     register_mesa_hydraulic_execution_routes(app, analyst_store, service, local_run_queue, configured_artifact_root)
 
@@ -5004,9 +5008,11 @@ def create_app(
         return {**draft, **blocked_console_warning(scenario_id)}
 
     def build_case_input_variant_detail(scenario_id: int, variant: dict[str, Any]) -> dict[str, Any]:
+        from app.variant_revisions import current
+        revision = current(analyst_store, variant["id"])
         return {
             "preparation": analyst_store.read_input_variant_preparation(scenario_id=scenario_id, variant_id=variant["id"]),
-            "variant": variant,
+            "variant": {**variant, "current_revision_id": revision["id"] if revision else None},
             "bindings": analyst_store.list_case_time_series_bindings(variant["id"]),
             "required_signals": analyst_store.evaluate_case_input_variant_required_signals(
                 scenario_id=scenario_id, case_input_variant_id=variant["id"]
@@ -5079,7 +5085,7 @@ def create_app(
         try:
             return read_edit_context(analyst_store, scenario_id=scenario_id, case_id=case_id,
                                      variant_id=variant_id, object_id=object_id, signal_key=signal_key)
-        except MesaEditConflict as error:
+        except (MesaEditConflict, VariantRevisionConflict) as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
@@ -5091,7 +5097,7 @@ def create_app(
         try:
             return analyst_store.save_mesa_input(scenario_id=scenario_id, object_id=object_id, signal_key=signal_key,
                 payload=payload, actor_user=request.state.current_user or {"id": None, "email": "auth-disabled", "role": "analyst"})
-        except MesaEditConflict as error:
+        except (MesaEditConflict, VariantRevisionConflict) as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
         except ObjectSeriesError as error:
             return object_series_refusal(error, request)
@@ -5228,6 +5234,7 @@ def create_app(
                 binding = analyst_store.bind_case_time_series_from_legacy_alias(
                     scenario_id=scenario_id,
                     case_input_variant_id=variant_id,
+                    expected_variant_revision_id=payload.expected_variant_revision_id,
                     signal_key=payload.signal_key,
                     entity_type=payload.entity_type,
                     entity_id=payload.entity_id,
@@ -5246,7 +5253,10 @@ def create_app(
                     entity_id=payload.entity_id,
                     time_series_set_id=payload.time_series_set_id,
                     created_by=current_user_email(request),
+                    expected_variant_revision_id=payload.expected_variant_revision_id,
                 )
+        except VariantRevisionConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         except MigrationControlError as error:

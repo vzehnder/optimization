@@ -2107,9 +2107,11 @@ export interface CaseInputVariant {
   is_default: boolean;
   created_at: string;
   updated_at: string;
+  current_revision_id?: number | null;
 }
 
 export interface CaseTimeSeriesBinding {
+  variant_revision_id?: number;
   id: number;
   case_input_variant_id: number;
   signal_key: string;
@@ -2199,6 +2201,7 @@ export interface CaseInputVariantListResponse {
 }
 
 export interface CaseTimeSeriesBindingPayload {
+  expected_variant_revision_id?: number | null;
   signal_key: string;
   entity_type?: string | null;
   entity_id?: string | null;

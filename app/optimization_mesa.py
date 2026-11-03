@@ -71,6 +71,8 @@ class MesaContext(BaseModel):
     variant_id: int
     variant_name: str
     model_contract: str | None = None
+    variant_revision_id: int | None = None
+    base_scenario_version_id: int | None = None
 
 
 class MesaPoint(BaseModel):
@@ -131,6 +133,8 @@ class MesaRun(BaseModel):
     scenario_version_id: int
     model_contract: str
     timezone: str | None = None
+    variant_id: int | None = None
+    variant_revision_id: int | None = None
 
 
 class MesaResponse(BaseModel):
@@ -195,8 +199,11 @@ def _run_outputs(store, *, scenario_id, variant, run_id, artifact_root):
     for run in store.list_scenario_runs(scenario_id):
         version = store.get_scenario_version(run["scenario_version_id"])
         document = version["system_case_json"]
-        origin = version["generation_metadata"].get("input_variant")
-        matches = origin.get("id") == variant["id"] if origin else variant["is_default"]
+        metadata = {**version["generation_metadata"], **run.get("materialized_lineage", {})}
+        origin = metadata.get("input_variant")
+        # A run selection is independent of the variant being prepared. The
+        # scenario/case boundary has already been authorized by the caller.
+        matches = True
         hydraulic_origin = version["generation_metadata"].get("mesa_hydraulic_execution")
         if hydraulic_origin and document.get("schema_version") == "bess_system_dispatch.v3":
             matches = hydraulic_origin.get("case_id") == variant["case_id"]
@@ -204,7 +211,8 @@ def _run_outputs(store, *, scenario_id, variant, run_id, artifact_root):
             continue
         if run["status"] != "succeeded":
             continue
-        item = {"id": run["id"], "scenario_version_id": version["id"], "model_contract": document["schema_version"], "timezone": None}
+        item = {"id": run["id"], "scenario_version_id": version["id"], "model_contract": document["schema_version"], "timezone": None,
+            "variant_id": origin.get("id") if origin else None, "variant_revision_id": metadata.get("variant_revision_id")}
         runs.append(item)
         if run["id"] == run_id:
             item["timezone"] = _frozen_timezone(store, version["generation_metadata"])
@@ -270,6 +278,9 @@ def _output_series(series, *, node, column, selected, snapshot, table, range_sta
 
 
 def _hydraulic_input(store, item, project_id, range_start, range_end, *, obj, bindings, allow_diagram, legacy_sources):
+    if "variant_input" in item:
+        series = item["variant_input"]
+        return _cover_series(series, range_start, range_end) if series["status"] == "available" else series
     is_reach = item["component_type"] == "reach"
     signal = "minimum_flow_m3s" if is_reach else "natural_inflow_m3s"
     source = item.get("minimum_flow_series" if is_reach else "natural_inflow_series")
@@ -421,12 +432,14 @@ def _reservoir_total_inflow(entity_id, selected, snapshot, table, range_start=No
     return {**total, "status": "available", "message": "", "timezone": members[0].get("timezone"), "points": points}
 
 
-def _snapshot_market_price(selected, snapshot, range_start=None, range_end=None):
-    """The common exogenous price, read only from the selected execution."""
+def _snapshot_market_price(selected, snapshot, range_start=None, range_end=None, plant_id=None):
+    """Read a plant's CMg from the immutable execution, with legacy compatibility."""
     series = dict(signal_key="price_usd_per_mwh", name="Costo marginal", unit="USD/MWh",
                   role="input", editable=False, status="unavailable", points=[],
                   message="La ejecución no registra una serie de costo marginal.")
     periods = snapshot.get("time_series", [])
+    if plant_id and any("plant_price_usd_per_mwh" in p for p in periods):
+        periods = [{**p, "price_usd_per_mwh": p.get("plant_price_usd_per_mwh", {}).get(plant_id)} for p in periods]
     # Separate electrical tariffs use the sale price for generation revenue.
     key = next((key for key in ("price_usd_per_mwh", "export_price_usd_per_mwh")
                 if periods and all(p.get(key) is not None for p in periods)), None)
@@ -474,7 +487,9 @@ def _current_market_price(store, preparation, bindings, project_id, range_start,
 
 
 def _market_price_comparison(selected, snapshot, entity_id, entity_type, range_start, range_end):
-    frozen = _snapshot_market_price(selected, snapshot, range_start, range_end)
+    plant_id = entity_id if entity_type == "hydraulic_plant" else next((u["plant_id"]
+        for u in snapshot.get("hydraulic_network", {}).get("units", []) if u["id"] == entity_id), None)
+    frozen = _snapshot_market_price(selected, snapshot, range_start, range_end, plant_id)
     available = frozen["status"] == "available"
     return dict(entity_id=entity_id, entity_type=entity_type, signal_key=frozen["signal_key"],
                 name=frozen["name"], unit=frozen["unit"], role="input",
@@ -491,6 +506,8 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
     if case["id"] != case_id:
         raise KeyError("El caso no pertenece al escenario.")
     variant = store.get_case_input_variant_for_case(case_id, variant_id)
+    from app.variant_revisions import ensure_revision, model_for_revision
+    variant_revision = ensure_revision(store, scenario_id, variant_id)
     project = store.get_project(scenario["project_id"])
     if (range_start is None) != (range_end is None):
         raise ValueError("Indica inicio y fin del período.")
@@ -500,6 +517,12 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
             raise ValueError("El período debe tener inicio anterior al fin e incluir zona horaria.")
     preparation = store.read_input_variant_preparation(scenario_id=scenario_id, variant_id=variant_id)
     hydraulic_items = store.read_hydraulic_case_inventory(scenario_id)
+    config = variant_revision["configuration"]
+    if config["base_scenario_version_id"]:
+        effective = model_for_revision(store, variant_revision)
+        if effective.get("schema_version") == "bess_system_dispatch.v3":
+            from app.variant_preparation import hydraulic_inventory
+            hydraulic_items = hydraulic_inventory(store, scenario_id, variant_revision, hydraulic_items)
     # The electrical editor draft can coexist with the hydraulic diagram.
     # A populated network owns the mesa's preparation/execution workflow;
     # unrelated draft requirements must not turn it into an electrical desk.
@@ -647,12 +670,36 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
         for series in [component["series"], *component.get("additional_series", [])]:
             series["editable"] = bool(series.get("role", "input") == "input" and series.get("revision_id")
                                       and series.get("binding_state") == "valid_current" and series["status"] == "available")
+    config = variant_revision["configuration"]
+    if config.get("base_model") or config.get("base_scenario_version_id"):
+        effective = model_for_revision(store, variant_revision)
+        parameters_by_entity = {n["id"]: n for n in effective.get("nodes", [])}
+        parameters_by_entity.update({n["id"]: n.get("reservoir", n) for n in effective.get("hydraulic_network", {}).get("nodes", [])})
+        for component in components:
+            values = parameters_by_entity.get(component["entity_id"], {})
+            for parameter in component.get("parameters", []):
+                if parameter["key"] in values:
+                    parameter["value"] = values[parameter["key"]]
     price = (_snapshot_market_price(selected, snapshot, range_start, range_end) if selected else
              _current_market_price(store, preparation, bindings, project["id"], range_start, range_end))
     for component in components:
         if component["entity_type"] in ("component:hydro", "hydraulic_plant", "hydraulic_unit"):
-            component.setdefault("additional_series", []).append(price if component.get("is_active", True) else
-                {**price, "status": "unavailable", "points": [], "message": "Objeto inactivo en el caso o archivado. No se muestran muestras."})
+            component_price = price
+            if component["entity_type"] in {"hydraulic_plant", "hydraulic_unit"}:
+                plant_id = component["entity_id"] if component["entity_type"] == "hydraulic_plant" else component.get("parent_entity_id")
+                if selected:
+                    component_price = _snapshot_market_price(selected, snapshot, range_start, range_end, plant_id)
+                elif config["base_scenario_version_id"]:
+                    from app.variant_preparation import projected_series, plant_price_reference
+                    ref = plant_price_reference(config["series_references"], plant_id)
+                    component_price = projected_series(store, scenario_id, variant_revision, ref, effective, "price_usd_per_mwh")
+                    if component_price["status"] == "available":
+                        component_price = _cover_series(component_price, range_start, range_end)
+                    component_price["editable"] = bool(component["entity_type"] == "hydraulic_plant"
+                        and component_price.get("revision_id") and component_price.get("binding_state") == "valid_current"
+                        and component_price["status"] == "available")
+            component.setdefault("additional_series", []).append(component_price if component.get("is_active", True) else
+                {**component_price, "status": "unavailable", "points": [], "message": "Objeto inactivo en el caso o archivado. No se muestran muestras."})
     from app.mesa_manual_series import read_manual_components
     components.extend(read_manual_components(store, project_id=project["id"], case_id=case_id,
         components=components, bindings=bindings, range_start=range_start, range_end=range_end))
@@ -660,6 +707,7 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
         "context": {"project_id": project["id"], "project_name": project["name"],
                     "scenario_id": scenario_id, "scenario_name": scenario["name"],
                     "case_id": case_id, "variant_id": variant_id, "variant_name": variant["display_name"],
+                    "variant_revision_id": variant_revision["id"], "base_scenario_version_id": config["base_scenario_version_id"],
                     "model_contract": model_contract},
         "components": components,
         "runs": runs, "selected_run": selected,

@@ -88,7 +88,8 @@ export function MesaExecution({
   const run = state.data?.run;
   const executed = run?.materialized_lineage?.mesa_execution;
   const active = !!run && ["queued", "running"].includes(run.status);
-  const sourceSignature = JSON.stringify(
+  const sourceSignature = JSON.stringify([
+    context.variant_revision_id,
     data.components
       .filter((c) => c.entity_type !== "manual_series")
       .map((c) => [
@@ -97,7 +98,7 @@ export function MesaExecution({
         c.series,
         ...(c.additional_series ?? []).filter((s) => s.role !== "output"),
       ]),
-  );
+  ]);
   const valid = !!prepared && prepared.source === sourceSignature && !editing;
   const enabled = [
     "bess_system_dispatch.v1",
@@ -122,12 +123,16 @@ export function MesaExecution({
     setError("");
     setPrepared(null);
     try {
-      const preview = await post<Preview>(path + "/preview", form);
+      const request = {
+        ...form,
+        variant_revision_id: context.variant_revision_id,
+      };
+      const preview = await post<Preview>(path + "/preview", request);
       setPrepared({
         preview,
         source: sourceSignature,
         request: {
-          ...form,
+          ...request,
           expected_preparation_hash: preview.preparation_hash,
           idempotency_key: crypto.randomUUID(),
         },
@@ -151,7 +156,11 @@ export function MesaExecution({
         prepared.request,
       );
       queryClient.setQueryData(queryKey, { run: accepted });
-      setPrepared(null);
+      setPrepared({
+        ...prepared,
+        request: { ...prepared.request, idempotency_key: crypto.randomUUID() },
+      });
+      void queryClient.invalidateQueries({ queryKey: ["mesa-history"] });
       void state.refetch();
     } catch (failure) {
       setError((failure as Error).message);

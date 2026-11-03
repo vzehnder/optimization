@@ -459,9 +459,18 @@ function validate_hydraulic_v3_system_case_document(document)::Dict{String,Any}
     for (index, raw_period) in enumerate(periods)
         period = to_string_key_dict(raw_period)
         if objective == "market_value"
-            price = parse_required_float(required_value(period, "price_usd_per_mwh"), "time_series[$index].price_usd_per_mwh")
-            if !isfinite(price)
-                throw(ArgumentError("time_series[$index].price_usd_per_mwh must be finite"))
+            if haskey(period, "plant_price_usd_per_mwh")
+                prices = to_string_key_dict(required_dict(period, "plant_price_usd_per_mwh"))
+                if !issubset(Set(keys(prices)), plant_ids)
+                    throw(ArgumentError("time_series[$index].plant_price_usd_per_mwh contains an unknown plant"))
+                end
+                for plant_id in Set(required_string(unit, "plant_id") for unit in units)
+                    price = parse_required_float(required_value(prices, plant_id), "time_series[$index].plant_price_usd_per_mwh[$plant_id]")
+                    isfinite(price) || throw(ArgumentError("time_series[$index].plant_price_usd_per_mwh[$plant_id] must be finite"))
+                end
+            else
+                price = parse_required_float(required_value(period, "price_usd_per_mwh"), "time_series[$index].price_usd_per_mwh")
+                isfinite(price) || throw(ArgumentError("time_series[$index].price_usd_per_mwh must be finite"))
             end
         end
         start = parse_required_datetime(required_value(period, "timestamp"), "time_series[$index].timestamp")
@@ -1837,11 +1846,11 @@ function run_hydraulic_v3_system_case(
 
     market_value_objective = get(document, "hydraulic_objective", "energy") == "market_value"
     generation_weights = market_value_objective ?
-        [Float64(period["price_usd_per_mwh"]) for period in periods] : ones(n_periods)
+        [hydraulic_plant_price(period, unit["plant_id"]) for unit in units, period in periods] : ones(n_units, n_periods)
     @objective(
         model,
         Max,
-        sum(generation_weights[period_index] * hydro_power[unit_index, period_index] * durations[period_index] for unit_index in 1:n_units, period_index in 1:n_periods) +
+        sum(generation_weights[unit_index, period_index] * hydro_power[unit_index, period_index] * durations[period_index] for unit_index in 1:n_units, period_index in 1:n_periods) +
         sum(terminal_water_value[reservoir_index] * storage[reservoir_index, n_periods] for reservoir_index in 1:n_reservoirs) -
         sum(
             something(get(reaches[reach_index], "spill_penalty_usd_per_hm3", nothing), 0.0) *
@@ -1935,6 +1944,10 @@ function run_hydraulic_v3_system_case(
     )
 end
 
+function hydraulic_plant_price(period, plant_id)::Float64
+    return Float64(haskey(period, "plant_price_usd_per_mwh") ? period["plant_price_usd_per_mwh"][plant_id] : period["price_usd_per_mwh"])
+end
+
 function write_hydraulic_v3_run_outputs(
     document::Dict{String,Any},
     timestamps::Vector{DateTime},
@@ -1963,12 +1976,22 @@ function write_hydraulic_v3_run_outputs(
 
     dispatch = hydraulic_v3_dispatch_dataframe(timestamps, durations, natural_inflow, result)
     market_value_objective = get(document, "hydraulic_objective", "energy") == "market_value"
+    unit_plants = Dict(unit["id"] => unit["plant_id"] for unit in document["hydraulic_network"]["units"])
     if market_value_objective
-        dispatch.price_usd_per_mwh = [Float64(period["price_usd_per_mwh"]) for period in document["time_series"]]
-        dispatch.hydro_revenue_usd = dispatch.price_usd_per_mwh .* dispatch.total_hydro_power_mw .* durations
+        if all(!haskey(period, "plant_price_usd_per_mwh") for period in document["time_series"])
+            dispatch.price_usd_per_mwh = [Float64(period["price_usd_per_mwh"]) for period in document["time_series"]]
+        end
+        dispatch.hydro_revenue_usd = [sum(hydraulic_plant_price(period, unit_plants[id]) * result.hydro_power_mw[u, t] * durations[t]
+            for (u, id) in enumerate(unit_ids)) for (t, period) in enumerate(document["time_series"])]
     end
     CSV.write(dispatch_path, dispatch)
     assets = hydraulic_v3_asset_dispatch_dataframe(timestamps, durations, reservoir_ids, unit_ids, natural_inflow, result)
+    if market_value_objective
+        periods_by_timestamp = Dict(string(timestamp) => period for (timestamp, period) in zip(timestamps, document["time_series"]))
+        assets.price_usd_per_mwh = Union{Missing,Float64}[row.asset_type == "hydraulic_unit" ?
+            hydraulic_plant_price(periods_by_timestamp[string(row.timestamp)], unit_plants[row.asset_id]) : missing for row in eachrow(assets)]
+        assets.hydro_revenue_usd = [ismissing(row.price_usd_per_mwh) ? 0.0 : row.price_usd_per_mwh * row.hydro_power_mw * row.duration_hours for row in eachrow(assets)]
+    end
     assets.hydraulic_flow_m3s = zeros(nrow(assets))
     assets.hydraulic_arrival_flow_m3s = zeros(nrow(assets))
     assets.hydraulic_arrival_volume_hm3 = zeros(nrow(assets))
@@ -1979,6 +2002,7 @@ function write_hydraulic_v3_run_outputs(
         arrival_volume = reach_arrivals[reach_index, period] * durations[period] * HM3_PER_M3S_HOUR
         in_transit[reach_index] += reach_values[reach_index, period] * durations[period] * HM3_PER_M3S_HOUR - arrival_volume
         row = Dict{Symbol,Any}(name => 0.0 for name in propertynames(assets))
+        market_value_objective && (row[:price_usd_per_mwh] = missing)
         merge!(row, Dict(:timestamp => string(timestamps[period]), :duration_hours => durations[period],
                         :asset_id => reach_id, :asset_type => "hydraulic_reach",
                         :hydraulic_flow_m3s => reach_values[reach_index, period],

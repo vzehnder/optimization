@@ -1,5 +1,42 @@
 using Test, EnergyDispatch, JSON3, CSV
 
+@testset "Each plant dispatches and earns revenue at its own CMg" begin
+    mktempdir() do dir
+        document = JSON3.read(read(joinpath(@__DIR__, "../tests/fixtures/reg002_hydraulic.json"), String), Dict{String,Any})
+        document["hydraulic_objective"] = "market_value"
+        network = document["hydraulic_network"]
+        network["nodes"][1]["reservoir"]["initial_storage_hm3"] = 0.144
+        second_plant = deepcopy(network["plants"][1])
+        second_plant["id"], second_plant["units"] = "plant_b", ["unit_b"]
+        second_unit = deepcopy(network["units"][1])
+        second_unit["id"], second_unit["plant_id"] = "unit_b", "plant_b"
+        push!(network["plants"], second_plant)
+        push!(network["units"], second_unit)
+        for (period, a, b) in zip(document["time_series"], [10, 100, 20, -5], [200, 5, 10, -10])
+            period["plant_price_usd_per_mwh"] = Dict{String,Any}("plant" => a, "plant_b" => b)
+        end
+        path = joinpath(dir, "case.json")
+        write(path, JSON3.write(document))
+        output = EnergyDispatch.run_system_case(path; output_root=dir)
+        @test output.result.objective_value_usd ≈ 6000.0
+        assets = collect(CSV.File(output.asset_dispatch_path))
+        a = filter(r -> r.asset_id == "unit", assets)
+        b = filter(r -> r.asset_id == "unit_b", assets)
+        @test sum(r.hydro_power_mw for r in a) ≈ 0 atol=1e-6
+        @test [r.hydro_power_mw for r in b] ≈ [30, 0, 0, 0] atol=1e-6
+        @test [r.price_usd_per_mwh for r in a] == [10, 100, 20, -5]
+        @test sum(r.hydro_revenue_usd for r in b) ≈ 6000.0
+        @test sum(r.hydro_revenue_usd for r in CSV.File(output.dispatch_path)) ≈ 6000.0
+        for invalid in (nothing, NaN, Inf)
+            broken = deepcopy(document)
+            broken["time_series"][1]["plant_price_usd_per_mwh"]["plant_b"] = invalid
+            @test_throws ArgumentError EnergyDispatch.validate_hydraulic_v3_system_case_document(broken)
+        end
+        delete!(document["time_series"][1]["plant_price_usd_per_mwh"], "plant_b")
+        @test_throws ArgumentError EnergyDispatch.validate_hydraulic_v3_system_case_document(document)
+    end
+end
+
 @testset "Hydraulic generation follows CMg with limited water" begin
     mktempdir() do dir
         document = JSON3.read(read(joinpath(@__DIR__, "../tests/fixtures/reg002_hydraulic.json"), String), Dict{String,Any})

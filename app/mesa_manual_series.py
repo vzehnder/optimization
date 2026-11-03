@@ -166,7 +166,7 @@ def manual_detail(store, *, scenario_id, case_id, variant_id, signal_id):
                       and r["execution_allowed"] and r["execution_contract_key"] in required_keys}
     versioned_network = preparation["model_contract"] == "bess_system_dispatch.v3"
     if versioned_network:
-        required_roles = set()
+        required_roles = {"hydraulic_plant_price"} & set(local["compatible_role_keys"])
     destinations = []
     for role in local["compatible_role_keys"]:
         if role not in required_roles:
@@ -181,8 +181,8 @@ def manual_detail(store, *, scenario_id, case_id, variant_id, signal_id):
         expected=dict(revision_id=local["current_revision"]["revision_id"], content_hash=local["current_revision"]["content_hash"],
             resource_version=local["resource_version"], bindings_revision=bindings["meta"]["bindings_revision"]),
         destinations=destinations,
-        scope_message=("La red v3 se prepara desde una versión promovida. Esta serie es de apoyo en la mesa; "
-                       "para cambiar la ejecución usa el editor hidráulico y promueve otra versión. " if versioned_network else "") +
+        scope_message=("El CMg puede vincularse a su central como entrada de esta variante. " if versioned_network and required_roles else
+                       "La red v3 se prepara desde una versión promovida. Esta serie es de apoyo en la mesa. " if versioned_network else "") +
                       f"Publicar una revisión dejará {impact['will_become_stale']} vínculos pendientes de revalidación. "
                       "Vincular reemplaza únicamente una entrada admitida de esta variante. Los runs existentes se conservan.")
 

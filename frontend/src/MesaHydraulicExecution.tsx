@@ -1,16 +1,21 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { executionChartRange } from "./mesaExecutionRange";
 import type { ChartRange } from "./mesaChartAggregation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ApiError,
   getCsrfToken,
-  listHydraulicPrices,
   requestJson,
   type ScenarioRun,
 } from "./api/client";
 import type { components } from "./api/schema";
 import { RunProgressPanel } from "./RunProgress";
+import {
+  saveVariant,
+  type VariantState,
+  type VariantDraft,
+  type VariantParameters,
+} from "./mesaVariants";
 
 type Mesa = components["schemas"]["MesaResponse"];
 type Preparation = components["schemas"]["MesaHydraulicRequest"];
@@ -23,6 +28,7 @@ type Preview = {
     timestamp: string;
     duration_hours: number;
     price_usd_per_mwh?: number;
+    plant_price_usd_per_mwh?: Record<string, number>;
     natural_inflow_m3s: Record<string, number>;
     minimum_flow_m3s?: Record<string, number>;
   }>;
@@ -53,19 +59,76 @@ async function post<T>(path: string, payload: unknown) {
   });
 }
 
-export function MesaHydraulicExecution({
-  data,
-  editing,
-  onResults,
-  onRangeChange,
-  caseRevision = 0,
-}: {
+type Props = {
   data: Mesa;
   editing: boolean;
   onResults: (id: number) => void;
   onRangeChange: (range: ChartRange | null) => void;
   caseRevision?: number;
-}) {
+  draftRef?: RefObject<VariantDraft | null>;
+};
+
+export function MesaHydraulicExecution(props: Props) {
+  const { scenario_id, case_id, variant_id } = props.data.context;
+  const variant = useQuery({
+    queryKey: [
+      "mesa-variant",
+      scenario_id,
+      variant_id,
+      props.data.context.variant_revision_id,
+    ],
+    queryFn: ({ signal }) =>
+      requestJson<VariantState>(
+        `/api/scenarios/${scenario_id}/mesa/variants/${variant_id}?case_id=${case_id}`,
+        { signal },
+      ),
+    refetchOnWindowFocus: false,
+    placeholderData: (previous) => previous,
+  });
+  const sources = useQuery({
+    queryKey: ["mesa-hydraulic-sources", scenario_id, case_id],
+    queryFn: ({ signal }) =>
+      requestJson<Sources>(
+        `/api/scenarios/${scenario_id}/mesa/hydraulic-execution/sources?case_id=${case_id}`,
+        { signal },
+      ),
+    refetchOnWindowFocus: false,
+  });
+  if (variant.isError || sources.isError)
+    return (
+      <p role="alert">
+        No se pudo cargar la preparación.{" "}
+        <button
+          onClick={() => {
+            void variant.refetch();
+            void sources.refetch();
+          }}
+        >
+          Recargar preparación
+        </button>
+      </p>
+    );
+  if (!variant.data || !sources.data)
+    return <p role="status">Cargando variante de entrada…</p>;
+  return (
+    <HydraulicExecutionForm
+      {...props}
+      variantState={variant.data}
+      initialSources={sources.data}
+    />
+  );
+}
+
+function HydraulicExecutionForm({
+  data,
+  editing,
+  onResults,
+  onRangeChange,
+  caseRevision = 0,
+  draftRef,
+  variantState,
+  initialSources,
+}: Props & { variantState: VariantState; initialSources: Sources }) {
   const { scenario_id: scenarioId, case_id: caseId } = data.context;
   const path = `/api/scenarios/${scenarioId}/mesa/hydraulic-execution`;
   const queryClient = useQueryClient();
@@ -76,18 +139,22 @@ export function MesaHydraulicExecution({
     refetchOnWindowFocus: false,
     retry: false,
   });
-  const prices = useQuery({
-    queryKey: ["hydraulic-simulation-prices", scenarioId],
-    queryFn: ({ signal }) => listHydraulicPrices(scenarioId, signal),
-    retry: false,
-  });
-  const runKey = ["mesa-hydraulic-execution", scenarioId, caseId];
+  const [savedRevision, setSavedRevision] = useState(variantState.revision);
+  const runKey = [
+    "mesa-hydraulic-execution",
+    scenarioId,
+    caseId,
+    data.context.variant_id,
+  ];
   const state = useQuery({
     queryKey: runKey,
     queryFn: ({ signal }) =>
-      requestJson<{ run: MesaRun | null }>(`${path}?case_id=${caseId}`, {
-        signal,
-      }),
+      requestJson<{ run: MesaRun | null }>(
+        `${path}?case_id=${caseId}&variant_id=${data.context.variant_id}`,
+        {
+          signal,
+        },
+      ),
     refetchInterval: (q) =>
       !q.state.data?.run ||
       ["queued", "running"].includes(q.state.data.run.status)
@@ -96,18 +163,45 @@ export function MesaHydraulicExecution({
     refetchOnWindowFocus: false,
     retry: false,
   });
-  const [form, setForm] = useState<Preparation>(() => ({
-    case_id: caseId,
-    source_scenario_version_id: 0,
-    range_start: "",
-    range_end: "",
-    resolution_hours: 1,
-    objective: "market_value",
-    terminal_water_values_usd_per_hm3: {},
-    mip_rel_gap: 0.0001,
-    price_signal_key: "price_usd_per_mwh",
-    price_time_series_set_id: null,
-  }));
+  function fromSaved(): Preparation {
+    const params = variantState.revision.configuration.parameters;
+    const base = initialSources.sources.find(
+      (s) =>
+        s.id === variantState.revision.configuration.base_scenario_version_id,
+    );
+    return {
+      case_id: caseId,
+      source_scenario_version_id: base?.id ?? 0,
+      range_start: base?.range_start ?? "",
+      range_end: base?.range_end ?? "",
+      resolution_hours: 1,
+      objective: params.objective ?? "market_value",
+      terminal_water_values_usd_per_hm3:
+        params.terminal_water_values_usd_per_hm3 ??
+        base?.terminal_water_values_usd_per_hm3 ??
+        {},
+      mip_rel_gap: params.mip_rel_gap ?? base?.mip_rel_gap ?? 0.0001,
+      price_signal_key: params.price_signal_key ?? "price_usd_per_mwh",
+      price_time_series_set_id: params.price_time_series_set_id ?? null,
+    };
+  }
+  const [form, setForm] = useState<Preparation>(fromSaved);
+  const [savedForm, setSavedForm] = useState<Preparation>(fromSaved);
+  const configuration = (value: Preparation) => ({
+    base: value.source_scenario_version_id,
+    parameters: {
+      ...savedRevision.configuration.parameters,
+      objective: value.objective,
+      terminal_water_values_usd_per_hm3:
+        value.terminal_water_values_usd_per_hm3,
+      mip_rel_gap: value.mip_rel_gap,
+      price_time_series_set_id: value.price_time_series_set_id,
+      price_signal_key: value.price_signal_key,
+    } as VariantParameters,
+  });
+  const dirty =
+    JSON.stringify(configuration(form)) !==
+    JSON.stringify(configuration(savedForm));
   const [prepared, setPrepared] = useState<{
     preview: Preview;
     request: RunRequest;
@@ -131,8 +225,74 @@ export function MesaHydraulicExecution({
         c.series.role === "output" ? null : c.series,
       ]),
   ]);
-  const valid = !!prepared && prepared.source === signature && !editing;
+  const valid =
+    !!prepared && prepared.source === signature && !editing && !dirty;
   const executed = run?.materialized_lineage?.mesa_hydraulic_execution;
+  if (
+    !dirty &&
+    variantState.revision.revision_number > savedRevision.revision_number
+  ) {
+    const next = {
+      ...fromSaved(),
+      range_start: form.range_start,
+      range_end: form.range_end,
+      resolution_hours: form.resolution_hours,
+    };
+    setSavedRevision(variantState.revision);
+    setForm(next);
+    setSavedForm(next);
+    setPrepared(null);
+  }
+
+  async function save() {
+    if (busy.current || !form.source_scenario_version_id) return false;
+    busy.current = true;
+    setPending(true);
+    setError("");
+    try {
+      const result = await saveVariant(
+        scenarioId,
+        data.context.variant_id,
+        caseId,
+        savedRevision.id,
+        form.source_scenario_version_id,
+        configuration(form).parameters,
+      );
+      setSavedRevision(result.revision);
+      setSavedForm(form);
+      setPrepared(null);
+      void queryClient.invalidateQueries({ queryKey: ["optimization-mesa"] });
+      void queryClient.invalidateQueries({ queryKey: ["mesa-history"] });
+      return true;
+    } catch (failure) {
+      setError((failure as Error).message);
+      return false;
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+  function discard() {
+    setForm({
+      ...savedForm,
+      range_start: form.range_start,
+      range_end: form.range_end,
+      resolution_hours: form.resolution_hours,
+    });
+    setPrepared(null);
+    setError("");
+  }
+  useEffect(() => {
+    if (draftRef) draftRef.current = { dirty, save, discard };
+    const warn = (event: BeforeUnloadEvent) => {
+      if (dirty) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      if (draftRef) draftRef.current = null;
+      window.removeEventListener("beforeunload", warn);
+    };
+  });
 
   function change(changes: Partial<Preparation>) {
     const next = { ...form, ...changes };
@@ -173,12 +333,22 @@ export function MesaHydraulicExecution({
     setError("");
     setPrepared(null);
     try {
-      const preview = await post<Preview>(path + "/preview", form);
+      const request: Preparation = {
+        case_id: caseId,
+        variant_id: data.context.variant_id,
+        variant_revision_id: savedRevision.id,
+        range_start: form.range_start,
+        range_end: form.range_end,
+        resolution_hours: form.resolution_hours,
+        objective: form.objective,
+        price_signal_key: form.price_signal_key,
+      };
+      const preview = await post<Preview>(path + "/preview", request);
       setPrepared({
         preview,
         source: signature,
         request: {
-          ...form,
+          ...request,
           expected_preparation_hash: preview.preparation_hash,
           idempotency_key: crypto.randomUUID(),
         },
@@ -198,7 +368,11 @@ export function MesaHydraulicExecution({
     try {
       const accepted = await post<MesaRun>(path + "/runs", prepared.request);
       queryClient.setQueryData(runKey, { run: accepted });
-      setPrepared(null);
+      setPrepared({
+        ...prepared,
+        request: { ...prepared.request, idempotency_key: crypto.randomUUID() },
+      });
+      void queryClient.invalidateQueries({ queryKey: ["mesa-history"] });
       void state.refetch();
     } catch (failure) {
       setError((failure as Error).message);
@@ -210,18 +384,6 @@ export function MesaHydraulicExecution({
       setPending(false);
     }
   }
-  const priceOptions = (prices.data ?? []).flatMap((p) =>
-    p.signals
-      .filter((s) =>
-        ["price_usd_per_mwh", "export_price_usd_per_mwh"].includes(
-          s.signal_key,
-        ),
-      )
-      .map((s) => ({
-        value: `${p.id}:${s.signal_key}`,
-        label: `${p.name} · v${p.version_number} · ${s.signal_key === "export_price_usd_per_mwh" ? "Venta" : "CMg"}`,
-      })),
-  );
   const incompatibleWater =
     form.objective === "energy" &&
     Object.values(form.terminal_water_values_usd_per_hm3 ?? {}).some(
@@ -236,20 +398,18 @@ export function MesaHydraulicExecution({
         <details className="mesa-execution-form">
           <summary>Preparar ejecución</summary>
           <p>
-            Elige el período y la versión de la red que quieres ejecutar. Puedes
-            indicar las fechas antes de seleccionar la versión; si las dejas
-            vacías, se completan con su cobertura.
+            Ejecuta la variante guardada para el período elegido. El CMg se toma
+            de las series de cada central. Las fechas no crean revisiones de
+            variante.
           </p>
           <details>
             <summary>Qué son las versiones y qué hace cada botón</summary>
             <p>
-              Una versión es una copia guardada e inmutable de la red, sus
-              parámetros y sus series de entrada. La ejecución utiliza las
-              entradas de la versión fuente que selecciones. Cambiar la variante
-              de la mesa no sustituye esa versión. Para ejecutar cambios
-              posteriores, incorpóralos en una nueva versión validada y
-              promovida desde el diagrama hidráulico. «v3» identifica el formato
-              del modelo, no el número de versión.
+              La variante conserva su identidad al guardar. Cada cambio agrega
+              una revisión con su base, parámetros y series. Una versión
+              ejecutable congela esas entradas para un período; repetir la
+              preparación reutiliza la versión y crea una corrida nueva. «v3»
+              identifica el formato del modelo.
             </p>
             <ul>
               <li>
@@ -262,9 +422,9 @@ export function MesaHydraulicExecution({
                 elegida y muestra una vista previa. No ejecuta el cálculo.
               </li>
               <li>
-                <strong>Ejecutar red hidráulica:</strong> guarda una nueva
-                versión con las entradas y opciones validadas e inicia el
-                cálculo. Si cambias la preparación, debes volver a validar.
+                <strong>Ejecutar red hidráulica:</strong> reutiliza o crea la
+                versión de las entradas validadas e inicia una corrida nueva. Si
+                cambias la preparación, debes volver a validar.
               </li>
               <li>
                 <strong>Ver avance y log hidráulico:</strong> muestra el estado
@@ -298,6 +458,13 @@ export function MesaHydraulicExecution({
             }}
           >
             <fieldset disabled={pending || editing || active}>
+              <p>
+                Variante «{data.context.variant_name}» · revisión{" "}
+                {savedRevision.revision_number} (#{savedRevision.id}).
+                {savedRevision.configuration.base_scenario_version_id
+                  ? ` Base de la red #${savedRevision.configuration.base_scenario_version_id}.`
+                  : " Elige una red promovida y guarda su asociación con esta variante."}
+              </p>
               <label>
                 Versión fuente de la red
                 <select
@@ -366,7 +533,6 @@ export function MesaHydraulicExecution({
                       onChange={(e) =>
                         change({
                           objective: e.target.value as Preparation["objective"],
-                          price_time_series_set_id: null,
                         })
                       }
                     >
@@ -377,32 +543,11 @@ export function MesaHydraulicExecution({
                     </select>
                   </label>
                   {form.objective === "market_value" && (
-                    <label>
-                      CMg para la ejecución
-                      <select
-                        required
-                        value={
-                          form.price_time_series_set_id
-                            ? `${form.price_time_series_set_id}:${form.price_signal_key}`
-                            : ""
-                        }
-                        onChange={(e) => {
-                          const [id, key] = e.target.value.split(":");
-                          change({
-                            price_time_series_set_id: Number(id),
-                            price_signal_key:
-                              key as Preparation["price_signal_key"],
-                          });
-                        }}
-                      >
-                        <option value="">Selecciona CMg</option>
-                        {priceOptions.map((p) => (
-                          <option key={p.value} value={p.value}>
-                            {p.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <p>
+                      CMg guardado por central en las series de la variante.
+                      Para editarlo, selecciona la serie de CMg (USD/MWh) en la
+                      vista de la central y cambia a «Tabla».
+                    </p>
                   )}
                   <label>
                     Gap relativo hidráulico
@@ -456,9 +601,8 @@ export function MesaHydraulicExecution({
             {source && (
               <>
                 <p>
-                  Se ejecutarán las entradas guardadas en la versión
-                  seleccionada. Los cambios posteriores necesitan una nueva
-                  versión.
+                  Se aplicarán los parámetros y las series guardados en la
+                  variante sobre esta base.
                 </p>
                 <p>
                   Fuente #{source.id} · Cobertura: {source.range_start} →{" "}
@@ -484,14 +628,6 @@ export function MesaHydraulicExecution({
               duración; caudales mínimos por máximo; pasos más finos conservan
               el valor de origen. Entre 1 y 100000 intervalos completos.
             </p>
-            {prices.isError && (
-              <p role="alert">
-                No se pudo cargar el CMg.{" "}
-                <button type="button" onClick={() => void prices.refetch()}>
-                  Reintentar CMg
-                </button>
-              </p>
-            )}
             {incompatibleWater && (
               <p role="alert">
                 El objetivo energético requiere valores terminales del agua
@@ -503,6 +639,27 @@ export function MesaHydraulicExecution({
                 Guarda o descarta los cambios pendientes antes de validar.
               </p>
             )}
+            <p role="status">
+              {dirty
+                ? `Cambios pendientes en «${data.context.variant_name}». Guarda o descarta antes de ejecutar por variante.`
+                : "Sin cambios pendientes en la variante."}
+            </p>
+            <div className="mesa-execution-actions">
+              <button
+                type="button"
+                disabled={pending || editing || !source}
+                onClick={() => void save()}
+              >
+                Guardar cambios en «{data.context.variant_name}»
+              </button>
+              <button
+                type="button"
+                disabled={!dirty || pending}
+                onClick={discard}
+              >
+                Descartar cambios de parámetros
+              </button>
+            </div>
             {prepared && !valid && (
               <p role="status">
                 La entrada cambió. Preparación pendiente de revalidación.
@@ -549,7 +706,13 @@ export function MesaHydraulicExecution({
                               .map(([id, v]) => `${id}: ${v}`)
                               .join("; ") || "—"}
                           </td>
-                          <td>{p.price_usd_per_mwh ?? "No aplica"}</td>
+                          <td>
+                            {p.plant_price_usd_per_mwh
+                              ? Object.entries(p.plant_price_usd_per_mwh)
+                                  .map(([id, value]) => `${id}: ${value}`)
+                                  .join("; ")
+                              : (p.price_usd_per_mwh ?? "No aplica")}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -567,7 +730,13 @@ export function MesaHydraulicExecution({
               <button
                 type="submit"
                 disabled={
-                  !source || pending || editing || active || incompatibleWater
+                  !source ||
+                  pending ||
+                  editing ||
+                  active ||
+                  incompatibleWater ||
+                  dirty ||
+                  !savedRevision.configuration.base_scenario_version_id
                 }
               >
                 Validar red hidráulica
@@ -608,6 +777,34 @@ export function MesaHydraulicExecution({
       {error && (
         <p role="alert">
           {error} Revisa la preparación o reintenta la misma solicitud.
+          <button
+            type="button"
+            onClick={async () => {
+              const latest = await requestJson<VariantState>(
+                `/api/scenarios/${scenarioId}/mesa/variants/${data.context.variant_id}?case_id=${caseId}`,
+              );
+              const base = sources.data?.sources.find(
+                (item) =>
+                  item.id ===
+                  latest.revision.configuration.base_scenario_version_id,
+              );
+              const next = {
+                ...form,
+                source_scenario_version_id: base?.id ?? 0,
+                terminal_water_values_usd_per_hm3:
+                  base?.terminal_water_values_usd_per_hm3 ?? {},
+                mip_rel_gap: base?.mip_rel_gap ?? 0.0001,
+                ...latest.revision.configuration.parameters,
+              };
+              setSavedRevision(latest.revision);
+              setForm(next);
+              setSavedForm(next);
+              setPrepared(null);
+              setError("");
+            }}
+          >
+            Descartar y recargar revisión actual
+          </button>
         </p>
       )}
       {state.isError && (

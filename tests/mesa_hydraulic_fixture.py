@@ -7,6 +7,26 @@ from pathlib import Path
 from app.result_indexing import index_run_asset_dispatch_results
 
 
+def bind_hydraulic_plant_price(store, fixture, variant, plant_key="plant_1", values=(10, 90)):
+    obj = next(o for o in store.list_linkable_objects(project_id=fixture["project"]["id"])
+               if o["object_kind"] == "hydraulic_plant" and o["object_key"] == plant_key)
+    receipt = store.publish_canonical_set_revision(project_id=fixture["project"]["id"], name=f"CMg {plant_key}", data_class_key="synthetic",
+        timezone="UTC", signals=[{"series_key": "cmg", "display_name": f"CMg {plant_key}", "semantic_type_key": "energy_price",
+            "unit_key": "usd_per_mwh", "signal_role": "input", "aggregation": "mean"}],
+        periods=[{"timestamp_start": f"2026-10-20T0{i}:00:00+00:00", "timestamp_end": f"2026-10-20T0{i+1}:00:00+00:00", "duration_hours": 1} for i in (0, 1)],
+        values={"cmg": list(values)}, actor="mesa-fixture")
+    bindings = store.read_case_bindings(scenario_id=fixture["scenario"]["id"], variant_id=variant["id"])
+    document = {"expected_bindings_revision": bindings["meta"]["bindings_revision"], "operations": [{"client_operation_id": "cmg", "action": "create",
+        "linkable_object_id": obj["id"], "binding_role_key": "hydraulic_plant_price", "signal_id": receipt["signal_ids"]["cmg"],
+        "revision": {"mode": "current", "revision_id": receipt["revision_id"], "content_hash": receipt["content_hash"]},
+        "catalog_association_id": None, "reason_code": "variant_input_selected"}]}
+    preview = store.prevalidate_case_binding_batch(scenario_id=fixture["scenario"]["id"], variant_id=variant["id"], document=document, actor_class="internal")
+    store.commit_case_binding_batch(scenario_id=fixture["scenario"]["id"], variant_id=variant["id"], document=document,
+        actor_user={"id": 1, "email": "mesa-fixture", "role": "analyst"}, actor_class="internal", request_id=f"cmg-{receipt['revision_id']}",
+        prevalidation_token=preview["prevalidation_token"], if_match=preview["commit_etag"], idempotency_key=f"cmg-{receipt['revision_id']}", confirmed=True)
+    return {**receipt, "object_id": obj["id"]}
+
+
 def bind_hydraulic_mesa_inflow(store, fixture, variant, values=(7, 9), *, reach=False):
     kind, key, role = ("hydraulic_reach", "reach", "minimum_flow") if reach else ("hydraulic_node", "reservoir", "natural_inflow")
     obj = next(o for o in store.list_linkable_objects(project_id=fixture["project"]["id"])

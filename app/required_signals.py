@@ -116,15 +116,20 @@ def discover_required_signals(
                         candidate_signal_keys=requirement.candidates(),
                     )
                 )
-    required.extend(_discover_hydraulic_required_signals(system_case.get("hydraulic_network")))
+    required.extend(_discover_hydraulic_required_signals(system_case.get("hydraulic_network"),
+        require_prices=system_case.get("hydraulic_objective") == "market_value"))
     return required
 
 
-def _discover_hydraulic_required_signals(hydraulic_network: Any) -> list[RequiredSignal]:
+def _discover_hydraulic_required_signals(hydraulic_network: Any, *, require_prices: bool = False) -> list[RequiredSignal]:
     if not isinstance(hydraulic_network, dict):
         return []
     required: list[RequiredSignal] = []
     seen: set[tuple[str, str, str]] = set()
+    for plant in hydraulic_network.get("plants", []) if require_prices else []:
+        if not plant.get("non_modeled", False) and plant.get("units"):
+            required.append(RequiredSignal("hydraulic_plant", str(plant["id"]),
+                "price_usd_per_mwh", ("price_usd_per_mwh",)))
     for requirement in hydraulic_network.get("required_time_series", []):
         if not isinstance(requirement, dict):
             continue
@@ -205,7 +210,7 @@ def _binding_matches_requirement(binding: dict[str, Any], requirement: RequiredS
     binding_entity_type = _normalize_optional_scope(binding.get("entity_type"))
     binding_entity_id = _normalize_optional_scope(binding.get("entity_id"))
     if binding_entity_type is None and binding_entity_id is None:
-        return requirement.signal_key in PRICE_SIGNAL_FAMILY
+        return requirement.entity_type != "hydraulic_plant" and requirement.signal_key in PRICE_SIGNAL_FAMILY
     return (
         binding_entity_type == requirement.entity_type
         and binding_entity_id == requirement.entity_id

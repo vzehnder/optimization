@@ -45,7 +45,8 @@ y las enumera. Los valores conservan sus unidades originales.
 En centrales y unidades puedes marcar **Costo marginal · USD/MWh**; se asigna
 inicialmente al eje secundario. Con una ejecución seleccionada se muestra el
 precio de su snapshot, también en Antes, Comparar y Después. Sin ejecución se
-consulta la fuente de precio de venta de la preparación. Si falta el precio,
+consulta el CMg propio de la central guardado en la variante; cada unidad usa
+el de su central. Si falta el precio,
 la serie permanece seleccionable y muestra un estado sin datos.
 
 En embalses puedes agregar **Afluentes totales · m3/s** junto con **Aporte natural**
@@ -94,24 +95,50 @@ intervalo sin valor en una serie se muestra como **—**.
 
 ## Editar, preparar y ejecutar
 
+El selector **Variante de entrada** elige la preparación que vas a modificar.
+La corrida elegida para los gráficos es independiente: un enlace con `variant`
+y `run` conserva ambas selecciones. Antes de cambiar de variante con parámetros
+pendientes, elige **Guardar y cambiar**, **Descartar y cambiar** o **Seguir editando**.
+El guardado conserva el ID de la variante y agrega una revisión inmutable; un
+guardado idéntico conserva la revisión vigente. Si otra sesión guardó primero,
+recarga la revisión actual antes de continuar.
+
 En una tabla con entrada editable, pulsa el valor o **Editar entrada** en su
 columna, modifica los valores,
-escribe un motivo y confirma el alcance antes de **Guardar entrada**. Un conflicto
+escribe un motivo y confirma el alcance antes de **Guardar cambios en «variante»**. Un conflicto
 conserva el borrador y permite compararlo con la revisión actual. Los resultados
 de una corrida son de solo lectura. El editor muestra la variante de destino y
 las fechas seleccionadas; al guardar conserva los valores fuera del período y
 publica una revisión vinculada a esa variante. No sobrescribe las otras variantes
 ni los snapshots de ejecuciones anteriores.
 
-Abre **Preparar ejecución eléctrica**, elige inicio, fin exclusivo, zona y
+En el caso eléctrico, **Parámetros de la variante** permite guardar los valores
+de las baterías sin ejecutar. Abre **Preparar ejecución**, elige inicio, fin exclusivo, zona y
 resolución, y pulsa **Validar preparación**. Por ejemplo, desde las 00:00 hasta
 las 02:00 de un mismo día cubre dos intervalos de una hora. La cobertura y la
 resolución deben corresponder a las entradas. **Ejecutar caso eléctrico** se
 habilita con una preparación válida; editar las entradas o el período exige
 validar otra vez.
 
-La red hidráulica usa **Preparar ejecución hidráulica**: selecciona una versión
-fuente promovida, rango UTC, resolución, objetivo y opciones económicas requeridas.
+La red hidráulica ejecuta siempre la variante seleccionada desde **Preparar ejecución**. La primera vez,
+selecciona la red promovida que servirá de base y guarda la asociación. Sus
+entradas se heredan expresamente; los vínculos guardados en la variante sustituyen
+las entradas correspondientes. El objetivo, el gap y el valor terminal
+del agua por embalse, en USD/hm³, se guardan con **Guardar cambios en «variante»**.
+Guarda o descarta los parámetros pendientes antes de validar. La base permanece
+asociada al volver a ejecutar y no sigue las ediciones posteriores del diagrama.
+
+El CMg se consulta y edita en las vistas de la mesa. En **Configurar vista**,
+elige la central y selecciona la serie de **CMg (USD/MWh)**. Cambia a **Tabla**
+y pulsa un valor o **Editar entrada** en esa columna para cambiar sus precios
+sin modificar los de las demás centrales ni otras variantes. La misma vista
+permite alternar a **Gráfico**. Para vincular una fuente ya guardada, abre
+**Datos** del escenario y usa el rol **CMg de la central**.
+Los ingresos se calculan con la generación de cada central y su propio precio.
+Una configuración por central incompleta bloquea la validación e identifica la
+central faltante. Las ejecuciones antiguas conservan sus precios originales.
+
+Elige rango UTC, resolución, objetivo y opciones económicas requeridas.
 Revisa cualquier remuestreo indicado antes de **Validar red hidráulica** y
 **Ejecutar red hidráulica**. La red v3 se ejecuta por este camino; el hidro simple
 v2 participa en el caso eléctrico.
@@ -121,9 +148,16 @@ la mesa usa la red hidráulica para preparar y ejecutar. El borrador eléctrico 
 conserva en su editor; sus componentes y vínculos pendientes no se mezclan con los
 de la red. Esto también se aplica al recargar la mesa sin un run seleccionado.
 Desde **Preparar ejecución hidráulica** puedes revisar los componentes de la
-versión fuente, seleccionar el CMg, validar el período, ejecutar y consultar los
+versión fuente, validar el período, ejecutar y consultar los
 resultados sin salir de la mesa. La vista previa muestra los primeros 12
 intervalos; la validación comprueba la cobertura del período completo.
+
+Las fechas y la resolución pertenecen a la preparación de ejecución: cambiar
+noviembre por diciembre no agrega revisiones de variante. Cada clic deliberado
+en **Ejecutar** crea una corrida. Si las entradas completas y su procedencia
+coinciden con una preparación anterior, reutiliza su versión ejecutable, incluso
+al volver a noviembre. Cada corrida conserva sus resultados y archivos propios.
+Un reintento tras perder conexión recupera la solicitud ya aceptada.
 
 El avance distingue cola, ejecución, guardado, éxito y fallo. Puedes recargar para
 recuperar el mismo run. Si se pierde la conexión, usa **Reintentar conexión**;
@@ -143,7 +177,12 @@ magnitud, unidad e intervalos. El volumen inicial de un embalse es un parámetro
 no se presenta como una trayectoria histórica.
 
 **Historial de ejecuciones → Consultar** recupera una corrida completada y su
-procedencia. **Período de consulta** recorta el histórico en UTC, con fin exclusivo,
+procedencia. También lista todas las revisiones guardadas, su autor, fecha y
+cambios, incluso las que tienen cero corridas. Dentro de cada revisión se agrupan
+las corridas por versión ejecutable y período; **Abrir corrida #…** muestra los
+valores que usó esa corrida. Los históricos sin asociación documentada se
+conservan bajo **Sin variante registrada** y siguen accesibles por su enlace.
+**Período de consulta** recorta el histórico en UTC, con fin exclusivo,
 sin modificar el período preparado para ejecutar. **Todo el run** restaura el
 rango completo. **Exportar CSV de vistas visibles** descarga las señales y el
 rango consultados, con unidades, identidades, estados y orígenes. Una ausencia

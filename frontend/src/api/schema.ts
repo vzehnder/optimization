@@ -2989,6 +2989,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scenarios/{scenario_id}/mesa/variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Variants */
+        get: operations["list_variants_api_scenarios__scenario_id__mesa_variants_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/variants/{variant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Variant */
+        get: operations["read_variant_api_scenarios__scenario_id__mesa_variants__variant_id__get"];
+        /** Save */
+        put: operations["save_api_scenarios__scenario_id__mesa_variants__variant_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scenarios/{scenario_id}/runs": {
         parameters: {
             query?: never;
@@ -3647,6 +3682,8 @@ export interface components {
             entity_id?: string | null;
             /** Entity Type */
             entity_type?: string | null;
+            /** Expected Variant Revision Id */
+            expected_variant_revision_id?: number | null;
             /** Signal Key */
             signal_key: string;
             /** Time Series Set Id */
@@ -4548,6 +4585,8 @@ export interface components {
         };
         /** MesaContext */
         MesaContext: {
+            /** Base Scenario Version Id */
+            base_scenario_version_id?: number | null;
             /** Case Id */
             case_id: number;
             /** Model Contract */
@@ -4564,6 +4603,8 @@ export interface components {
             variant_id: number;
             /** Variant Name */
             variant_name: string;
+            /** Variant Revision Id */
+            variant_revision_id?: number | null;
         };
         /** MesaEditContext */
         MesaEditContext: {
@@ -4594,6 +4635,8 @@ export interface components {
             revision_id: number;
             /** Source Revision Id */
             source_revision_id: number;
+            /** Variant Revision Id */
+            variant_revision_id: number;
         };
         /** MesaEditPoint */
         MesaEditPoint: {
@@ -4625,6 +4668,8 @@ export interface components {
         };
         /** MesaExecutionPreview */
         MesaExecutionPreview: {
+            /** Base Scenario Version Id */
+            base_scenario_version_id?: number | null;
             /** Model Contract */
             model_contract: string;
             /** Period Count */
@@ -4643,6 +4688,8 @@ export interface components {
             }[];
             /** Timezone */
             timezone: string;
+            /** Variant Revision Id */
+            variant_revision_id: number;
         };
         /** MesaExecutionRequest */
         MesaExecutionRequest: {
@@ -4658,6 +4705,8 @@ export interface components {
             timezone: string;
             /** Variant Id */
             variant_id: number;
+            /** Variant Revision Id */
+            variant_revision_id?: number | null;
         };
         /** MesaExecutionRunRequest */
         MesaExecutionRunRequest: {
@@ -4677,6 +4726,8 @@ export interface components {
             timezone: string;
             /** Variant Id */
             variant_id: number;
+            /** Variant Revision Id */
+            variant_revision_id?: number | null;
         };
         /** MesaExportPanel */
         MesaExportPanel: {
@@ -4716,8 +4767,14 @@ export interface components {
         MesaHistoryResponse: {
             /** Case Id */
             case_id: number;
+            /** Revisions */
+            revisions?: {
+                [key: string]: unknown;
+            }[];
             /** Runs */
             runs: components["schemas"]["MesaHistoryRun"][];
+            /** Unassigned Runs */
+            unassigned_runs?: components["schemas"]["MesaHistoryRun"][];
         };
         /** MesaHistoryRun */
         MesaHistoryRun: {
@@ -4727,6 +4784,10 @@ export interface components {
             id: number;
             /** Model Contract */
             model_contract: string;
+            /** Options */
+            options?: {
+                [key: string]: unknown;
+            };
             /** Range End */
             range_end?: string | null;
             /** Range Start */
@@ -4741,6 +4802,8 @@ export interface components {
             timezone?: string | null;
             /** Variant Id */
             variant_id?: number | null;
+            /** Variant Revision Id */
+            variant_revision_id?: number | null;
         };
         /** MesaHydraulicComponent */
         MesaHydraulicComponent: {
@@ -4780,11 +4843,15 @@ export interface components {
             /** Resolution Hours */
             resolution_hours: number;
             /** Source Scenario Version Id */
-            source_scenario_version_id: number;
+            source_scenario_version_id?: number | null;
             /** Terminal Water Values Usd Per Hm3 */
             terminal_water_values_usd_per_hm3?: {
                 [key: string]: number;
             };
+            /** Variant Id */
+            variant_id?: number | null;
+            /** Variant Revision Id */
+            variant_revision_id?: number | null;
         };
         /** MesaHydraulicRunRequest */
         MesaHydraulicRunRequest: {
@@ -4817,11 +4884,15 @@ export interface components {
             /** Resolution Hours */
             resolution_hours: number;
             /** Source Scenario Version Id */
-            source_scenario_version_id: number;
+            source_scenario_version_id?: number | null;
             /** Terminal Water Values Usd Per Hm3 */
             terminal_water_values_usd_per_hm3?: {
                 [key: string]: number;
             };
+            /** Variant Id */
+            variant_id?: number | null;
+            /** Variant Revision Id */
+            variant_revision_id?: number | null;
         };
         /** MesaHydraulicSource */
         MesaHydraulicSource: {
@@ -5081,6 +5152,10 @@ export interface components {
             scenario_version_id: number;
             /** Timezone */
             timezone?: string | null;
+            /** Variant Id */
+            variant_id?: number | null;
+            /** Variant Revision Id */
+            variant_revision_id?: number | null;
         };
         /** MesaSeries */
         MesaSeries: {
@@ -6005,6 +6080,23 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VariantSaveRequest */
+        VariantSaveRequest: {
+            /** Base Scenario Version Id */
+            base_scenario_version_id?: number | null;
+            /** Case Id */
+            case_id: number;
+            /** Expected Revision Id */
+            expected_revision_id: number;
+            /** Inherit Series */
+            inherit_series?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Parameters */
+            parameters?: {
+                [key: string]: unknown;
+            };
         };
     };
     responses: never;
@@ -12538,6 +12630,7 @@ export interface operations {
         parameters: {
             query: {
                 case_id: number;
+                variant_id?: number | null;
             };
             header?: never;
             path: {
@@ -12976,6 +13069,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaPreferencesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_variants_api_scenarios__scenario_id__mesa_variants_get: {
+        parameters: {
+            query: {
+                case_id: number;
+            };
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_variant_api_scenarios__scenario_id__mesa_variants__variant_id__get: {
+        parameters: {
+            query: {
+                case_id: number;
+            };
+            header?: never;
+            path: {
+                scenario_id: number;
+                variant_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_api_scenarios__scenario_id__mesa_variants__variant_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+                variant_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -132,6 +132,8 @@ test("La preparación hidráulica cambia con sus opciones y se recupera de una h
   await expect(validate).toBeDisabled();
   await expect(page.getByRole("alert")).toContainText("iguales a cero");
   await page.getByLabel("Valor terminal reservoir (USD/hm³)").fill("0");
+  await page.getByRole("button", { name: /Guardar cambios en/ }).click();
+  await expect(validate).toBeEnabled();
   await validate.focus();
   await page.keyboard.press("Enter");
   await expect(execute).toBeEnabled();
@@ -176,7 +178,7 @@ async function openHydraulicMesa(
 ) {
   const fixture = await (
     await page.request.get(
-      `/api/auth/mesa-fixture?hydraulic_execution=true&electrical_draft=${electricalDraft}&case_name=${encodeURIComponent(name)}`,
+      `/api/auth/mesa-fixture?hydraulic_execution=true&plant_prices=true&electrical_draft=${electricalDraft}&case_name=${encodeURIComponent(name)}`,
     )
   ).json();
   const csrf = await (await page.request.get("/api/auth/csrf")).json();
@@ -185,7 +187,7 @@ async function openHydraulicMesa(
     headers: { "X-CSRF-Token": csrf.csrf_token },
   });
   await page.goto(
-    `/react/scenarios/${fixture.scenario.id}/mesa?case=${fixture.case.id}&variant=${fixture.variant.id}`,
+    `/react/scenarios/${fixture.scenario.id}/mesa?case=${fixture.case.id}&variant=${fixture.variant.id}&preparation=version`,
   );
   return fixture;
 }
@@ -234,6 +236,7 @@ test("Las fechas se pueden elegir antes de la versión y se conservan al actuali
   await expect(end).toHaveValue("");
   await end.fill("2026-10-20T02:00");
   await page.getByLabel("Objetivo hidráulico").selectOption("energy");
+  await page.getByRole("button", { name: /Guardar cambios en/ }).click();
   const previewResponse = page.waitForResponse((response) =>
     response.url().endsWith("/mesa/hydraulic-execution/preview"),
   );
@@ -241,7 +244,7 @@ test("Las fechas se pueden elegir antes de la versión y se conservan al actuali
   const response = await previewResponse;
   expect(response.ok(), await response.text()).toBe(true);
   expect(response.request().postDataJSON()).toMatchObject({
-    source_scenario_version_id: fixture.version.id,
+    variant_id: fixture.variant.id,
     range_start: "2026-10-20T01:00:00Z",
     range_end: "2026-10-20T02:00:00Z",
   });
@@ -252,7 +255,7 @@ test("Las fechas se pueden elegir antes de la versión y se conservan al actuali
     .getByText("Qué son las versiones y qué hace cada botón", { exact: true })
     .click();
   await expect(
-    page.getByText(/Una versión es una copia guardada e inmutable/),
+    page.getByText(/La variante conserva su identidad al guardar/),
   ).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.screenshot({
@@ -295,12 +298,11 @@ test("Red v3 prepara, ejecuta y recupera potencia y volumen sin salir de la mesa
   });
   await expect(execution).toContainText("plant_1");
   await expect(execution).toContainText("reservoir");
-  await expect(execution).toContainText("entradas de la versión fuente");
-  await page
-    .getByLabel("CMg para la ejecución")
-    .selectOption(`${fixture.prices.id}:price_usd_per_mwh`);
+  await expect(execution).toContainText("series guardados en la variante");
+  await expect(page.getByLabel("CMg para la ejecución")).toHaveCount(0);
   await page.getByLabel("Resolución hidráulica (horas)").fill("2");
   await page.getByLabel("Valor terminal reservoir (USD/hm³)").fill("1");
+  await page.getByRole("button", { name: /Guardar cambios en/ }).click();
   await page
     .getByRole("button", { name: "Validar red hidráulica", exact: true })
     .click();
