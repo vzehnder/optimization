@@ -12,6 +12,7 @@ export default defineConfig({
     "mesa-history.spec.ts",
     "mesa-manual-series.spec.ts",
     "mesa-charts.spec.ts",
+    "mesa-table.spec.ts",
     "mesa-layout.spec.ts",
   ],
   globalSetup: "./e2e/mesa-global-setup.ts",

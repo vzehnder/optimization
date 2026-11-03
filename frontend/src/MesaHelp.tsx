@@ -53,10 +53,20 @@ export function MesaHelp() {
               ejes y alturas.
             </li>
             <li>
-              <strong>Edita las entradas.</strong> En Tabla, usa Editar entrada,
-              revisa el alcance y guarda con un motivo. Los resultados
-              históricos son de solo lectura. Ante un conflicto, compara la
-              revisión actual antes de volver a guardar.
+              <strong>Amplía una vista.</strong> Usa Ampliar en un gráfico o
+              tabla para ocupar la ventana. Puedes alternar Gráfico/Tabla y
+              volver con Restaurar o Escape. Ampliar y restaurar conserva el
+              zoom del gráfico y la distribución de la mesa.
+            </li>
+            <li>
+              <strong>Consulta y edita la tabla.</strong> La primera columna es
+              la fecha y cada serie ocupa otra columna. Usa Desplazar series
+              para ver las demás. Se muestran las fechas seleccionadas arriba;
+              al vaciarlas, se muestran todas. Pulsa un valor editable o Editar
+              entrada, revisa la variante de destino y guarda con un motivo. Los
+              valores fuera del período se conservan. Los resultados históricos
+              son de solo lectura. Ante un conflicto, compara la revisión actual
+              antes de volver a guardar.
             </li>
             <li>
               <strong>Prepara y ejecuta.</strong> Elige inicio, fin exclusivo y

@@ -11,6 +11,7 @@ import { ApiError, getCsrfToken, requestJson } from "./api/client";
 import type { components } from "./api/schema";
 import { seriesAxis, type MesaAxis } from "./mesaChartData";
 import { MesaRow } from "./MesaRow";
+import { MesaExpandedView } from "./MesaExpandedView";
 import { MesaSpacePicker } from "./MesaSpacePicker";
 import {
   contains,
@@ -707,17 +708,24 @@ function ConfiguredMesa({
                 } as CSSProperties
               }
             >
-              {renderPanel(
-                panel,
-                (mode) => updatePanel({ ...panel, mode }),
-                <button
-                  type="button"
-                  aria-label={`Configurar ${panel.title}`}
-                  onClick={() => setEditing(panel)}
-                >
-                  Configurar
-                </button>,
-              )}
+              <MesaExpandedView title={panel.title}>
+                {(expandButton) =>
+                  renderPanel(
+                    panel,
+                    (mode) => updatePanel({ ...panel, mode }),
+                    <>
+                      {expandButton}
+                      <button
+                        type="button"
+                        aria-label={`Configurar ${panel.title}`}
+                        onClick={() => setEditing(panel)}
+                      >
+                        Configurar
+                      </button>
+                    </>,
+                  )
+                }
+              </MesaExpandedView>
             </div>
           ))}
           {Array.from({ length: rows * columns }, (_, index) => {

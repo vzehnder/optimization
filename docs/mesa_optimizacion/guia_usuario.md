@@ -1,7 +1,7 @@
 # Usar la mesa de optimización
 
 La mesa está disponible para analistas y administradores desde **Escenario →
-Datos → Variante activa → Abrir mesa de optimización**. Conserva el caso y la
+Mesa**, a la derecha de **Resumen**. Conserva el caso y la
 variante seleccionados. En una versión hidráulica promovida también puedes usar
 **Preparar versión en la mesa**. Los recorridos de escenario, diagrama y detalle
 de ejecución siguen disponibles.
@@ -69,6 +69,12 @@ generada, volumen aportado o costos, usan suma. La barra del gráfico indica la
 resolución y el método. La tabla conserva los valores originales y muestra inicio
 y valor, sin columna de fecha fin.
 
+Pulsa **Ampliar** en un gráfico o tabla para que ocupe la ventana. La vista
+ampliada permite alternar **Gráfico/Tabla** y usar los controles habituales.
+**Restaurar** o **Escape** devuelve el panel a su posición y tamaño originales.
+Ampliar y restaurar conserva el zoom del gráfico y no cambia la distribución
+guardada de la mesa.
+
 Pasa el cursor sobre el gráfico para consultar valores, unidades e intervalos.
 Arrastra sobre un período para ampliarlo; la agrupación se recalcula para mostrar
 más detalle. **Restablecer zoom** recupera todo el período. Con el gráfico enfocado,
@@ -76,16 +82,26 @@ las flechas recorren los valores; **Mayús + flechas** selecciona y **Enter** am
 **Escape** restablece la vista. Este zoom es local al gráfico. Al cambiar el
 inicio o fin de ejecución, todos los gráficos se ajustan al nuevo intervalo
 `[inicio, fin)` y se restablece su zoom, sin validar ni ejecutar. Se respeta la
-zona horaria de ejecución (UTC en la preparación hidráulica). Fechas incompletas
-o inválidas conservan el último período válido; un período sin muestras muestra
-un estado sin datos. Las tablas conservan los intervalos de la consulta.
+zona horaria de ejecución (UTC en la preparación hidráulica). Fechas inválidas
+conservan el último período válido mientras ambas fechas tengan valor;
+al vaciar las fechas se muestran todos los datos. Un período sin muestras muestra
+un estado sin datos. Las tablas de preparación también siguen este período.
+
+En **Tabla**, la primera columna contiene la fecha y cada serie seleccionada
+ocupa una columna con su unidad. La fecha queda fija al usar **Desplazar series**
+o la barra horizontal. Se conservan los valores originales, sin agregarlos; un
+intervalo sin valor en una serie se muestra como **—**.
 
 ## Editar, preparar y ejecutar
 
-En una tabla con entrada editable, pulsa **Editar entrada**, modifica los valores,
+En una tabla con entrada editable, pulsa el valor o **Editar entrada** en su
+columna, modifica los valores,
 escribe un motivo y confirma el alcance antes de **Guardar entrada**. Un conflicto
 conserva el borrador y permite compararlo con la revisión actual. Los resultados
-de una corrida son de solo lectura.
+de una corrida son de solo lectura. El editor muestra la variante de destino y
+las fechas seleccionadas; al guardar conserva los valores fuera del período y
+publica una revisión vinculada a esa variante. No sobrescribe las otras variantes
+ni los snapshots de ejecuciones anteriores.
 
 Abre **Preparar ejecución eléctrica**, elige inicio, fin exclusivo, zona y
 resolución, y pulsa **Validar preparación**. Por ejemplo, desde las 00:00 hasta

@@ -405,7 +405,7 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
                 x2={right}
                 y1={bottom - fraction * (bottom - top)}
                 y2={bottom - fraction * (bottom - top)}
-                stroke="#dce6eb"
+                stroke="var(--theme-grid)"
               />
               {scales
                 .filter((scale) => scale.hasValues)
@@ -499,7 +499,7 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
                 x2={x(hover)}
                 y1={top}
                 y2={bottom}
-                stroke="#526878"
+                stroke="var(--theme-muted)"
                 strokeDasharray="4 3"
               />
               {hovered.map(

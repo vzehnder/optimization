@@ -50,7 +50,7 @@ export function MesaExecution({
   data: Mesa;
   editing: boolean;
   onResults: (runId: number) => void;
-  onRangeChange: (range: ChartRange) => void;
+  onRangeChange: (range: ChartRange | null) => void;
 }) {
   const context = data.context;
   const [form, setForm] = useState<Preparation>(() => ({
@@ -109,7 +109,7 @@ export function MesaExecution({
     setForm(next);
     if (["range_start", "range_end", "timezone"].includes(key)) {
       const range = executionChartRange(next);
-      if (range) onRangeChange(range);
+      if (range || !next.range_start || !next.range_end) onRangeChange(range);
     }
     setPrepared(null);
     setError("");

@@ -122,16 +122,17 @@ test("series densas se agregan por ancho, muestran valores y recuperan detalle c
   await panel.getByRole("button", { name: "Tabla", exact: true }).click();
   const table = panel.getByRole("table", {
     name: "Demanda medida · MW",
-    exact: true,
   });
-  await expect(table.getByRole("columnheader")).toHaveText([
-    "Inicio",
+  await expect(table.getByRole("columnheader")).toContainText([
+    "Fecha",
     "Demanda medida (MW)",
+    "Energía generada (MWh)",
   ]);
   await expect(table.locator("tbody tr")).toHaveCount(2208);
   await expect(table.locator("tbody tr").first().getByRole("cell")).toHaveText([
     "2026-08-01T00:00:00.000Z",
     "0",
+    "2",
   ]);
   await panel.screenshot({ path: testInfo.outputPath("tabla-sin-fin.png") });
 });
@@ -156,6 +157,121 @@ async function openMesa(page: Page, options = "") {
   );
   return fixture;
 }
+
+test("ampliar un gráfico conserva el zoom, el foco y la distribución al restaurar", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await openMesa(page);
+  const panel = page.getByRole("region", {
+    name: "Demanda · Demanda Norte",
+    exact: true,
+  });
+  const chart = panel.locator(".mesa-chart");
+  const originalCell = (await page.locator(".mesa-cell").boundingBox())!;
+  await chart.focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(
+    panel.getByRole("button", { name: "Restablecer zoom" }),
+  ).toBeVisible();
+  const rangeStart = await chart.getAttribute("data-range-start");
+  const rangeEnd = await chart.getAttribute("data-range-end");
+  const originalSize = (await chart.boundingBox())!;
+  const expand = panel.getByRole("button", { name: "Ampliar Demanda Norte" });
+  await expand.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", {
+    name: "Vista ampliada · Demanda Norte",
+  });
+  const restore = dialog.getByRole("button", {
+    name: "Restaurar Demanda Norte",
+  });
+  await expect(dialog).toBeVisible();
+  await expect(restore).toBeFocused();
+  await expect
+    .poll(async () => (await chart.boundingBox())!.width)
+    .toBeGreaterThan(originalSize.width);
+  await expect
+    .poll(async () => (await chart.boundingBox())!.height)
+    .toBeGreaterThan(originalSize.height);
+  await expect(chart).toHaveAttribute("data-range-start", rangeStart!);
+  await expect(chart).toHaveAttribute("data-range-end", rangeEnd!);
+  await expect(page.locator(".mesa-cell")).toHaveCount(1);
+  expect(await page.locator(".mesa-cell").boundingBox()).toEqual(originalCell);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("grafico-ampliado.png") });
+
+  // Configuration opens over the expanded view and Escape closes only that dialog.
+  await dialog
+    .getByRole("button", { name: "Configurar Demanda Norte" })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Configurar vista" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("dialog", { name: "Configurar vista" }),
+  ).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await chart.focus();
+  await page.keyboard.press("Escape");
+  await expect(dialog).not.toBeVisible();
+  await expect(expand).toBeFocused();
+  await expect(chart).toHaveAttribute("data-range-start", rangeStart!);
+  await expect(chart).toHaveAttribute("data-range-end", rangeEnd!);
+  await expect
+    .poll(async () => (await chart.boundingBox())!.height)
+    .toBe(originalSize.height);
+  await expand.click();
+  await restore.click();
+  await expect(expand).toBeFocused();
+});
+
+test("una tabla ampliada permite alternar presentación en comparación y en móvil", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const fixture = await openMesa(page, "&comparison=true");
+  await page
+    .getByLabel("Resultados de ejecución")
+    .selectOption(String(fixture.run.id));
+  await page.getByRole("button", { name: "Comparar", exact: true }).click();
+  const panel = page.getByRole("region", {
+    name: "Demanda · Demanda Norte",
+    exact: true,
+  });
+  await panel.getByRole("button", { name: "Tabla", exact: true }).click();
+  const values = await panel.getByRole("table").allTextContents();
+  expect(values.length).toBeGreaterThan(0);
+  await panel.getByRole("button", { name: "Ampliar Demanda Norte" }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Vista ampliada · Demanda Norte",
+  });
+  await expect(dialog).toBeVisible();
+  expect(await dialog.getByRole("table").allTextContents()).toEqual(values);
+  await page.screenshot({ path: testInfo.outputPath("tabla-ampliada.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const bounds = (await dialog.boundingBox())!;
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(844);
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.screenshot({
+    path: testInfo.outputPath("tabla-ampliada-movil.png"),
+  });
+  await dialog.getByRole("button", { name: "Gráfico", exact: true }).click();
+  await expect(dialog.locator(".mesa-chart")).toBeVisible();
+  await dialog.getByRole("button", { name: "Restaurar Demanda Norte" }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    panel.getByRole("button", { name: "Gráfico", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
 
 test("las fechas de ejecución ajustan todos los gráficos y restablecen el zoom en preparación y comparación", async ({
   page,
@@ -288,13 +404,11 @@ test("centrales y unidades permiten seleccionar costo marginal y conservarlo al 
       await expect(
         panel.getByRole("table", {
           name: "Costo marginal · USD/MWh",
-          exact: true,
         }),
       ).toContainText("-20");
       await expect(
         panel.getByRole("table", {
           name: "Costo marginal · USD/MWh",
-          exact: true,
         }),
       ).toContainText("80");
       await panel.getByRole("button", { name: "Gráfico", exact: true }).click();

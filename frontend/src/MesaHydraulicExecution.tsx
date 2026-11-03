@@ -139,7 +139,7 @@ export function MesaHydraulicExecution({
     setForm(next);
     if ("range_start" in changes || "range_end" in changes) {
       const range = executionChartRange({ ...next, timezone: "UTC" });
-      if (range) onRangeChange(range);
+      if (range || !next.range_start || !next.range_end) onRangeChange(range);
     }
     setPrepared(null);
     setError("");

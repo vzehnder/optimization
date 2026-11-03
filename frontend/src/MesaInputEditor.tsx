@@ -4,6 +4,8 @@ import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, getCsrfToken, requestJson } from "./api/client";
 import type { components } from "./api/schema";
+import type { ChartRange } from "./mesaChartAggregation";
+import { inTableRange } from "./mesaTableData";
 
 type Context = components["schemas"]["MesaEditContext"];
 type MesaContext = components["schemas"]["MesaContext"];
@@ -12,6 +14,8 @@ type Props = {
   context: MesaContext;
   objectId: number;
   series: Series;
+  range?: ChartRange | null;
+  start?: string;
   onClose: () => void;
   onSaved: () => void;
 };
@@ -23,6 +27,8 @@ function EditForm({
   onSaved,
   onClose,
   closeRequestRef,
+  range,
+  start,
 }: {
   data: Context;
   target: string;
@@ -30,6 +36,8 @@ function EditForm({
   onSaved: () => void;
   onClose: () => void;
   closeRequestRef: RefObject<() => void>;
+  range: ChartRange | null;
+  start?: string;
 }) {
   const [data, setData] = useState(initial);
   const points = data.series.points ?? [];
@@ -42,6 +50,10 @@ function EditForm({
   const [latest, setLatest] = useState<Context | null>(null);
   const [leaving, setLeaving] = useState(false);
   const continueButton = useRef<HTMLButtonElement>(null);
+  const selectedInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    selectedInput.current?.focus();
+  }, []);
   const dirty = values.some((v, i) => v !== String(points[i].value));
   const invalid = values.some((v) => !v.trim() || !Number.isFinite(Number(v)));
   const blocker = useBlocker(dirty || pending);
@@ -106,7 +118,16 @@ function EditForm({
         Revisión {data.series.revision_number} · {data.actor} · Zona:{" "}
         {data.series.timezone}
       </p>
-      <p>Se edita la revisión completa. Inicio, fin y unidad se conservan.</p>
+      <p>
+        Destino: variante {context.variant_name} (#{context.variant_id}) · Caso
+        #{context.case_id}.
+      </p>
+      <p>
+        {range
+          ? "Se muestran las fechas seleccionadas. Los valores fuera del período se conservan al guardar."
+          : "Se muestran todas las fechas de la revisión."}{" "}
+        Inicio, fin y unidad se conservan.
+      </p>
       {typeof data.validation_rules.minimum === "number" && (
         <p>
           Mínimo permitido: {data.validation_rules.minimum} {data.series.unit}
@@ -126,35 +147,37 @@ function EditForm({
         <table>
           <thead>
             <tr>
-              <th>Inicio</th>
-              <th>Fin (exclusivo)</th>
+              <th>Fecha</th>
               <th>Valor ({data.series.unit})</th>
             </tr>
           </thead>
           <tbody>
-            {points.map((point, index) => (
-              <tr key={point.start}>
-                <td>{point.start}</td>
-                <td>{point.end}</td>
-                <td>
-                  <input
-                    aria-label={`Valor del intervalo ${index + 1} (${data.series.unit})`}
-                    type="text"
-                    inputMode="decimal"
-                    required
-                    disabled={pending}
-                    value={values[index]}
-                    onChange={(event) =>
-                      setValues(
-                        values.map((v, i) =>
-                          i === index ? event.target.value : v,
-                        ),
-                      )
-                    }
-                  />
-                </td>
-              </tr>
-            ))}
+            {points.map(
+              (point, index) =>
+                inTableRange(point, range) && (
+                  <tr key={point.start}>
+                    <td title={`Fin exclusivo: ${point.end}`}>{point.start}</td>
+                    <td>
+                      <input
+                        ref={point.start === start ? selectedInput : undefined}
+                        aria-label={`Valor del intervalo ${index + 1} (${data.series.unit})`}
+                        type="text"
+                        inputMode="decimal"
+                        required
+                        disabled={pending}
+                        value={values[index]}
+                        onChange={(event) =>
+                          setValues(
+                            values.map((v, i) =>
+                              i === index ? event.target.value : v,
+                            ),
+                          )
+                        }
+                      />
+                    </td>
+                  </tr>
+                ),
+            )}
           </tbody>
         </table>
       </div>
@@ -324,6 +347,8 @@ export function MesaInputEditor({
   series,
   onClose,
   onSaved,
+  range = null,
+  start,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeRequestRef = useRef(onClose);
@@ -388,6 +413,8 @@ export function MesaInputEditor({
           onSaved={onSaved}
           onClose={onClose}
           closeRequestRef={closeRequestRef}
+          range={range}
+          start={start}
         />
       )}
     </dialog>,

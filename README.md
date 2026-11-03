@@ -64,8 +64,8 @@ isolated in-memory database and port `8123`; it does not modify application data
 
 ## Optimization desk
 
-The optimization desk is available to analysts/admins from **Escenario → Datos →
-Variante activa → Abrir mesa de optimización**, with contextual help under
+The optimization desk is available to analysts/admins from **Escenario → Mesa**,
+next to **Resumen**, with contextual help under
 **Cómo usar la mesa**. It supports saved views, versioned inputs, electrical and
 hydraulic runs, comparisons, history and CSV export. See the
 [user guide](docs/mesa_optimizacion/guia_usuario.md) and

@@ -9604,13 +9604,6 @@ function CaseInputVariantPanel({
       <h2 id="input-variant-panel">
         Variante de entrada: {activeVariant.display_name}
       </h2>
-      <p>
-        <Link
-          to={`/scenarios/${scenarioId}/mesa?case=${activeVariant.case_id}&variant=${activeVariant.id}`}
-        >
-          Abrir mesa de optimización
-        </Link>
-      </p>
       {cloneError ? <p role="alert">{cloneError}</p> : null}
       {variantQuery.isError ? (
         <div role="alert">
@@ -9726,6 +9719,41 @@ function CaseInputVariantPanel({
   );
 }
 
+function ScenarioMesaLink({ scenarioId }: { scenarioId: number }) {
+  const [params] = useSearchParams();
+  const rawVariantId = params.get("variant") ?? "";
+  const preferredVariantId =
+    /^[1-9]\d*$/.test(rawVariantId) &&
+    Number.isSafeInteger(Number(rawVariantId))
+      ? Number(rawVariantId)
+      : null;
+  const variants = useQuery({
+    queryKey: caseInputVariantsQueryKey(scenarioId),
+    queryFn: ({ signal }) => listCaseInputVariants(scenarioId, signal),
+    retry: false,
+  });
+  const selectedVariantId = resolveSelectedInputVariantId(
+    scenarioId,
+    preferredVariantId,
+    variants.data?.variants ?? [],
+    variants.data?.default_variant_id ?? null,
+  );
+  const activeVariant = variants.data?.variants.find(
+    (entry) => entry.variant.id === selectedVariantId,
+  )?.variant;
+
+  if (!activeVariant) return null;
+
+  return (
+    <Link
+      to={`/scenarios/${scenarioId}/mesa?case=${activeVariant.case_id}&variant=${activeVariant.id}`}
+      aria-label="Abrir mesa de optimización"
+    >
+      Mesa
+    </Link>
+  );
+}
+
 function ScenarioModelSummary({ scenarioId }: { scenarioId: number }) {
   const location = useLocation();
   const draft = useQuery({
@@ -9835,6 +9863,7 @@ export function ScenarioDetailView({
         >
           Resumen
         </Link>
+        <ScenarioMesaLink scenarioId={scenario.data.id} />
         <Link to={`/scenarios/${scenario.data.id}/draft${location.search}`}>
           Modelo
         </Link>

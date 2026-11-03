@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { MesaInputEditor } from "./MesaInputEditor";
+import { MesaSeriesTable } from "./MesaSeriesTable";
 import { MesaManualCreate } from "./MesaManualSeries";
 import { MesaManualEditor } from "./MesaManualEditor";
 import { MesaPreferences } from "./MesaPreferences";
@@ -65,7 +66,7 @@ function SeriesPanel({
   seriesKeys: string[];
   seriesAxes?: Record<string, MesaAxis>;
   chartRange: ChartRange | null;
-  onEdit: (series: Series) => void;
+  onEdit: (series: Series, start?: string) => void;
   editingDisabled?: boolean;
   comparison?: Comparison;
   comparisonMode?: ComparisonMode;
@@ -161,7 +162,7 @@ function SeriesPanel({
                 : "Solo lectura"}
             </p>
           )}
-          {series.role === "support" && (
+          {series.role === "support" && mode === "chart" && (
             <button
               data-mesa-manual-manage={series.signal_id}
               type="button"
@@ -177,47 +178,11 @@ function SeriesPanel({
             {series.message}
           </p>
         )}
-        {mode === "table" && series.editable && (
-          <button
-            type="button"
-            className="mesa-edit-entry"
-            disabled={editingDisabled}
-            onClick={() => onEdit(series)}
-          >
-            Editar entrada
-          </button>
-        )}
-        {series.status !== "available" || !series.points?.length ? (
-          (mode === "table" || seriesKeys.length > 1) && (
-            <p role="status">{series.message || "Sin datos disponibles."}</p>
-          )
-        ) : mode === "chart" ? null : (
-          <div
-            className="mesa-table-scroll"
-            tabIndex={0}
-            role="region"
-            aria-label={`Intervalos de ${series.name}`}
-          >
-            <table aria-label={`${series.name} · ${series.unit}`}>
-              <thead>
-                <tr>
-                  <th>Inicio</th>
-                  <th>
-                    {series.name} ({series.unit})
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {series.points.map((point) => (
-                  <tr key={point.start}>
-                    <td>{point.start}</td>
-                    <td>{point.value}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {series.status !== "available" || !series.points?.length
+          ? (mode === "table" || seriesKeys.length > 1) && (
+              <p role="status">{series.message || "Sin datos disponibles."}</p>
+            )
+          : null}
         <footer className="mesa-panel-footer">
           <span>
             Zona:{" "}
@@ -351,7 +316,20 @@ function SeriesPanel({
             range={chartRange}
           />
         )}
-        {mode === "chart" && seriesKeys.length > 1 ? (
+        {mode === "table" && !comparisonMode && (
+          <MesaSeriesTable
+            title={title}
+            series={seriesKeys.flatMap((key) => {
+              const series = available.find((item) => item.signal_key === key);
+              return series ? [series] : [];
+            })}
+            range={chartRange}
+            onEdit={onEdit}
+            editingDisabled={editingDisabled}
+          />
+        )}
+        {(mode === "chart" && seriesKeys.length > 1) ||
+        (mode === "table" && !comparisonMode) ? (
           <details className="mesa-series-details">
             <summary>Detalle y procedencia de las series</summary>
             {seriesDetails}
@@ -385,6 +363,8 @@ function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
   const [editor, setEditor] = useState<{
     objectId: number;
     series: Series;
+    start?: string;
+    range: ChartRange | null;
   } | null>(null);
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useSearchParams();
@@ -724,9 +704,14 @@ function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
               comparison={comparison.data}
               comparisonMode={comparisonMode}
               editingDisabled={hydraulicEditor}
-              onEdit={(series) => {
+              onEdit={(series, start) => {
                 if (component.linkable_object_id)
-                  setEditor({ objectId: component.linkable_object_id, series });
+                  setEditor({
+                    objectId: component.linkable_object_id,
+                    series,
+                    start,
+                    range: chartRange,
+                  });
               }}
             />
           ) : (
@@ -767,7 +752,7 @@ function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
           onSaved={() => {
             setEditor(null);
             setNotice(
-              "Entrada guardada. Preparación pendiente de revalidación; ejecuciones históricas conservadas.",
+              `Entrada guardada en la variante ${context.variant_name} (#${context.variant_id}). Preparación pendiente de revalidación; ejecuciones históricas conservadas.`,
             );
             void queryClient.invalidateQueries({
               queryKey: ["optimization-mesa"],

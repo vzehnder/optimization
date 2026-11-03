@@ -92,7 +92,7 @@ function CurvePlot({ points }: { points: HydraulicCurvePoint[] }) {
       <polyline
         points={points.map((p) => `${x(p.x_value)},${y(p.y_value)}`).join(" ")}
         fill="none"
-        stroke="#087f8c"
+        stroke="var(--theme-accent)"
         strokeWidth="3"
       />
       {points.map((p, i) => (
@@ -101,7 +101,7 @@ function CurvePlot({ points }: { points: HydraulicCurvePoint[] }) {
           cx={x(p.x_value)}
           cy={y(p.y_value)}
           r="4"
-          fill="#087f8c"
+          fill="var(--theme-accent)"
         >
           <title>
             {p.x_value} m → {p.y_value} m³/s

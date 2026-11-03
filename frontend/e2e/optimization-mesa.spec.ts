@@ -852,8 +852,10 @@ test("seleccionar un run muestra descarga y energía por activo y conserva la co
   await expect(
     battery
       .getByRole("table", { name: "Descarga BESS · MW" })
-      .getByRole("cell", { name: "2", exact: true }),
-  ).toBeVisible();
+      .locator("tbody tr")
+      .first()
+      .getByRole("cell"),
+  ).toHaveText(["2026-10-20T00:00:00-03:00", "2", "2"]);
   await page.getByRole("button", { name: "Guardar mesa", exact: true }).click();
   await expect(page.getByText("Mesa guardada", { exact: true })).toBeVisible();
   await page.reload();
@@ -869,7 +871,7 @@ test("seleccionar un run muestra descarga y energía por activo y conserva la co
   await page.getByLabel("Resultados de ejecución").selectOption("");
   await expect(
     battery.getByRole("table", { name: "Descarga BESS · MW" }),
-  ).toHaveCount(0);
+  ).toContainText("Sin datos disponibles en este período.");
   await expect(battery).toContainText("Sin resultado disponible");
 });
 

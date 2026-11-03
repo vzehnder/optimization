@@ -1,0 +1,164 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+async function openMesa(page: Page) {
+  const fixture = await (
+    await page.request.get(
+      "/api/auth/mesa-fixture?case_name=Tabla%20por%20fecha",
+    )
+  ).json();
+  const csrf = await (await page.request.get("/api/auth/csrf")).json();
+  await page.request.post("/api/auth/login", {
+    data: {
+      email: "mesa@example.local",
+      password: "mesa test pass",
+      next: "/react/projects",
+    },
+    headers: { "X-CSRF-Token": csrf.csrf_token },
+  });
+  await page.goto(
+    `/react/scenarios/${fixture.scenario.id}/mesa?case=${fixture.case.id}&variant=${fixture.variant.id}`,
+  );
+  return fixture;
+}
+
+test("una columna por serie, fechas compartidas, salidas de lectura y desplazamiento horizontal", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.route("**/api/scenarios/*/mesa?*", async (route) => {
+    const body = await (await route.fetch()).json();
+    const component = body.components[0];
+    component.additional_series = Array.from({ length: 6 }, (_, index) => ({
+      ...component.series,
+      signal_key: `output_${index}`,
+      name: `Salida ${index + 1}`,
+      editable: false,
+      role: "output",
+      points: component.series.points
+        .slice(index === 5 ? 1 : 0)
+        .map((point: object) => ({ ...point, value: index + 20 })),
+    }));
+    await route.fulfill({ json: body });
+  });
+  await openMesa(page);
+  await page.getByRole("button", { name: "Configurar Demanda Norte" }).click();
+  const dialog = page.getByRole("dialog", { name: "Configurar vista" });
+  for (let index = 1; index <= 6; index++)
+    await dialog
+      .getByRole("checkbox", { name: `Salida ${index} · MW` })
+      .check();
+  await dialog.getByRole("button", { name: "Aplicar", exact: true }).click();
+  const panel = page.getByRole("region", {
+    name: "Demanda · Demanda Norte",
+    exact: true,
+  });
+  await panel.getByRole("button", { name: "Tabla", exact: true }).click();
+  const table = panel.locator(".mesa-series-table table");
+  await expect(table).toHaveCount(1);
+  await expect(table.getByRole("columnheader")).toHaveCount(8);
+  await expect(table.getByRole("columnheader").first()).toHaveText("Fecha");
+  await expect(table.locator("tbody tr")).toHaveCount(2);
+  await expect(table.locator("tbody tr").first().getByRole("cell")).toHaveText([
+    "2026-10-20T00:00:00-03:00",
+    "10",
+    "20",
+    "21",
+    "22",
+    "23",
+    "24",
+    "—",
+  ]);
+  await expect(table.locator("tbody button")).toHaveCount(2);
+  const slider = panel.getByRole("slider", {
+    name: "Desplazar series · Demanda Norte",
+  });
+  await expect(slider).toBeEnabled();
+  const dateX = (await table.locator("tbody td").first().boundingBox())!.x;
+  await slider.focus();
+  await page.keyboard.press("End");
+  await expect
+    .poll(() =>
+      panel
+        .locator(".mesa-wide-table-scroll")
+        .evaluate((element) => element.scrollLeft),
+    )
+    .toBeGreaterThan(0);
+  expect(
+    (await table.locator("tbody td").first().boundingBox())!.x,
+  ).toBeCloseTo(dateX, 0);
+  await panel.screenshot({
+    path: testInfo.outputPath("tabla-columnas-1440.png"),
+  });
+  expect(
+    (await new AxeBuilder({ page }).include(".mesa-view").analyze()).violations,
+  ).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(slider).toBeEnabled();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await panel.screenshot({
+    path: testInfo.outputPath("tabla-columnas-390.png"),
+  });
+});
+
+test("edita el período seleccionado, guarda en la variante y conserva las fechas ocultas", async ({
+  page,
+}) => {
+  const fixture = await openMesa(page);
+  await page.getByText("Preparar ejecución", { exact: true }).click();
+  await page
+    .getByLabel("Inicio de ejecución", { exact: true })
+    .fill("2026-10-20T01:00");
+  const panel = page.getByRole("region", {
+    name: "Demanda · Demanda Norte",
+    exact: true,
+  });
+  await panel.getByRole("button", { name: "Tabla", exact: true }).click();
+  const table = panel.locator(".mesa-series-table table");
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+  await expect(table.locator("tbody tr")).toContainText(
+    "2026-10-20T01:00:00-03:00",
+  );
+  await table
+    .getByTitle("Editar Demanda medida · 2026-10-20T01:00:00-03:00")
+    .click();
+  const editor = page.getByRole("dialog", {
+    name: "Editar entrada · Demanda medida",
+  });
+  await expect(editor).toContainText(`(#${fixture.variant.id})`);
+  await expect(editor.getByLabel("Valor del intervalo 1 (MW)")).toHaveCount(0);
+  await expect(editor.getByLabel("Valor del intervalo 2 (MW)")).toBeFocused();
+  await editor.getByLabel("Valor del intervalo 2 (MW)").fill("18");
+  await editor
+    .getByLabel("Motivo del cambio")
+    .fill("Corrección de la hora seleccionada");
+  await editor.getByLabel("Confirmo el alcance de esta edición").check();
+  await editor
+    .getByRole("button", { name: "Guardar entrada", exact: true })
+    .click();
+  await expect(editor).not.toBeVisible();
+  await expect(table.locator("tbody tr")).toContainText("18");
+  const body = await (
+    await page.request.get(
+      `/api/scenarios/${fixture.scenario.id}/mesa?case_id=${fixture.case.id}&variant_id=${fixture.variant.id}`,
+    )
+  ).json();
+  const series = body.components.find(
+    (component: { entity_id: string }) => component.entity_id === "load_north",
+  ).series;
+  expect(series.points.map((point: { value: number }) => point.value)).toEqual([
+    10, 18,
+  ]);
+  expect(series.revision_id).not.toBe(fixture.receipt.revision_id);
+  await page.getByLabel("Inicio de ejecución", { exact: true }).fill("");
+  await page.getByLabel("Fin de ejecución (exclusivo)").fill("");
+  await expect(table.locator("tbody tr")).toHaveCount(2);
+  await expect(panel).toContainText("Todas las fechas");
+  await page.reload();
+  await panel.getByRole("button", { name: "Tabla", exact: true }).click();
+  await expect(table.locator("tbody tr").last()).toContainText("18");
+});
