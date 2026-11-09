@@ -10,7 +10,7 @@ from app.hydraulic_simulation import HydraulicSimulationRequest, prepare_hydraul
 from app.mesa_execution import digest
 from app.run_progress import read_run_progress
 from app.variant_revisions import (VariantRevisionConflict, ensure_revision, assert_revision,
-    create_execution, lock_execution, replay_receipt)
+    create_execution, lock_execution, replay_receipt, hydraulic_sources_for_variant)
 from app.variant_preparation import hydraulic_document
 from app.time_series_bindings import BindingMutationError
 
@@ -175,13 +175,13 @@ def register_mesa_hydraulic_execution_routes(app, store, validation_service, que
         return result
 
     @app.get("/api/scenarios/{scenario_id}/mesa/hydraulic-execution/sources", response_model=MesaHydraulicSources)
-    def sources(scenario_id: int, case_id: int):
+    def sources(scenario_id: int, case_id: int, variant_id: int):
         def read():
             with store._lock:
                 case_context(store, scenario_id, case_id)
+                store.get_case_input_variant_for_case(case_id, variant_id)
                 return {"sources": [describe_source(store.get_scenario_version(v["id"]))
-                    for v in reversed(store.list_scenario_versions(scenario_id))
-                    if v["schema_version"] == "bess_system_dispatch.v3"]}
+                    for v in hydraulic_sources_for_variant(store, scenario_id, variant_id)]}
         return translated(read)
 
     @app.get("/api/scenarios/{scenario_id}/mesa/hydraulic-execution")

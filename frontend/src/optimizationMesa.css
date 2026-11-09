@@ -247,6 +247,119 @@ main:has(.mesa-view) {
 .mesa-execution-progress .run-progress {
   min-width: 0;
 }
+.mesa-hydraulic-preparation {
+  line-height: 1.5;
+}
+.mesa-hydraulic-preparation > summary {
+  font-weight: 600;
+}
+.mesa-hydraulic-preparation .mesa-preparation-fields {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.mesa-preparation-section {
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--theme-line);
+  border-radius: 8px;
+}
+.mesa-preparation-section h2 {
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+}
+.mesa-preparation-source,
+.mesa-preparation-grid,
+.mesa-preparation-water-values {
+  display: grid;
+  align-items: start;
+  gap: 0.85rem 1rem;
+}
+.mesa-preparation-source {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  max-width: 42rem;
+}
+.mesa-preparation-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.mesa-preparation-parameters {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.mesa-preparation-water-values {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  margin-top: 0.85rem;
+}
+.mesa-preparation-water-values:empty {
+  display: none;
+}
+.mesa-hydraulic-preparation label {
+  align-content: start;
+  font-weight: 500;
+}
+.mesa-hydraulic-preparation input,
+.mesa-hydraulic-preparation select {
+  height: 2.4rem;
+  border: 1px solid var(--theme-control-border);
+  border-radius: 6px;
+  background: var(--theme-surface);
+  color: var(--theme-ink);
+  font: inherit;
+}
+.mesa-preparation-source button {
+  min-height: 2.4rem;
+}
+.mesa-hydraulic-preparation .mesa-preparation-note,
+.mesa-preparation-grid > div > p {
+  margin: 0.65rem 0 0;
+  color: var(--theme-muted);
+  font-size: 0.8rem;
+}
+.mesa-preparation-section h2 + .mesa-preparation-note {
+  margin: -0.25rem 0 0.75rem;
+}
+.mesa-preparation-note p {
+  margin: 0.4rem 0;
+}
+.mesa-hydraulic-preparation .mesa-execution-actions {
+  justify-content: flex-start;
+}
+.mesa-preparation-save {
+  margin-bottom: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--theme-line);
+}
+.mesa-hydraulic-preparation .mesa-preparation-save > p[role="status"] {
+  margin: 0 0 0.65rem;
+  padding: 0;
+}
+.mesa-hydraulic-preparation .mesa-preparation-secondary {
+  border: 1px solid var(--theme-line);
+  color: var(--theme-ink);
+  background: var(--theme-surface);
+  font-weight: 500;
+}
+.mesa-hydraulic-preparation .mesa-preparation-secondary:hover,
+.mesa-hydraulic-preparation .mesa-preparation-secondary:focus-visible {
+  background: var(--theme-hover);
+}
+@media (max-width: 1100px) {
+  .mesa-preparation-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .mesa-preparation-source,
+  .mesa-preparation-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mesa-preparation-source button {
+    justify-self: start;
+  }
+  .mesa-preparation-section {
+    padding: 0.75rem;
+  }
+}
 @media (max-width: 800px) {
   .mesa-case-execution {
     flex-wrap: wrap;

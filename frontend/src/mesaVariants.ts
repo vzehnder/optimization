@@ -32,6 +32,16 @@ export type VariantState = {
   variant: { id: number; display_name: string };
   revision: VariantRevision;
 };
+
+/** Retain variant overrides for reservoirs present in the new reference network. */
+export function waterValuesForNetwork(
+  current: Record<string, number> | undefined,
+  defaults: Record<string, number>,
+) {
+  return Object.fromEntries(
+    Object.entries(defaults).map(([id, value]) => [id, current?.[id] ?? value]),
+  );
+}
 export type VariantDraft = {
   dirty: boolean;
   save: () => Promise<boolean>;

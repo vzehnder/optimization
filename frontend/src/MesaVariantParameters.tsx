@@ -127,8 +127,7 @@ function ParameterForm({
     <details className="mesa-variant-parameters">
       <summary>Parámetros de la variante</summary>
       <p>
-        Variante «{c.variant_name}» · revisión {saved.revision_number} (#
-        {saved.id}).
+        Variante «{c.variant_name}» · revisión {saved.revision_number}.
       </p>
       <fieldset disabled={pending || disabled}>
         {data.components
@@ -206,6 +205,11 @@ function ParameterForm({
       <button disabled={pending || disabled} onClick={() => void save()}>
         Guardar cambios en «{c.variant_name}»
       </button>
+      <p>
+        Guardar agrega una revisión al historial de esta variante si hay
+        cambios. Para comparar otra alternativa, usa «Crear otra variante» antes
+        de editar la copia.
+      </p>
       <button disabled={pending || !dirty} onClick={discard}>
         Descartar cambios de parámetros
       </button>

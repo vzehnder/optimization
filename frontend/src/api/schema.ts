@@ -12802,6 +12802,7 @@ export interface operations {
         parameters: {
             query: {
                 case_id: number;
+                variant_id: number;
             };
             header?: never;
             path: {

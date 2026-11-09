@@ -106,6 +106,73 @@ class HydraulicVariantRevisionTests(unittest.TestCase):
         self.store.connection.commit()
         self.assertEqual(self.launch(preparation, "before-timeout-option")["id"], run["id"])
 
+    def test_source_picker_and_save_are_scoped_to_the_active_variant(self):
+        self.assertEqual(self.save().status_code, 200)
+        original = self.state()
+        first_run = self.launch(self.prepare(), "original")
+        scenario_id = self.fixture["scenario"]["id"]
+        clone = self.store.clone_case_input_variant(case_id=self.params["case_id"],
+            source_variant_id=original["variant"]["id"], display_name="Otra alternativa")
+        second_run = self.launch(self.prepare(clone["id"]), "clone")
+        unrelated = self.store.create_scenario_version(scenario_id=scenario_id,
+            system_case_json=self.store.get_scenario_version(self.fixture["version"]["id"])["system_case_json"],
+            validation_payload={"status": "ok"}, generation_metadata={"kind": "hydraulic_diagram_v3"})
+        for variant, own, foreign in ((original["variant"], first_run, second_run), (clone, second_run, first_run)):
+            response = self.client.get(self.path + "/sources", params={**self.params, "variant_id": variant["id"]})
+            self.assertEqual(response.status_code, 200, response.text)
+            ids = {v["id"] for v in response.json()["sources"]}
+            self.assertEqual(ids, {self.fixture["version"]["id"], own["scenario_version_id"]})
+            self.assertNotIn(unrelated["id"], ids)
+            before = self.state(variant["id"])
+            refused = self.save(before, base_scenario_version_id=foreign["scenario_version_id"])
+            self.assertEqual(refused.status_code, 400, refused.text)
+            self.assertIn("no está asociada", refused.json()["detail"])
+            self.assertEqual(self.state(variant["id"]), before)
+            accepted = self.save(before, base_scenario_version_id=own["scenario_version_id"])
+            self.assertEqual(accepted.status_code, 200, accepted.text)
+            self.assertEqual({v["id"] for v in self.client.get(self.path + "/sources",
+                params={**self.params, "variant_id": variant["id"]}).json()["sources"]}, ids)
+
+    def test_source_picker_requires_valid_variant_and_uninitialized_variant_cannot_adopt_foreign_run(self):
+        self.assertEqual(self.save().status_code, 200)
+        run = self.launch(self.prepare(), "foreign-run")
+        fresh = self.store.create_case_input_variant(case_id=self.params["case_id"], display_name="Sin base")
+        sources = self.client.get(self.path + "/sources", params={**self.params, "variant_id": fresh["id"]})
+        self.assertEqual(sources.status_code, 200, sources.text)
+        self.assertEqual([v["id"] for v in sources.json()["sources"]], [self.fixture["version"]["id"]])
+        refused = self.save(self.state(fresh["id"]), base_scenario_version_id=run["scenario_version_id"])
+        self.assertEqual(refused.status_code, 400, refused.text)
+        self.assertEqual(self.client.get(self.path + "/sources", params=self.params).status_code, 422)
+        self.assertEqual(self.client.get(self.path + "/sources", params={**self.params, "variant_id": 999999}).status_code, 404)
+        other = seed_executable_hydraulic_mesa(self.store, name="Otro caso")
+        self.assertEqual(self.client.get(self.path + "/sources", params={**self.params,
+            "variant_id": other["variant"]["id"]}).status_code, 404)
+
+    def test_inflow_alternative_keeps_source_parameters_and_history_independent(self):
+        from scripts.create_inflow_variant import create_variant
+        bind_hydraulic_mesa_inflow(self.store, self.fixture, self.fixture["variant"], values=(2.833, 7.619))
+        self.assertEqual(self.save(value=1200).status_code, 200)
+        source = self.state()
+        scenario_id = self.fixture["scenario"]["id"]
+        versions = len(self.store.list_scenario_versions(scenario_id))
+        before = self.prepare()[1]["preview_periods"]
+        result = create_variant(self.store, scenario_id, source["variant"]["id"], "Aportes -5 %")
+        after = self.prepare(result["variant_id"])[1]["preview_periods"]
+        for original, scaled in zip(before, after):
+            self.assertEqual(scaled["natural_inflow_m3s"].keys(), original["natural_inflow_m3s"].keys())
+            for key, value in original["natural_inflow_m3s"].items():
+                self.assertAlmostEqual(scaled["natural_inflow_m3s"][key], value * 0.95, places=12)
+            self.assertEqual({k: v for k, v in scaled.items() if k != "natural_inflow_m3s"},
+                             {k: v for k, v in original.items() if k != "natural_inflow_m3s"})
+        self.assertEqual(self.state(), source)
+        clone = self.state(result["variant_id"])
+        self.assertEqual(clone["revision"]["configuration"]["parameters"], source["revision"]["configuration"]["parameters"])
+        self.assertEqual(len(self.store.list_scenario_versions(scenario_id)), versions)
+        self.assertEqual(self.store.list_scenario_runs(scenario_id), [])
+        with self.assertRaisesRegex(ValueError, "Ya existe"):
+            create_variant(self.store, scenario_id, source["variant"]["id"], "Aportes -5 %")
+        self.assertEqual(len(self.store.list_case_input_variants(self.params["case_id"])), 2)
+
     def test_november_december_and_back_use_two_versions_without_new_revision(self):
         document = self.store.get_scenario_version(self.fixture["version"]["id"])["system_case_json"]
         document["time_series"] = [

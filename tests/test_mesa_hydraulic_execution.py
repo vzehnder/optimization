@@ -232,7 +232,7 @@ class MesaHydraulicExecutionTests(unittest.TestCase):
         self.assertNotIn("input_variant", version["generation_metadata"])
 
     def test_source_picker_identifies_frozen_network_components_and_coverage(self):
-        response = self.client.get(self.path + '/sources', params=self.params)
+        response = self.client.get(self.path + '/sources', params={**self.params, "variant_id": self.fixture["variant"]["id"]})
         self.assertEqual(response.status_code, 200, response.text)
         sources = response.json()["sources"]
         self.assertEqual([s["id"] for s in sources], [self.fixture["version"]["id"]])
@@ -284,7 +284,7 @@ class MesaHydraulicExecutionTests(unittest.TestCase):
             self.assertEqual(response.status_code, 404, response.text)
             self.assertEqual(self.launch(prepared, **changes).status_code, 404)
         for suffix in ('', '/sources'):
-            self.assertEqual(self.client.get(self.path + suffix, params={"case_id": other['case']['id']}).status_code, 404)
+            self.assertEqual(self.client.get(self.path + suffix, params={"case_id": other['case']['id'], "variant_id": self.fixture['variant']['id']}).status_code, 404)
         self.assertEqual(self.client.post(self.path + '/preview', json=self.payload).status_code, 403)
         self.assertEqual(self.client.post(self.path + '/runs', json=self.payload).status_code, 403)
         anonymous = TestClient(self.client.app)
@@ -293,7 +293,7 @@ class MesaHydraulicExecutionTests(unittest.TestCase):
         self.store.create_user(email="external@example.local", display_name="Externo", role="external", password_hash=hash_password("external pass"))
         login_json_with_csrf(anonymous, "external@example.local", "external pass")
         for suffix in ('', '/sources'):
-            self.assertEqual(anonymous.get(self.path + suffix, params=self.params).status_code, 404)
+            self.assertEqual(anonymous.get(self.path + suffix, params={**self.params, "variant_id": self.fixture['variant']['id']}).status_code, 404)
         for suffix in ('/preview', '/runs'):
             self.assertEqual(post_json_with_csrf(anonymous, self.path + suffix, self.payload).status_code, 404)
 

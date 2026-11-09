@@ -15,22 +15,27 @@ test("Variante editable persiste al recargar y dos corridas comparten versión y
       "/api/auth/mesa-fixture?hydraulic_execution=true&plant_prices=true&case_name=Variantes%20editables",
     )
   ).json();
-  const token = await (await page.request.get("/api/auth/csrf")).json();
-  const created = await page.request.post(
-    `/api/scenarios/${fixture.scenario.id}/case/variants/${fixture.variant.id}/clone`,
-    {
-      data: { display_name: "Seca" },
-      headers: { "X-CSRF-Token": token.csrf_token },
-    },
-  );
-  expect(created.ok()).toBe(true);
-  const dry = await created.json();
   await page.goto(
     `/react/scenarios/${fixture.scenario.id}/mesa?case=${fixture.case.id}&variant=${fixture.variant.id}`,
   );
   await page
-    .getByLabel("Variante de entrada", { exact: true })
-    .selectOption(String(dry.id));
+    .getByRole("button", { name: "Crear otra variante", exact: true })
+    .click();
+  await page.getByLabel("Nombre de la nueva variante").fill("Seca");
+  const copied = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/case/variants/${fixture.variant.id}/clone`) &&
+      response.request().method() === "POST",
+  );
+  await page
+    .getByRole("button", { name: "Duplicar variante guardada", exact: true })
+    .click();
+  const created = await copied;
+  expect(created.ok()).toBe(true);
+  const dry = await created.json();
+  await expect(
+    page.getByLabel("Variante de entrada", { exact: true }),
+  ).toHaveValue(String(dry.id));
   await page.getByText("Preparar ejecución", { exact: true }).click();
   await expect(page.getByLabel("CMg para la ejecución")).toHaveCount(0);
   await page

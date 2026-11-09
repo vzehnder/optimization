@@ -15,6 +15,7 @@ import { RunTimeoutField } from "./RunTimeoutField";
 import { useMesaRunResults } from "./useMesaRunResults";
 import {
   saveVariant,
+  waterValuesForNetwork,
   type VariantState,
   type VariantDraft,
   type VariantParameters,
@@ -90,13 +91,20 @@ export function MesaHydraulicExecution(props: Props) {
     placeholderData: (previous) => previous,
   });
   const sources = useQuery({
-    queryKey: ["mesa-hydraulic-sources", scenario_id, case_id],
+    queryKey: [
+      "mesa-hydraulic-sources",
+      scenario_id,
+      case_id,
+      variant_id,
+      props.data.context.variant_revision_id,
+    ],
     queryFn: ({ signal }) =>
       requestJson<Sources>(
-        `/api/scenarios/${scenario_id}/mesa/hydraulic-execution/sources?case_id=${case_id}`,
+        `/api/scenarios/${scenario_id}/mesa/hydraulic-execution/sources?case_id=${case_id}&variant_id=${variant_id}`,
         { signal },
       ),
     refetchOnWindowFocus: false,
+    placeholderData: (previous) => previous,
   });
   if (variant.isError || sources.isError)
     return (
@@ -137,11 +145,21 @@ function HydraulicExecutionForm({
   const path = `/api/scenarios/${scenarioId}/mesa/hydraulic-execution`;
   const queryClient = useQueryClient();
   const sources = useQuery({
-    queryKey: ["mesa-hydraulic-sources", scenarioId, caseId],
+    queryKey: [
+      "mesa-hydraulic-sources",
+      scenarioId,
+      caseId,
+      data.context.variant_id,
+      data.context.variant_revision_id,
+    ],
     queryFn: ({ signal }) =>
-      requestJson<Sources>(`${path}/sources?case_id=${caseId}`, { signal }),
+      requestJson<Sources>(
+        `${path}/sources?case_id=${caseId}&variant_id=${data.context.variant_id}`,
+        { signal },
+      ),
     refetchOnWindowFocus: false,
     retry: false,
+    placeholderData: (previous) => previous,
   });
   const [savedRevision, setSavedRevision] = useState(variantState.revision);
   const runKey = [
@@ -323,9 +341,11 @@ function HydraulicExecutionForm({
           resolution_hours: chosen.resolution_hours,
           timeout_seconds: form.timeout_seconds,
           objective: form.objective,
-          terminal_water_values_usd_per_hm3:
+          terminal_water_values_usd_per_hm3: waterValuesForNetwork(
+            form.terminal_water_values_usd_per_hm3,
             chosen.terminal_water_values_usd_per_hm3,
-          mip_rel_gap: chosen.mip_rel_gap,
+          ),
+          mip_rel_gap: form.mip_rel_gap ?? chosen.mip_rel_gap,
           price_signal_key: form.price_signal_key,
           price_time_series_set_id: form.price_time_series_set_id,
         }
@@ -385,6 +405,14 @@ function HydraulicExecutionForm({
       });
       void queryClient.invalidateQueries({ queryKey: ["mesa-history"] });
       void state.refetch();
+      void queryClient.invalidateQueries({
+        queryKey: [
+          "mesa-hydraulic-sources",
+          scenarioId,
+          caseId,
+          data.context.variant_id,
+        ],
+      });
     } catch (failure) {
       setError((failure as Error).message);
       if (failure instanceof ApiError && failure.status === 409)
@@ -406,7 +434,7 @@ function HydraulicExecutionForm({
       aria-label="Ejecución de red hidráulica"
     >
       <div className="mesa-execution-summary">
-        <details className="mesa-execution-form">
+        <details className="mesa-execution-form mesa-hydraulic-preparation">
           <summary>Preparar ejecución</summary>
           <p>
             Ejecuta la variante guardada para el período elegido. El CMg se toma
@@ -468,181 +496,205 @@ function HydraulicExecutionForm({
               void validate();
             }}
           >
-            <fieldset disabled={pending || editing || active}>
-              <p>
-                Variante «{data.context.variant_name}» · revisión{" "}
-                {savedRevision.revision_number} (#{savedRevision.id}).
-                {savedRevision.configuration.base_scenario_version_id
-                  ? ` Base de la red #${savedRevision.configuration.base_scenario_version_id}.`
-                  : " Elige una red promovida y guarda su asociación con esta variante."}
-              </p>
-              <label>
-                Versión fuente de la red
-                <select
-                  value={form.source_scenario_version_id || ""}
-                  required
-                  onChange={(e) => selectSource(Number(e.target.value))}
-                >
-                  <option value="">Selecciona una versión de la red</option>
-                  {sources.data?.sources.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      Versión {s.version_number} · #{s.id}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="button" onClick={() => void sources.refetch()}>
-                Actualizar versiones
-              </button>
-              <label>
-                Inicio de ejecución (UTC)
-                <input
-                  type="datetime-local"
-                  required
-                  value={form.range_start.slice(0, 16)}
-                  onChange={(e) =>
-                    change({
-                      range_start: e.target.value
-                        ? `${e.target.value}:00Z`
-                        : "",
-                    })
-                  }
-                />
-              </label>
-              <label>
-                Fin de ejecución (exclusivo, UTC)
-                <input
-                  type="datetime-local"
-                  required
-                  value={form.range_end.slice(0, 16)}
-                  onChange={(e) =>
-                    change({
-                      range_end: e.target.value ? `${e.target.value}:00Z` : "",
-                    })
-                  }
-                />
-              </label>
-              {source && (
-                <>
+            <fieldset
+              className="mesa-preparation-fields"
+              disabled={pending || editing || active}
+            >
+              <section className="mesa-preparation-section">
+                <h2>Red de referencia</h2>
+                <p className="mesa-preparation-note">
+                  Variante «{data.context.variant_name}» · revisión{" "}
+                  {savedRevision.revision_number}.
+                  {savedRevision.configuration.base_scenario_version_id
+                    ? ` Red de referencia #${savedRevision.configuration.base_scenario_version_id}.`
+                    : " Elige una red promovida y guarda su asociación con esta variante."}
+                </p>
+                <div className="mesa-preparation-source">
                   <label>
-                    Resolución hidráulica (horas)
-                    <input
-                      type="number"
-                      required
-                      min="0.000001"
-                      step="any"
-                      value={form.resolution_hours}
-                      onChange={(e) =>
-                        change({ resolution_hours: Number(e.target.value) })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Objetivo hidráulico
+                    Versión fuente de la red
                     <select
-                      value={form.objective ?? "market_value"}
-                      onChange={(e) =>
-                        change({
-                          objective: e.target.value as Preparation["objective"],
-                        })
-                      }
+                      value={form.source_scenario_version_id || ""}
+                      required
+                      onChange={(e) => selectSource(Number(e.target.value))}
                     >
-                      <option value="market_value">
-                        Ingresos con CMg (USD)
-                      </option>
-                      <option value="energy">Energía (MWh)</option>
+                      <option value="">Selecciona una versión de la red</option>
+                      {sources.data?.sources.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          Versión {s.version_number} · #{s.id}
+                        </option>
+                      ))}
                     </select>
                   </label>
-                  {form.objective === "market_value" && (
+                  <button
+                    className="mesa-preparation-secondary"
+                    type="button"
+                    onClick={() => void sources.refetch()}
+                  >
+                    Actualizar versiones
+                  </button>
+                </div>
+                {!source && sources.data && sources.data.sources.length > 0 && (
+                  <p role="status">
+                    Selecciona una versión de la red para habilitar la
+                    validación. Las fechas que indiques se conservarán.
+                  </p>
+                )}
+                {source && (
+                  <div className="mesa-preparation-note">
                     <p>
-                      CMg guardado por central en las series de la variante.
-                      Para editarlo, selecciona la serie de CMg (USD/MWh) en la
-                      vista de la central y cambia a «Tabla».
+                      Se aplicarán los parámetros y las series guardados en la
+                      variante sobre esta base.
                     </p>
-                  )}
+                    <p>
+                      Fuente #{source.id} · Cobertura: {source.range_start} →{" "}
+                      {source.range_end} · [inicio, fin exclusivo), UTC.
+                      Resolución original: {source.resolution_hours} h.
+                    </p>
+                    <details>
+                      <summary>
+                        Componentes incluidos ({source.components.length})
+                      </summary>
+                      <ul>
+                        {source.components.map((c) => (
+                          <li key={`${c.component_type}:${c.entity_id}`}>
+                            {c.name} · {c.entity_id} · {c.component_type}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </div>
+                )}
+              </section>
+              <section className="mesa-preparation-section">
+                <h2>Período de ejecución</h2>
+                <div className="mesa-preparation-grid">
                   <label>
-                    Gap relativo hidráulico
+                    Inicio de ejecución (UTC)
                     <input
-                      type="number"
+                      type="datetime-local"
                       required
-                      min="0"
-                      step="any"
-                      value={form.mip_rel_gap ?? 0.0001}
+                      value={form.range_start.slice(0, 16)}
                       onChange={(e) =>
-                        change({ mip_rel_gap: Number(e.target.value) })
+                        change({
+                          range_start: e.target.value
+                            ? `${e.target.value}:00Z`
+                            : "",
+                        })
                       }
                     />
                   </label>
-                  {Object.entries(
-                    form.terminal_water_values_usd_per_hm3 ?? {},
-                  ).map(([id, value]) => (
-                    <label key={id}>
-                      Valor terminal {id} (USD/hm³)
+                  <label>
+                    Fin de ejecución (exclusivo, UTC)
+                    <input
+                      type="datetime-local"
+                      required
+                      value={form.range_end.slice(0, 16)}
+                      onChange={(e) =>
+                        change({
+                          range_end: e.target.value
+                            ? `${e.target.value}:00Z`
+                            : "",
+                        })
+                      }
+                    />
+                  </label>
+                  {source && (
+                    <label>
+                      Resolución hidráulica (horas)
+                      <input
+                        type="number"
+                        required
+                        min="0.000001"
+                        step="any"
+                        value={form.resolution_hours}
+                        onChange={(e) =>
+                          change({ resolution_hours: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+                  )}
+                  <RunTimeoutField
+                    value={form.timeout_seconds}
+                    onChange={(value) => change({ timeout_seconds: value })}
+                  />
+                </div>
+                <p className="mesa-preparation-note">
+                  Fechas en UTC. El fin es exclusivo: para incluir un día
+                  completo, termina a las 00:00 del día siguiente. Los gráficos
+                  se ajustan al período elegido.
+                </p>
+                <details className="mesa-preparation-note">
+                  <summary>Cómo se adaptan las series al período</summary>
+                  <p>
+                    Remuestreo explícito: aportes y CMg por promedio ponderado
+                    por duración; caudales mínimos por máximo; pasos más finos
+                    conservan el valor de origen. Entre 1 y 100000 intervalos
+                    completos.
+                  </p>
+                </details>
+              </section>
+              {source && (
+                <section className="mesa-preparation-section">
+                  <h2>Parámetros hidráulicos</h2>
+                  <div className="mesa-preparation-grid mesa-preparation-parameters">
+                    <label>
+                      Objetivo hidráulico
+                      <select
+                        value={form.objective ?? "market_value"}
+                        onChange={(e) =>
+                          change({
+                            objective: e.target
+                              .value as Preparation["objective"],
+                          })
+                        }
+                      >
+                        <option value="market_value">
+                          Ingresos con CMg (USD)
+                        </option>
+                        <option value="energy">Energía (MWh)</option>
+                      </select>
+                    </label>
+                    <label>
+                      Gap relativo hidráulico
                       <input
                         type="number"
                         required
                         min="0"
                         step="any"
-                        value={value}
+                        value={form.mip_rel_gap ?? 0.0001}
                         onChange={(e) =>
-                          change({
-                            terminal_water_values_usd_per_hm3: {
-                              ...form.terminal_water_values_usd_per_hm3,
-                              [id]: Number(e.target.value),
-                            },
-                          })
+                          change({ mip_rel_gap: Number(e.target.value) })
                         }
                       />
                     </label>
-                  ))}
-                </>
-              )}
-              <RunTimeoutField
-                value={form.timeout_seconds}
-                onChange={(value) => change({ timeout_seconds: value })}
-              />
-            </fieldset>
-            {!source && sources.data && sources.data.sources.length > 0 && (
-              <p role="status">
-                Selecciona una versión de la red para habilitar la validación.
-                Las fechas que indiques se conservarán.
-              </p>
-            )}
-            <p>
-              Fechas en UTC. El fin es exclusivo: para incluir un día completo,
-              termina a las 00:00 del día siguiente. Los gráficos se ajustan al
-              período elegido.
-            </p>
-            {source && (
-              <>
-                <p>
-                  Se aplicarán los parámetros y las series guardados en la
-                  variante sobre esta base.
-                </p>
-                <p>
-                  Fuente #{source.id} · Cobertura: {source.range_start} →{" "}
-                  {source.range_end} · [inicio, fin exclusivo), UTC. Resolución
-                  original: {source.resolution_hours} h.
-                </p>
-                <details>
-                  <summary>
-                    Componentes incluidos ({source.components.length})
-                  </summary>
-                  <ul>
-                    {source.components.map((c) => (
-                      <li key={`${c.component_type}:${c.entity_id}`}>
-                        {c.name} · {c.entity_id} · {c.component_type}
-                      </li>
+                  </div>
+                  <div className="mesa-preparation-water-values">
+                    {Object.entries(
+                      form.terminal_water_values_usd_per_hm3 ?? {},
+                    ).map(([id, value]) => (
+                      <label key={id}>
+                        Valor terminal {id} (USD/hm³)
+                        <input
+                          type="number"
+                          required
+                          min="0"
+                          step="any"
+                          value={value}
+                          onChange={(e) =>
+                            change({
+                              terminal_water_values_usd_per_hm3: {
+                                ...form.terminal_water_values_usd_per_hm3,
+                                [id]: Number(e.target.value),
+                              },
+                            })
+                          }
+                        />
+                      </label>
                     ))}
-                  </ul>
-                </details>
-              </>
-            )}
-            <p>
-              Remuestreo explícito: aportes y CMg por promedio ponderado por
-              duración; caudales mínimos por máximo; pasos más finos conservan
-              el valor de origen. Entre 1 y 100000 intervalos completos.
-            </p>
+                  </div>
+                </section>
+              )}
+            </fieldset>
             {incompatibleWater && (
               <p role="alert">
                 El objetivo energético requiere valores terminales del agua
@@ -654,26 +706,36 @@ function HydraulicExecutionForm({
                 Guarda o descarta los cambios pendientes antes de validar.
               </p>
             )}
-            <p role="status">
-              {dirty
-                ? `Cambios pendientes en «${data.context.variant_name}». Guarda o descarta antes de ejecutar por variante.`
-                : "Sin cambios pendientes en la variante."}
-            </p>
-            <div className="mesa-execution-actions">
-              <button
-                type="button"
-                disabled={pending || editing || !source}
-                onClick={() => void save()}
-              >
-                Guardar cambios en «{data.context.variant_name}»
-              </button>
-              <button
-                type="button"
-                disabled={!dirty || pending}
-                onClick={discard}
-              >
-                Descartar cambios de parámetros
-              </button>
+            <div className="mesa-preparation-save">
+              <p role="status">
+                {dirty
+                  ? `Cambios pendientes en «${data.context.variant_name}». Guarda o descarta antes de ejecutar por variante.`
+                  : "Sin cambios pendientes en la variante."}
+              </p>
+              <div className="mesa-execution-actions">
+                <button
+                  type="button"
+                  disabled={pending || editing || !source}
+                  onClick={() => void save()}
+                >
+                  Guardar cambios en «{data.context.variant_name}»
+                </button>
+                <button
+                  className="mesa-preparation-secondary"
+                  type="button"
+                  disabled={!dirty || pending}
+                  onClick={discard}
+                >
+                  Descartar cambios de parámetros
+                </button>
+              </div>
+              <p className="mesa-preparation-note">
+                Guardar conserva «{data.context.variant_name}» y agrega una
+                revisión a su historial si hay cambios. Para mantener dos
+                alternativas, usa «Crear otra variante» antes de editar la
+                copia. Cambiar las fechas solo prepara otro período de
+                ejecución.
+              </p>
             </div>
             {prepared && !valid && (
               <p role="status">

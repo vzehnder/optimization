@@ -76,8 +76,9 @@ export function MesaHistory({
       {open && (
         <section role="region" aria-label="Historial de ejecuciones">
           <p>
-            Consulta histórica de solo lectura. La preparación actual se
-            conserva.
+            Historial de «{context.variant_name}»: cada revisión conserva una
+            configuración guardada de esta misma variante. Las corridas indican
+            con qué revisión y período se calculó. Consulta de solo lectura.
           </p>
           {history.isPending && <p role="status">Cargando historial…</p>}
           {history.isError ? (
@@ -159,11 +160,18 @@ export function MesaHistory({
               </div>
             ))
           )}
+          {!!history.data?.revisions?.length && (
+            <h3>Revisiones de esta variante</h3>
+          )}
           {(history.data?.revisions as RevisionHistory[] | undefined)?.map(
             (revision) => (
               <details key={revision.id} open className="mesa-revision-history">
                 <summary>
-                  Revisión {revision.revision_number} · #{revision.id} ·{" "}
+                  Revisión {revision.revision_number}
+                  {revision.id === context.variant_revision_id
+                    ? " · actual"
+                    : " · anterior"}{" "}
+                  ·{" "}
                   {revision.versions.reduce(
                     (count, version) => count + version.runs.length,
                     0,

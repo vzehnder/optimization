@@ -18077,6 +18077,15 @@
               "title": "Case Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "variant_id",
+            "required": true,
+            "schema": {
+              "title": "Variant Id",
+              "type": "integer"
+            }
           }
         ],
         "responses": {

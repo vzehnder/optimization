@@ -1,9 +1,9 @@
 import { useState, type RefObject } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { requestJson } from "./api/client";
+import { cloneCaseInputVariant, requestJson } from "./api/client";
 import type { components } from "./api/schema";
-import type { VariantDraft } from "./mesaVariants";
+import type { VariantDraft, VariantState } from "./mesaVariants";
 
 export function MesaVariantSelector({
   context,
@@ -15,6 +15,25 @@ export function MesaVariantSelector({
   const [search, setSearch] = useSearchParams();
   const [destination, setDestination] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
+  const [cloning, setCloning] = useState(false);
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [cloneBlocked, setCloneBlocked] = useState(false);
+  const client = useQueryClient();
+  const state = useQuery({
+    queryKey: [
+      "mesa-variant",
+      context.scenario_id,
+      context.variant_id,
+      context.variant_revision_id,
+    ],
+    queryFn: ({ signal }) =>
+      requestJson<VariantState>(
+        `/api/scenarios/${context.scenario_id}/mesa/variants/${context.variant_id}?case_id=${context.case_id}`,
+        { signal },
+      ),
+    refetchOnWindowFocus: false,
+  });
   const variants = useQuery({
     queryKey: ["mesa-variants", context.scenario_id, context.case_id],
     queryFn: ({ signal }) =>
@@ -26,6 +45,9 @@ export function MesaVariantSelector({
   function select(id: number) {
     const next = new URLSearchParams(search);
     next.set("variant", String(id));
+    next.delete("run");
+    next.delete("reference");
+    next.delete("comparison");
     setSearch(next);
     setDestination(null);
   }
@@ -53,8 +75,95 @@ export function MesaVariantSelector({
           </option>
         ))}
       </select>
-      {context.variant_revision_id && (
-        <span>Revisión guardada #{context.variant_revision_id}</span>
+      {state.data && (
+        <span>Revisión actual: {state.data.revision.revision_number}</span>
+      )}
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          setName(`${context.variant_name} · alternativa`);
+          setError("");
+          setCloneBlocked(!!draft.current?.dirty);
+          setCloning(true);
+        }}
+      >
+        Crear otra variante
+      </button>
+      <p>
+        Cada variante es una alternativa para comparar. Guardar cambios crea una
+        revisión en el historial de esa misma variante.
+      </p>
+      {cloning && (
+        <form
+          role="dialog"
+          aria-label="Crear otra variante"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (pending || !name.trim()) return;
+            if (draft.current?.dirty) {
+              setCloneBlocked(true);
+              return;
+            }
+            setPending(true);
+            setError("");
+            try {
+              const clone = await cloneCaseInputVariant(
+                context.scenario_id,
+                context.variant_id,
+                { display_name: name.trim() },
+              );
+              await client.invalidateQueries({
+                queryKey: [
+                  "mesa-variants",
+                  context.scenario_id,
+                  context.case_id,
+                ],
+              });
+              setCloning(false);
+              select(clone.id);
+            } catch (failure) {
+              setError((failure as Error).message);
+            } finally {
+              setPending(false);
+            }
+          }}
+        >
+          <p>
+            Se copiará la configuración guardada de «{context.variant_name}».
+            Después podrás editar la nueva variante de forma independiente.
+          </p>
+          <label>
+            Nombre de la nueva variante
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              required
+              maxLength={160}
+              disabled={pending}
+            />
+          </label>
+          {cloneBlocked && (
+            <p role="status">
+              Cierra este cuadro y guarda o descarta los cambios pendientes
+              antes de duplicar.
+            </p>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <button
+            type="submit"
+            disabled={pending || cloneBlocked || !name.trim()}
+          >
+            Duplicar variante guardada
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => setCloning(false)}
+          >
+            Cancelar
+          </button>
+        </form>
       )}
       {search.has("run") && (
         <p>

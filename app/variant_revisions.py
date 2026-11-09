@@ -202,6 +202,33 @@ def ensure_revision(store, scenario_id, variant_id):
             "parameters": {}, "series_references": capture_bindings(store, scenario_id, variant_id)}, variant["updated_by"])
 
 
+def hydraulic_sources_for_variant(store, scenario_id, variant_id):
+    """Saved bases (including inherited ones) and executions of this variant only.
+
+    A variant without any base/history may initialize from an unassigned promoted
+    network. Once associated, unrelated scenario versions are no longer offered.
+    """
+    store._get_case_for_schedule(scenario_id=scenario_id, case_input_variant_id=variant_id)
+    bases = {r["configuration"]["base_scenario_version_id"] for r in revisions(store, variant_id)
+             if r["configuration"]["base_scenario_version_id"] is not None}
+    executed = {row["scenario_version_id"] for row in store.connection.execute("""
+        SELECT e.scenario_version_id FROM variant_revision_executions e
+        JOIN case_input_variant_revisions r ON r.id = e.variant_revision_id
+        WHERE r.variant_id = ?
+    """, (variant_id,)).fetchall()}
+    versions = [v for v in store.list_scenario_versions(scenario_id)
+                if v["schema_version"] == "bess_system_dispatch.v3"]
+    executed.update(v["id"] for v in versions
+                    if (v["generation_metadata"].get("input_variant") or {}).get("id") == variant_id)
+    associated = bases | executed
+    if not associated:
+        # Initial association must not offer another variant's execution.
+        associated = {v["id"] for v in versions
+                      if v["generation_metadata"].get("kind") == "hydraulic_diagram_v3"
+                      and not v["generation_metadata"].get("input_variant")}
+    return [v for v in reversed(versions) if v["id"] in associated]
+
+
 def record_binding_change(store, scenario_id, variant_id, actor):
     previous = current(store, variant_id)
     if previous is None:
@@ -313,6 +340,10 @@ def save_variant(store, scenario_id, variant_id, payload, actor):
             base = store.get_scenario_version(base_id)
             if base["scenario_id"] != scenario_id:
                 raise KeyError("La base de la variante no pertenece al escenario autorizado.")
+            if base["schema_version"] == "bess_system_dispatch.v3" and base_id not in {
+                v["id"] for v in hydraulic_sources_for_variant(store, scenario_id, variant_id)
+            }:
+                raise ValueError("La versión seleccionada no está asociada a esta variante.")
             try:
                 diagram = store.get_scenario_version_hydraulic_diagram_snapshot(base_id)
             except KeyError:
