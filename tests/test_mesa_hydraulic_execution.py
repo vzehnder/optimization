@@ -154,6 +154,25 @@ class MesaHydraulicExecutionTests(unittest.TestCase):
             headers={"X-CSRF-Token": csrf})
         self.assertEqual(response.status_code, 200, response.text)
 
+    def test_timeout_is_frozen_per_run_and_part_of_source_preparation(self):
+        prepared = self.preview()
+        first = self.launch(prepared).json()
+        self.assertEqual(first["materialized_lineage"]["mesa_hydraulic_execution"]["timeout_seconds"], 300)
+        changed = self.launch(prepared, key="changed-timeout", timeout_seconds=1800)
+        self.assertEqual(changed.status_code, 409, changed.text)
+        self.payload["timeout_seconds"] = 1800
+        second = self.launch(self.preview(), key="longer-timeout")
+        self.assertEqual(second.status_code, 201, second.text)
+        self.assertEqual(second.json()["materialized_lineage"]["mesa_hydraulic_execution"]["timeout_seconds"], 1800)
+        self.assertEqual(first["scenario_version_id"], second.json()["scenario_version_id"])
+
+    def test_timeout_rejects_invalid_values(self):
+        for value in (0, -1, 1.5, None, "NaN", "Infinity"):
+            with self.subTest(timeout=value):
+                response = post_json_with_csrf(self.client, self.path + "/preview", {
+                    **self.payload, "timeout_seconds": value})
+                self.assertEqual(response.status_code, 422, response.text)
+
     def test_changed_cmg_blocks_old_preparation_but_keeps_the_accepted_snapshot(self):
         prepared = self.preview()
         first = self.launch(prepared).json()

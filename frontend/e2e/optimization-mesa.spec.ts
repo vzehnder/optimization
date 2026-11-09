@@ -31,7 +31,7 @@ async function openPersonalMesa(
   return fixture;
 }
 
-test("Ejecución eléctrica valida, recupera el mismo run al recargar y consulta sus resultados", async ({
+test("Ejecución eléctrica valida, recupera el mismo run al recargar y selecciona sus resultados automáticamente", async ({
   page,
 }, testInfo) => {
   test.setTimeout(180000);
@@ -134,12 +134,10 @@ test("Ejecución eléctrica valida, recupera el mismo run al recargar y consulta
     await page.request.get(`/api/scenarios/${fixture.scenario.id}/runs`)
   ).json();
   expect(runs.runs.map((item: { id: number }) => item.id)).toEqual([run.id]);
-  await page
-    .getByRole("button", { name: "Ver resultados en la mesa", exact: true })
-    .click();
   await expect(page.getByLabel("Resultados de ejecución")).toHaveValue(
     String(run.id),
   );
+  await expect(page).toHaveURL(new RegExp(`[?&]run=${run.id}(?:&|$)`));
   await page.getByRole("button", { name: "Comparar", exact: true }).click();
   await expect(demand).toContainText("Después: 15 MW");
   await expect(
@@ -269,8 +267,10 @@ test("La mesa conserva el run durante una desconexión y explica un fallo sin pe
 test("Cambiar fechas o guardar una entrada exige volver a validar la ejecución", async ({
   page,
 }) => {
+  const previewTimeouts: number[] = [];
   await page.route("**/mesa/execution/preview", async (route) => {
     const body = route.request().postDataJSON();
+    previewTimeouts.push(body.timeout_seconds);
     await route.fulfill({
       json: {
         ...body,
@@ -291,8 +291,20 @@ test("Cambiar fechas o guardar una entrada exige volver a validar la ejecución"
     name: "Ejecutar caso eléctrico",
     exact: true,
   });
+  const timeout = page.getByLabel("Timeout de la corrida (segundos)");
+  await expect(timeout).toHaveValue("300");
+  await timeout.fill("0");
+  await validate.click();
+  expect(previewTimeouts).toEqual([]);
+  await timeout.fill("900");
   await validate.click();
   await expect(execute).toBeEnabled();
+  expect(previewTimeouts).toEqual([900]);
+  await timeout.fill("1800");
+  await expect(execute).toBeDisabled();
+  await validate.click();
+  await expect(execute).toBeEnabled();
+  expect(previewTimeouts).toEqual([900, 1800]);
   await page
     .getByLabel("Fin de ejecución (exclusivo)")
     .fill("2026-10-20T01:00");

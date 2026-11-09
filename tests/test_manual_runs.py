@@ -332,6 +332,35 @@ class RunArtifactApiTests(unittest.TestCase):
 
 
 class JuliaRunExecutorTests(unittest.TestCase):
+    def test_runner_uses_each_run_timeout_and_preserves_legacy_default(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = AnalystStore("sqlite:///:memory:")
+            self.addCleanup(store.close)
+            version = create_persisted_scenario_version(store)
+            observed = []
+
+            def time_out(command, **kwargs):
+                observed.append(kwargs["timeout"])
+                raise subprocess.TimeoutExpired(command, kwargs["timeout"], output="solver log")
+
+            executor = JuliaRunExecutor(store=store, artifact_root=temp_dir, runner=time_out,
+                validation_service=AcceptingRunValidationService(), timeout_seconds=45)
+            for lineage, expected in (
+                ({"mesa_execution": {"timeout_seconds": 900}}, 900),
+                ({"mesa_hydraulic_execution": {"timeout_seconds": 1800}}, 1800),
+                ({"mesa_execution": {}}, 45),
+                ({}, 45),
+            ):
+                with self.subTest(lineage=lineage):
+                    run = store.create_run(scenario_version_id=version["id"], materialized_lineage=lineage)
+                    completed = executor.execute(run["id"])
+                    self.assertEqual(observed[-1], expected)
+                    self.assertEqual(executor.timeout_seconds, 45)
+                    self.assertEqual(completed["status"], "failed")
+                    self.assertEqual(completed["error_payload"]["code"], "RUN_SOLVER_TIMEOUT")
+                    self.assertIn(f"after {expected} seconds", completed["error_message"])
+                    self.assertEqual(Path(completed["stdout_log_path"]).read_text(), "solver log")
+
     def test_runner_revalidates_input_snapshot_and_fails_before_solving_when_invalid(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             store = AnalystStore("sqlite:///:memory:")

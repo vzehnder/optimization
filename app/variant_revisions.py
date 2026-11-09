@@ -468,7 +468,10 @@ def replay_receipt(store, scenario_id, payload, actor):
     row = store.connection.execute("""SELECT request_hash, run_id FROM mesa_run_receipts
         WHERE scenario_id = ? AND actor_key = ? AND request_key = ?""", (scenario_id, actor_key, payload.idempotency_key)).fetchone()
     if row:
-        if row["request_hash"] != fingerprint(payload.model_dump()):
+        hashes = {fingerprint(payload.model_dump())}
+        if "timeout_seconds" not in payload.model_fields_set:
+            hashes.add(fingerprint(payload.model_dump(exclude={"timeout_seconds"})))
+        if row["request_hash"] not in hashes:
             raise HTTPException(409, "La clave de solicitud ya se usó con otra preparación. Vuelve a validar.")
         return execution_response(store, store.get_run(row["run_id"]))
     return None

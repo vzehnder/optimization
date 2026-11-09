@@ -152,8 +152,10 @@ test("El avance hidráulico conserva el run al desconectar y muestra el fallo si
 test("La preparación hidráulica cambia con sus opciones y se recupera de una huella obsoleta", async ({
   page,
 }, testInfo) => {
+  const previewTimeouts: number[] = [];
   await page.route("**/mesa/hydraulic-execution/preview", (route) => {
     const body = route.request().postDataJSON();
+    previewTimeouts.push(body.timeout_seconds);
     const periods = [
       {
         timestamp: "2026-10-20T00:00:00+00:00",
@@ -177,18 +179,22 @@ test("La preparación hidráulica cambia con sus opciones y se recupera de una h
       },
     });
   });
-  await page.route("**/mesa/hydraulic-execution/runs", (route) =>
-    route.fulfill({
+  await page.route("**/mesa/hydraulic-execution/runs", (route) => {
+    expect(route.request().postDataJSON().timeout_seconds).toBe(1800);
+    return route.fulfill({
       status: 409,
       json: { detail: "La preparación cambió. Vuelve a validar." },
-    }),
-  );
+    });
+  });
   const fixture = await openHydraulicMesa(page, "Revalidar red");
   await page.getByText("Preparar ejecución", { exact: true }).click();
   await page
     .getByLabel("Versión fuente de la red")
     .selectOption(String(fixture.version.id));
   await page.getByLabel("Objetivo hidráulico").selectOption("energy");
+  const timeout = page.getByLabel("Timeout de la corrida (segundos)");
+  await expect(timeout).toHaveValue("300");
+  await timeout.fill("900");
   const validate = page.getByRole("button", {
     name: "Validar red hidráulica",
     exact: true,
@@ -206,6 +212,18 @@ test("La preparación hidráulica cambia con sus opciones y se recupera de una h
   await validate.focus();
   await page.keyboard.press("Enter");
   await expect(execute).toBeEnabled();
+  expect(previewTimeouts).toEqual([900]);
+  await timeout.fill("1800");
+  await expect(execute).toBeDisabled();
+  await expect(
+    page.getByText("Sin cambios pendientes en la variante."),
+  ).toBeVisible();
+  await validate.click();
+  await expect(execute).toBeEnabled();
+  expect(previewTimeouts).toEqual([900, 1800]);
+  await expect(page.getByText(/Preparación válida ·/)).toContainText(
+    "Timeout: 1800 s",
+  );
   await page
     .getByLabel("Fin de ejecución (exclusivo, UTC)")
     .fill("2026-10-20T01:00");
@@ -347,7 +365,7 @@ test("Las fechas se pueden elegir antes de la versión y se conservan al actuali
 test("Red v3 prepara, ejecuta y recupera potencia y volumen sin salir de la mesa", async ({
   page,
 }, testInfo) => {
-  test.setTimeout(210000);
+  test.setTimeout(360000);
   await page.setViewportSize({ width: 1440, height: 900 });
   const fixture = await openHydraulicMesa(page, "Red ejecutable", true);
   await expect(
@@ -369,9 +387,17 @@ test("Red v3 prepara, ejecuta y recupera potencia y volumen sin salir de la mesa
   await expect(execution).toContainText("reservoir");
   await expect(execution).toContainText("series guardados en la variante");
   await expect(page.getByLabel("CMg para la ejecución")).toHaveCount(0);
-  await page.getByLabel("Resolución hidráulica (horas)").fill("2");
   await page.getByLabel("Valor terminal reservoir (USD/hm³)").fill("1");
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/mesa/variants/${fixture.variant.id}`) &&
+      response.request().method() === "PUT",
+  );
   await page.getByRole("button", { name: /Guardar cambios en/ }).click();
+  expect((await saved).ok()).toBe(true);
+  await page.reload();
+  await page.getByText("Preparar ejecución", { exact: true }).click();
+  await page.getByLabel("Resolución hidráulica (horas)").fill("2");
   await page
     .getByRole("button", { name: "Validar red hidráulica", exact: true })
     .click();
@@ -403,12 +429,11 @@ test("Red v3 prepara, ejecuta y recupera potencia y volumen sin salir de la mesa
   await expect(
     page.getByText(`Ejecución hidráulica #${run.id}`, { exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Ver resultados hidráulicos en la mesa" })
-    .click({ timeout: 120000 });
   await expect(page.getByLabel("Resultados de ejecución")).toHaveValue(
     String(run.id),
+    { timeout: 120000 },
   );
+  await expect(page).toHaveURL(new RegExp(`[?&]run=${run.id}(?:&|$)`));
   const reservoir = page.getByRole("region", {
     name: "Embalse · Embalse Alto",
     exact: true,
@@ -439,6 +464,33 @@ test("Red v3 prepara, ejecuta y recupera potencia y volumen sin salir de la mesa
     await page.request.get(`/api/scenarios/${fixture.scenario.id}/runs`)
   ).json();
   expect(runs.runs.map((r: { id: number }) => r.id)).toEqual([run.id]);
+  await page.getByText("Preparar ejecución", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Validar red hidráulica", exact: true })
+    .click();
+  const nextAccepted = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/mesa/hydraulic-execution/runs") &&
+      response.request().method() === "POST",
+  );
+  await page
+    .getByRole("button", { name: "Ejecutar red hidráulica", exact: true })
+    .click();
+  const nextRun = await (await nextAccepted).json();
+  expect(nextRun.id).not.toBe(run.id);
+  await expect(page.getByLabel("Resultados de ejecución")).toHaveValue(
+    String(nextRun.id),
+    { timeout: 120000 },
+  );
+  await expect(page).toHaveURL(new RegExp(`[?&]run=${nextRun.id}(?:&|$)`));
+  // An explicit historical selection must still work after automatic selection.
+  await page.getByLabel("Resultados de ejecución").selectOption(String(run.id));
+  await expect(page.getByLabel("Resultados de ejecución")).toHaveValue(
+    String(run.id),
+  );
+  await expect(
+    reservoir.getByRole("img", { name: "Volumen almacenado · hm3" }),
+  ).toContainText("9.7336 hm3");
   await page.screenshot({
     path: testInfo.outputPath("mesa-red-resultados-1440.png"),
   });

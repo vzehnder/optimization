@@ -11,6 +11,8 @@ import {
 import type { components } from "./api/schema";
 import { RunProgressPanel } from "./RunProgress";
 import { CancelRunButton } from "./CancelRunButton";
+import { RunTimeoutField } from "./RunTimeoutField";
+import { useMesaRunResults } from "./useMesaRunResults";
 import {
   saveVariant,
   type VariantState,
@@ -177,6 +179,7 @@ function HydraulicExecutionForm({
       range_start: base?.range_start ?? "",
       range_end: base?.range_end ?? "",
       resolution_hours: 1,
+      timeout_seconds: 300,
       objective: params.objective ?? "market_value",
       terminal_water_values_usd_per_hm3:
         params.terminal_water_values_usd_per_hm3 ??
@@ -213,6 +216,7 @@ function HydraulicExecutionForm({
   const [error, setError] = useState("");
   const busy = useRef(false);
   const run = state.data?.run;
+  const followRunResults = useMesaRunResults(run, onResults);
   const active = !!run && ["queued", "running"].includes(run.status);
   const source = sources.data?.sources.find(
     (s) => s.id === form.source_scenario_version_id,
@@ -239,6 +243,7 @@ function HydraulicExecutionForm({
       range_start: form.range_start,
       range_end: form.range_end,
       resolution_hours: form.resolution_hours,
+      timeout_seconds: form.timeout_seconds,
     };
     setSavedRevision(variantState.revision);
     setForm(next);
@@ -280,6 +285,7 @@ function HydraulicExecutionForm({
       range_start: form.range_start,
       range_end: form.range_end,
       resolution_hours: form.resolution_hours,
+      timeout_seconds: form.timeout_seconds,
     });
     setPrepared(null);
     setError("");
@@ -315,6 +321,7 @@ function HydraulicExecutionForm({
           range_start: form.range_start || chosen.range_start,
           range_end: form.range_end || chosen.range_end,
           resolution_hours: chosen.resolution_hours,
+          timeout_seconds: form.timeout_seconds,
           objective: form.objective,
           terminal_water_values_usd_per_hm3:
             chosen.terminal_water_values_usd_per_hm3,
@@ -342,6 +349,7 @@ function HydraulicExecutionForm({
         range_start: form.range_start,
         range_end: form.range_end,
         resolution_hours: form.resolution_hours,
+        timeout_seconds: form.timeout_seconds,
         objective: form.objective,
         price_signal_key: form.price_signal_key,
       };
@@ -369,6 +377,7 @@ function HydraulicExecutionForm({
     setError("");
     try {
       const accepted = await post<MesaRun>(path + "/runs", prepared.request);
+      followRunResults(accepted.id);
       queryClient.setQueryData(runKey, { run: accepted });
       setPrepared({
         ...prepared,
@@ -588,6 +597,10 @@ function HydraulicExecutionForm({
                   ))}
                 </>
               )}
+              <RunTimeoutField
+                value={form.timeout_seconds}
+                onChange={(value) => change({ timeout_seconds: value })}
+              />
             </fieldset>
             {!source && sources.data && sources.data.sources.length > 0 && (
               <p role="status">
@@ -671,7 +684,8 @@ function HydraulicExecutionForm({
               <div role="status">
                 <p>
                   Preparación válida · {prepared.preview.period_count}{" "}
-                  intervalos · Cobertura completa · UTC
+                  intervalos · Cobertura completa · UTC · Timeout:{" "}
+                  {prepared.request.timeout_seconds} s
                   <br />
                   {prepared.preview.generation_metadata.date_range.start} →{" "}
                   {prepared.preview.generation_metadata.date_range.end} (fin
@@ -833,6 +847,8 @@ function HydraulicExecutionForm({
               Fuente #{executed.source_scenario_version_id} · Período del run:{" "}
               {executed.range_start} → {executed.range_end} (fin exclusivo) ·{" "}
               {executed.resolution_hours} h · Objetivo {executed.objective}
+              {executed.timeout_seconds !== undefined &&
+                ` · Timeout: ${executed.timeout_seconds} s`}
             </p>
           )}
           <RunProgressPanel run={run} updatedAt={state.dataUpdatedAt} />

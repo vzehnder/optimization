@@ -120,6 +120,13 @@ resolución deben corresponder a las entradas. **Ejecutar caso eléctrico** se
 habilita con una preparación válida; editar las entradas o el período exige
 validar otra vez.
 
+En ambas preparaciones, **Timeout de la corrida (segundos)** fija el tiempo
+máximo del cálculo: por defecto son 300 segundos (5 minutos). Por ejemplo,
+usa 1800 para permitir hasta 30 minutos. Debe ser un entero mayor que cero;
+no incluye la espera en cola ni la validación previa. Cambiarlo exige volver
+a validar y queda registrado en el avance de esa corrida, sin crear una
+revisión de la variante ni duplicar la versión de las mismas entradas.
+
 La red hidráulica ejecuta siempre la variante seleccionada desde **Preparar ejecución**. La primera vez,
 selecciona la red promovida que servirá de base y guarda la asociación. Sus
 entradas se heredan expresamente; los vínculos guardados en la variante sustituyen

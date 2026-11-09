@@ -85,6 +85,25 @@ class MesaExecutionApiTests(unittest.TestCase):
         runs = self.client.get(f"/api/scenarios/{self.fixture['scenario']['id']}/runs").json()["runs"]
         self.assertEqual([run["id"] for run in runs], [first.json()["id"]])
 
+    def test_timeout_is_per_run_and_changing_it_requires_revalidation(self):
+        prepared = self.preview()
+        first = self.launch(prepared).json()
+        self.assertEqual(first["materialized_lineage"]["mesa_execution"]["timeout_seconds"], 300)
+        changed = self.launch(prepared, key="changed-timeout", timeout_seconds=900)
+        self.assertEqual(changed.status_code, 409, changed.text)
+        self.payload["timeout_seconds"] = 900
+        second = self.launch(self.preview(), key="longer-timeout")
+        self.assertEqual(second.status_code, 201, second.text)
+        self.assertEqual(second.json()["materialized_lineage"]["mesa_execution"]["timeout_seconds"], 900)
+        self.assertEqual(first["scenario_version_id"], second.json()["scenario_version_id"])
+
+    def test_timeout_rejects_invalid_values_before_queueing(self):
+        for value in (0, -1, 1.5, None, "NaN", "Infinity"):
+            with self.subTest(timeout=value):
+                response = post_json_with_csrf(self.client, self.path + "/preview", {
+                    **self.payload, "timeout_seconds": value})
+                self.assertEqual(response.status_code, 422, response.text)
+
     def edit_demand(self, value):
         path = f"{self.path.removesuffix('/execution')}/inputs/{self.fixture['object']['id']}/load_demand_mw"
         edit = self.client.get(path, params=self.params).json()

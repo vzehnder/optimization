@@ -9,6 +9,8 @@ import {
 import type { components } from "./api/schema";
 import { RunProgressPanel } from "./RunProgress";
 import { CancelRunButton } from "./CancelRunButton";
+import { RunTimeoutField } from "./RunTimeoutField";
+import { useMesaRunResults } from "./useMesaRunResults";
 import {
   executionChartRange,
   initialExecutionWindow,
@@ -58,6 +60,7 @@ export function MesaExecution({
   const [form, setForm] = useState<Preparation>(() => ({
     case_id: context.case_id,
     variant_id: context.variant_id,
+    timeout_seconds: 300,
     ...initialExecutionWindow(data),
   }));
   const [prepared, setPrepared] = useState<Prepared | null>(null);
@@ -88,6 +91,7 @@ export function MesaExecution({
     retry: false,
   });
   const run = state.data?.run;
+  const followRunResults = useMesaRunResults(run, onResults);
   const executed = run?.materialized_lineage?.mesa_execution;
   const active = !!run && ["queued", "running"].includes(run.status);
   const sourceSignature = JSON.stringify([
@@ -157,6 +161,7 @@ export function MesaExecution({
         path + "/runs",
         prepared.request,
       );
+      followRunResults(accepted.id);
       queryClient.setQueryData(queryKey, { run: accepted });
       setPrepared({
         ...prepared,
@@ -227,6 +232,10 @@ export function MesaExecution({
                     }
                   />
                 </label>
+                <RunTimeoutField
+                  value={form.timeout_seconds}
+                  onChange={(value) => change("timeout_seconds", value)}
+                />
               </fieldset>
               <p>
                 Intervalo [inicio, fin): el fin queda excluido. La zona y
@@ -252,7 +261,8 @@ export function MesaExecution({
               {valid && (
                 <p role="status">
                   Preparación válida · {prepared.preview.period_count}{" "}
-                  intervalos · {prepared.preview.timezone}
+                  intervalos · {prepared.preview.timezone} · Timeout:{" "}
+                  {prepared.request.timeout_seconds} s
                   <br />
                   {prepared.preview.range_start} → {prepared.preview.range_end}{" "}
                   (fin exclusivo)
@@ -324,6 +334,8 @@ export function MesaExecution({
               Período del run: {executed.range_start} → {executed.range_end}{" "}
               (fin exclusivo) · {executed.timezone} ·{" "}
               {executed.resolution_hours} h
+              {executed.timeout_seconds !== undefined &&
+                ` · Timeout: ${executed.timeout_seconds} s`}
             </p>
           )}
           <RunProgressPanel run={run} updatedAt={state.dataUpdatedAt} />

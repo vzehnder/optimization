@@ -4718,6 +4718,11 @@ export interface components {
             range_start: string;
             /** Resolution Hours */
             resolution_hours: number;
+            /**
+             * Timeout Seconds
+             * @default 300
+             */
+            timeout_seconds: number;
             /** Timezone */
             timezone: string;
             /** Variant Id */
@@ -4739,6 +4744,11 @@ export interface components {
             range_start: string;
             /** Resolution Hours */
             resolution_hours: number;
+            /**
+             * Timeout Seconds
+             * @default 300
+             */
+            timeout_seconds: number;
             /** Timezone */
             timezone: string;
             /** Variant Id */
@@ -4865,6 +4875,11 @@ export interface components {
             terminal_water_values_usd_per_hm3?: {
                 [key: string]: number;
             };
+            /**
+             * Timeout Seconds
+             * @default 300
+             */
+            timeout_seconds: number;
             /** Variant Id */
             variant_id?: number | null;
             /** Variant Revision Id */
@@ -4906,6 +4921,11 @@ export interface components {
             terminal_water_values_usd_per_hm3?: {
                 [key: string]: number;
             };
+            /**
+             * Timeout Seconds
+             * @default 300
+             */
+            timeout_seconds: number;
             /** Variant Id */
             variant_id?: number | null;
             /** Variant Revision Id */

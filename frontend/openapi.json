@@ -3594,6 +3594,12 @@
             "title": "Resolution Hours",
             "type": "number"
           },
+          "timeout_seconds": {
+            "default": 300,
+            "minimum": 1.0,
+            "title": "Timeout Seconds",
+            "type": "integer"
+          },
           "timezone": {
             "title": "Timezone",
             "type": "string"
@@ -3659,6 +3665,12 @@
             "exclusiveMinimum": 0.0,
             "title": "Resolution Hours",
             "type": "number"
+          },
+          "timeout_seconds": {
+            "default": 300,
+            "minimum": 1.0,
+            "title": "Timeout Seconds",
+            "type": "integer"
           },
           "timezone": {
             "title": "Timezone",
@@ -4069,6 +4081,12 @@
             "title": "Terminal Water Values Usd Per Hm3",
             "type": "object"
           },
+          "timeout_seconds": {
+            "default": 300,
+            "minimum": 1.0,
+            "title": "Timeout Seconds",
+            "type": "integer"
+          },
           "variant_id": {
             "anyOf": [
               {
@@ -4196,6 +4214,12 @@
             },
             "title": "Terminal Water Values Usd Per Hm3",
             "type": "object"
+          },
+          "timeout_seconds": {
+            "default": 300,
+            "minimum": 1.0,
+            "title": "Timeout Seconds",
+            "type": "integer"
           },
           "variant_id": {
             "anyOf": [

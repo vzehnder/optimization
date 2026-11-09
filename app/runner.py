@@ -183,7 +183,7 @@ class JuliaRunExecutor:
                 exit_code=None,
                 stdout=stdout,
                 stderr=stderr,
-                error_payload={"status": "error", "code": "RUN_SOLVER_TIMEOUT", "message": f"Julia run timed out after {self.timeout_seconds:g} seconds"},
+                error_payload={"status": "error", "code": "RUN_SOLVER_TIMEOUT", "message": f"Julia run timed out after {error.timeout:g} seconds"},
                 stdout_log_path=str(stdout_log_path),
                 stderr_log_path=str(stderr_log_path),
             )
@@ -334,6 +334,9 @@ class JuliaRunExecutor:
         return stdout_log_path, stderr_log_path
 
     def _run_julia(self, input_snapshot_path: Path, output_root: Path, *, run_id: int) -> subprocess.CompletedProcess[str]:
+        lineage = self.store.get_run(run_id).get("materialized_lineage", {})
+        preparation = lineage.get("mesa_execution") or lineage.get("mesa_hydraulic_execution") or {}
+        timeout_seconds = preparation.get("timeout_seconds", self.timeout_seconds)
         output_root.mkdir(parents=True, exist_ok=True)
         command = [
             self.julia_executable,
@@ -351,7 +354,7 @@ class JuliaRunExecutor:
             cwd=str(self.repo_root),
             capture_output=True,
             text=True,
-            timeout=self.timeout_seconds,
+            timeout=timeout_seconds,
             env={
                 **os.environ,
                 "BESS_RUN_PROGRESS_PATH": str((output_root.parent / "logs" / "progress.jsonl").resolve()),

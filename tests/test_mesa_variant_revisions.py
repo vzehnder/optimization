@@ -80,6 +80,32 @@ class HydraulicVariantRevisionTests(unittest.TestCase):
         self.assertEqual(snapshot["system_case_json"]["time_series"], first[1]["preview_periods"])
         self.assertEqual(other.get_scenario_version_hydraulic_diagram_snapshot(r1["scenario_version_id"])["source_case_id"], self.params["case_id"])
 
+    def test_timeout_change_reuses_inputs_but_keeps_each_run_limit(self):
+        self.assertEqual(self.save().status_code, 200)
+        first = self.prepare(timeout_seconds=600)
+        second = self.prepare(timeout_seconds=1800)
+        self.assertNotEqual(first[1]["preparation_hash"], second[1]["preparation_hash"])
+        r1 = self.launch(first, "timeout-600")
+        r2 = self.launch(second, "timeout-1800")
+        self.assertEqual(r1["scenario_version_id"], r2["scenario_version_id"])
+        self.assertEqual(r1["variant_revision_id"], r2["variant_revision_id"])
+        for run, seconds in ((r1, 600), (r2, 1800)):
+            persisted = self.store.get_run(run["id"])
+            self.assertEqual(persisted["materialized_lineage"]["mesa_hydraulic_execution"]["timeout_seconds"], seconds)
+
+    def test_old_receipt_without_timeout_is_still_replayed(self):
+        self.assertEqual(self.save().status_code, 200)
+        preparation = self.prepare()
+        run = self.launch(preparation, "before-timeout-option")
+        payload, preview = preparation
+        old_request = {**payload, "expected_preparation_hash": preview["preparation_hash"],
+                       "idempotency_key": "before-timeout-option"}
+        from app.mesa_hydraulic_execution import MesaHydraulicRunRequest
+        old_hash = fingerprint(MesaHydraulicRunRequest(**old_request).model_dump(exclude={"timeout_seconds"}))
+        self.store.connection.execute("UPDATE mesa_run_receipts SET request_hash = ? WHERE run_id = ?", (old_hash, run["id"]))
+        self.store.connection.commit()
+        self.assertEqual(self.launch(preparation, "before-timeout-option")["id"], run["id"])
+
     def test_november_december_and_back_use_two_versions_without_new_revision(self):
         document = self.store.get_scenario_version(self.fixture["version"]["id"])["system_case_json"]
         document["time_series"] = [

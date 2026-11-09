@@ -21,6 +21,7 @@ class MesaHydraulicRequest(HydraulicSimulationRequest):
     source_scenario_version_id: int | None = Field(default=None, gt=0)
     variant_id: int | None = Field(default=None, gt=0)
     variant_revision_id: int | None = Field(default=None, gt=0)
+    timeout_seconds: int = Field(default=300, ge=1)
 
 
 class MesaHydraulicRunRequest(MesaHydraulicRequest):
@@ -125,7 +126,8 @@ def prepare(store, scenario_id, payload):
     # explicitly selected source version is immutable. Accepted retries are
     # resolved before this check and retain their original snapshot.
     metadata["mesa_hydraulic_diagram_revision"] = diagram_revision
-    fingerprint = digest({"source_preparation": fingerprint, "diagram_revision": diagram_revision})
+    fingerprint = digest({"source_preparation": fingerprint, "diagram_revision": diagram_revision,
+                          "timeout_seconds": payload.timeout_seconds})
     metadata["mesa_hydraulic_execution"] = payload.model_dump(exclude={"expected_preparation_hash", "idempotency_key"})
     preview = {"preparation_hash": fingerprint, "period_count": len(document["time_series"]),
         "preview_periods": document["time_series"][:12], "generation_metadata": metadata}
@@ -145,6 +147,10 @@ def replay(store, scenario_id, payload, actor):
             hashes = {digest(payload.model_dump())}
             if payload.variant_id is None and payload.variant_revision_id is None:
                 hashes.add(digest(payload.model_dump(exclude={"variant_id", "variant_revision_id"})))
+            if "timeout_seconds" not in payload.model_fields_set:
+                hashes.add(digest(payload.model_dump(exclude={"timeout_seconds"})))
+                if payload.variant_id is None and payload.variant_revision_id is None:
+                    hashes.add(digest(payload.model_dump(exclude={"timeout_seconds", "variant_id", "variant_revision_id"})))
             if receipt["hash"] not in hashes:
                 raise HTTPException(409, "La clave de solicitud ya se usó con otra preparación. Vuelve a validar.")
             return run
