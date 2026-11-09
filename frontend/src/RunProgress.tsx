@@ -13,6 +13,7 @@ const stageLabels: Record<string, string> = {
   saving: "Guardando resultados",
   succeeded: "Simulación finalizada",
   failed: "Simulación interrumpida",
+  cancelled: "Simulación cancelada",
 };
 
 function duration(seconds: number | null) {
@@ -47,7 +48,13 @@ export function RunProgressPanel({
   }, [followLog, progress?.solver_log]);
 
   // Historical runs predate instrumentation and have no progress to display.
-  if (!active && !progress?.events.length && !progress?.solver_log) return null;
+  if (
+    !active &&
+    run.status !== "cancelled" &&
+    !progress?.events.length &&
+    !progress?.solver_log
+  )
+    return null;
 
   const stage = active ? (progress?.stage ?? run.status) : run.status;
   const baseElapsed = progress?.elapsed_seconds ?? run.duration_seconds ?? null;
@@ -57,7 +64,12 @@ export function RunProgressPanel({
       : baseElapsed !== null
         ? baseElapsed + (active ? Math.max(0, (now - updatedAt) / 1000) : 0)
         : run.started_at
-          ? Math.max(0, (now - Date.parse(run.started_at)) / 1000)
+          ? Math.max(
+              0,
+              ((active ? now : Date.parse(run.finished_at ?? run.started_at)) -
+                Date.parse(run.started_at)) /
+                1000,
+            )
           : null;
   const hasGap =
     progress?.gap_percent !== null &&
@@ -121,9 +133,11 @@ export function RunProgressPanel({
         </ol>
       ) : (
         <p>
-          {run.status === "queued"
-            ? "La simulación comenzará cuando el ejecutor esté disponible."
-            : "Esperando registros de progreso. Las ejecuciones iniciadas antes de activar el log pueden no emitirlos."}
+          {run.status === "cancelled"
+            ? "Ejecución cancelada."
+            : run.status === "queued"
+              ? "La simulación comenzará cuando el ejecutor esté disponible."
+              : "Esperando registros de progreso. Las ejecuciones iniciadas antes de activar el log pueden no emitirlos."}
         </p>
       )}
       <div className="run-progress-heading">
@@ -143,7 +157,10 @@ export function RunProgressPanel({
         tabIndex={0}
         aria-label="Log de HiGHS"
       >
-        {progress?.solver_log || "Esperando la salida de HiGHS…"}
+        {progress?.solver_log ||
+          (run.status === "cancelled"
+            ? "Sin salida registrada de HiGHS."
+            : "Esperando la salida de HiGHS…")}
       </pre>
       {progress?.log_truncated ? (
         <p className="source-note">Se muestran las últimas líneas del log.</p>

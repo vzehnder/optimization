@@ -6,6 +6,7 @@ import { HydraulicTravelTime } from "./HydraulicTravelTime";
 import { HydraulicConnectionHandle } from "./HydraulicConnectionHandle";
 import { HydraulicSimulationForm } from "./hydro/HydraulicSimulationForm";
 import { RunProgressPanel } from "./RunProgress";
+import { CancelRunButton } from "./CancelRunButton";
 import {
   DragEvent,
   FormEvent,
@@ -232,7 +233,7 @@ const runComparisonQueryKey = (
 ) => ["run-comparison", baselineRunId, candidateRunId, series || null] as const;
 const publicationPreviewQueryKey = (publicationId: number) =>
   ["publication-preview", publicationId] as const;
-const terminalRunStatuses = new Set(["succeeded", "failed"]);
+const terminalRunStatuses = new Set(["succeeded", "failed", "cancelled"]);
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
@@ -11170,6 +11171,7 @@ export function RunDetailView() {
             {
               succeeded: "Finalizada",
               failed: "Fallida",
+              cancelled: "Cancelada",
               queued: "En cola",
               running: "En ejecución",
             } as Record<string, string>
@@ -11238,6 +11240,7 @@ export function RunDetailView() {
           run={runData}
           updatedAt={run.dataUpdatedAt}
         />
+        <CancelRunButton key={runData.id} run={runData} />
         <RunRuleSummary document={version.data?.system_case_json} />
         {version.data?.system_case_json &&
         typeof version.data.system_case_json === "object" &&

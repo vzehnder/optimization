@@ -1,6 +1,75 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+test("Cancelar una ejecución conserva el run cancelado en la mesa y el historial", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180000);
+  await openHydraulicMesa(page, "Cancelación persistente");
+  await page.getByText("Preparar ejecución", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Validar red hidráulica", exact: true })
+    .click();
+  await expect(
+    page.getByRole("table", { name: "Vista previa hidráulica" }),
+  ).toBeVisible({ timeout: 90000 });
+  const accepted = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/mesa/hydraulic-execution/runs") &&
+      response.request().method() === "POST",
+    { timeout: 90000 },
+  );
+  await page
+    .getByRole("button", { name: "Ejecutar red hidráulica", exact: true })
+    .click();
+  const response = await accepted;
+  expect(response.status(), await response.text()).toBe(201);
+  const run = await response.json();
+  const cancellation = page.waitForResponse((result) =>
+    result.url().endsWith(`/api/runs/${run.id}/cancel`),
+  );
+  await page
+    .getByRole("button", { name: "Cancelar ejecución", exact: true })
+    .click();
+  const cancelled = await cancellation;
+  expect(cancelled.ok(), await cancelled.text()).toBe(true);
+  expect((await cancelled.json()).run).toMatchObject({
+    id: run.id,
+    status: "cancelled",
+  });
+  await expect(
+    page
+      .getByText(`Ejecución hidráulica #${run.id}`, { exact: true })
+      .locator(".."),
+  ).toContainText("Cancelada");
+  await expect(
+    page.getByRole("button", { name: "Cancelar ejecución", exact: true }),
+  ).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page
+      .getByText(`Ejecución hidráulica #${run.id}`, { exact: true })
+      .locator(".."),
+  ).toContainText("Cancelada");
+  await page.getByText("Historial de ejecuciones", { exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "Historial de ejecuciones", exact: true }),
+  ).toContainText("Cancelada");
+  await page.getByText("Ver avance y log hidráulico", { exact: true }).click();
+  await expect(
+    page.getByText("Simulación cancelada", { exact: true }),
+  ).toBeVisible();
+  const persisted = await (
+    await page.request.get(`/api/runs/${run.id}`)
+  ).json();
+  expect(persisted.run.status).toBe("cancelled");
+  expect(persisted.run.finished_at).toBeTruthy();
+  await page.screenshot({
+    path: testInfo.outputPath("ejecucion-cancelada.png"),
+    fullPage: true,
+  });
+});
+
 test("El avance hidráulico conserva el run al desconectar y muestra el fallo sin resultados", async ({
   page,
 }) => {

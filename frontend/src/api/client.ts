@@ -2321,6 +2321,13 @@ export async function getRun(
   return response.run;
 }
 
+export async function cancelRun(runId: number): Promise<ScenarioRun> {
+  const response = await postJsonWithCsrf<{ run: ScenarioRun }>(
+    `/api/runs/${runId}/cancel`,
+  );
+  return response.run;
+}
+
 export async function getRunResults(
   runId: number,
   signal?: AbortSignal,

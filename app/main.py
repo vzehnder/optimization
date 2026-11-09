@@ -6386,6 +6386,16 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(error)) from error
         return {"run": {**run, "progress": read_run_progress(run, configured_artifact_root)}}
 
+    @app.post("/api/runs/{run_id}/cancel")
+    async def cancel_run(run_id: int, request: Request):
+        try:
+            run = analyst_store.cancel_run(run_id, actor=current_user_email(request))
+        except KeyError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        return {"run": {**run, "progress": read_run_progress(run, configured_artifact_root)}}
+
     @app.get("/api/runs/{run_id}/results")
     async def get_run_results(run_id: int):
         try:

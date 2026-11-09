@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Protocol
 
 from app.persistence import AnalystStore
+from app.run_cancellation import RunCancelled, run_cancellable
 from app.result_indexing import index_run_results
 from app.run_progress import append_run_progress
 from app.validation import JuliaValidationService, ValidationResult, resolve_julia_executable
@@ -83,29 +84,54 @@ class JuliaRunExecutor:
             artifact_root or os.environ.get("ARTIFACT_ROOT") or self.repo_root / ".tmp" / "artifacts"
         )
         self.julia_executable = julia_executable or resolve_julia_executable()
-        self.runner = runner or subprocess.run
+        self.runner = runner
         self.timeout_seconds = timeout_seconds
-        self.validation_service = validation_service or JuliaValidationService(
-            repo_root=self.repo_root,
-            julia_executable=self.julia_executable,
-            timeout_seconds=self.timeout_seconds,
-        )
+        self.validation_service = validation_service
 
     def execute(self, run_id: int) -> dict[str, Any]:
+        try:
+            return self._execute(run_id)
+        except RunCancelled as error:
+            workspace = self._workspace_path(run_id)
+            stdout_path, stderr_path = self._write_log_files(workspace, error.stdout, error.stderr)
+            append_run_progress(workspace / "logs" / "progress.jsonl", "cancelled", "Ejecución cancelada.")
+            self._register_audit_artifacts(
+                run_id, input_snapshot_path=workspace / "input" / "system_case.json",
+                stdout_log_path=stdout_path, stderr_log_path=stderr_path,
+            )
+            return self.store.get_run(run_id)
+
+    def _cancelled(self, run_id: int) -> bool:
+        return self.store.get_run(run_id)["status"] == "cancelled"
+
+    def _execute(self, run_id: int) -> dict[str, Any]:
         run = self.store.get_run(run_id)
+        if run["status"] != "queued":
+            return run
         scenario_version = self.store.get_scenario_version(run["scenario_version_id"])
         workspace_path = self._workspace_path(run_id)
         input_snapshot_path = self._write_input_snapshot(workspace_path, scenario_version["system_case_json"])
-        self.store.mark_run_running(
+        run = self.store.mark_run_running(
             run_id,
             workspace_path=str(workspace_path),
             input_snapshot_path=str(input_snapshot_path),
         )
+        if run["status"] != "running":
+            return run
 
         progress_path = workspace_path / "logs" / "progress.jsonl"
         append_run_progress(progress_path, "validating", "Preparando y validando los datos en Julia.")
 
-        validation_result = self.validation_service.validate_file(input_snapshot_path)
+        validation_service = self.validation_service or JuliaValidationService(
+            repo_root=self.repo_root, julia_executable=self.julia_executable,
+            timeout_seconds=self.timeout_seconds,
+            runner=lambda *args, **kwargs: run_cancellable(
+                *args, cancelled=lambda: self._cancelled(run_id), **kwargs
+            ),
+        )
+        validation_result = validation_service.validate_file(input_snapshot_path)
+        if self._cancelled(run_id):
+            raise RunCancelled(validation_result.raw_stdout, validation_result.raw_stderr)
         rules = scenario_version["system_case_json"].get("component_rules")
         if validation_result.ok and rules is not None:
             supported = rules.get("version") in validation_result.payload.get("component_rule_versions", [])
@@ -143,7 +169,7 @@ class JuliaRunExecutor:
 
         try:
             append_run_progress(progress_path, "starting", "Datos validados. Iniciando Julia y cargando el motor de optimización.")
-            completed = self._run_julia(input_snapshot_path, workspace_path / "outputs")
+            completed = self._run_julia(input_snapshot_path, workspace_path / "outputs", run_id=run_id)
         except subprocess.TimeoutExpired as error:
             stdout = error.stdout or ""
             stderr = error.stderr or ""
@@ -191,6 +217,8 @@ class JuliaRunExecutor:
 
         stdout = completed.stdout or ""
         stderr = completed.stderr or ""
+        if self._cancelled(run_id):
+            raise RunCancelled(stdout, stderr)
         stdout_log_path, stderr_log_path = self._write_log_files(workspace_path, stdout, stderr)
         if completed.returncode == 0:
             payload = parse_json_payload(stdout)
@@ -244,7 +272,8 @@ class JuliaRunExecutor:
                     stdout_log_path=str(stdout_log_path),
                     stderr_log_path=str(stderr_log_path),
                 )
-                self._index_succeeded_run_results(succeeded)
+                if succeeded["status"] == "succeeded":
+                    self._index_succeeded_run_results(succeeded)
                 return succeeded
 
             failed = self.store.mark_run_failed(
@@ -304,7 +333,7 @@ class JuliaRunExecutor:
         stderr_log_path.write_text(stderr, encoding="utf-8")
         return stdout_log_path, stderr_log_path
 
-    def _run_julia(self, input_snapshot_path: Path, output_root: Path) -> subprocess.CompletedProcess[str]:
+    def _run_julia(self, input_snapshot_path: Path, output_root: Path, *, run_id: int) -> subprocess.CompletedProcess[str]:
         output_root.mkdir(parents=True, exist_ok=True)
         command = [
             self.julia_executable,
@@ -314,7 +343,10 @@ class JuliaRunExecutor:
             "--output-root",
             str(output_root),
         ]
-        return self.runner(
+        runner = self.runner or (lambda *args, **kwargs: run_cancellable(
+            *args, cancelled=lambda: self._cancelled(run_id), **kwargs
+        ))
+        return runner(
             command,
             cwd=str(self.repo_root),
             capture_output=True,

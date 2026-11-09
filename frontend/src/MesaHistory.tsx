@@ -21,6 +21,7 @@ const statuses: Record<string, string> = {
   running: "En ejecución",
   succeeded: "Completada",
   failed: "Fallida",
+  cancelled: "Cancelada",
 };
 const fieldNames: Record<string, string> = {
   base_scenario_version_id: "Base de la red",

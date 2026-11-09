@@ -8,6 +8,7 @@ import {
 } from "./api/client";
 import type { components } from "./api/schema";
 import { RunProgressPanel } from "./RunProgress";
+import { CancelRunButton } from "./CancelRunButton";
 import {
   executionChartRange,
   initialExecutionWindow,
@@ -39,6 +40,7 @@ const statuses: Record<string, string> = {
   running: "En ejecución",
   succeeded: "Completada",
   failed: "Fallida",
+  cancelled: "Cancelada",
 };
 
 export function MesaExecution({
@@ -287,6 +289,7 @@ export function MesaExecution({
             "Sin ejecución desde la mesa"
           )}
         </span>
+        {run && <CancelRunButton key={run.id} run={run} />}
         {run?.status === "succeeded" && (
           <button type="button" onClick={() => onResults(run.id)}>
             Ver resultados en la mesa

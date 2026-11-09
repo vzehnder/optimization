@@ -10,6 +10,7 @@ import {
 } from "./api/client";
 import type { components } from "./api/schema";
 import { RunProgressPanel } from "./RunProgress";
+import { CancelRunButton } from "./CancelRunButton";
 import {
   saveVariant,
   type VariantState,
@@ -46,6 +47,7 @@ const statuses: Record<string, string> = {
   running: "En ejecución",
   succeeded: "Completada",
   failed: "Fallida",
+  cancelled: "Cancelada",
 };
 
 async function post<T>(path: string, payload: unknown) {
@@ -768,6 +770,7 @@ function HydraulicExecutionForm({
             "Sin ejecución hidráulica desde la mesa"
           )}
         </span>
+        {run && <CancelRunButton key={run.id} run={run} />}
         {run?.status === "succeeded" && (
           <button type="button" onClick={() => onResults(run.id)}>
             Ver resultados hidráulicos en la mesa

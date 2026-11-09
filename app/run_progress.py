@@ -90,15 +90,17 @@ def read_run_progress(run: dict[str, Any], artifact_root: Path) -> dict[str, Any
                 else:
                     bound = value
 
-    terminal = run["status"] in {"succeeded", "failed"}
+    terminal = run["status"] in {"succeeded", "failed", "cancelled"}
     stage = events[-1]["stage"] if events else run["status"]
     if terminal:
         stage = run["status"]
-        if events:
+        if (events or stage == "cancelled") and (not events or events[-1]["stage"] != stage):
             events.append({
-                "timestamp": run.get("finished_at") or events[-1]["timestamp"],
+                "timestamp": run.get("finished_at") or (events[-1]["timestamp"] if events else run["created_at"]),
                 "stage": stage,
-                "message": "Ejecución finalizada." if stage == "succeeded" else (run.get("error_message") or "La ejecución falló."),
+                "message": "Ejecución cancelada." if stage == "cancelled" else (
+                    "Ejecución finalizada." if stage == "succeeded" else (run.get("error_message") or "La ejecución falló.")
+                ),
             })
     start = _timestamp(run.get("started_at"))
     end = _timestamp(run.get("finished_at")) if terminal else datetime.now(timezone.utc)

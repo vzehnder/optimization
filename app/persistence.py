@@ -1184,7 +1184,7 @@ class AnalystStore:
                 operator_console_revision INTEGER,
                 materialized_lineage_json TEXT NOT NULL DEFAULT '{}',
                 FOREIGN KEY (scenario_version_id) REFERENCES scenario_versions(id) ON DELETE CASCADE,
-                CHECK (status IN ('queued', 'running', 'succeeded', 'failed'))
+                CHECK (status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled'))
             );
 
             CREATE TABLE IF NOT EXISTS run_schedules (
@@ -1554,6 +1554,8 @@ class AnalystStore:
         self._ensure_column("run_schedules", "rolling_duration_hours", "REAL")
         self._ensure_query_shape_indexes()
         self.connection.commit()
+        from app.run_cancellation import ensure_cancelled_status
+        ensure_cancelled_status(self)
         self._apply_migration_once(
             PORTAL_CONFIGURATION_MIGRATION,
             self.migrate_dashboard_templates_to_portal_configurations,
@@ -27990,14 +27992,35 @@ class AnalystStore:
                     started_at = ?,
                     workspace_path = ?,
                     input_snapshot_path = ?
-                WHERE id = ?
+                WHERE id = ? AND status = 'queued'
                 """,
                 (started_at, workspace_path, input_snapshot_path, run_id),
             )
-            if cursor.rowcount == 0:
-                raise KeyError(f"run {run_id} not found")
             self.connection.commit()
             return self.get_run(run_id)
+
+    def cancel_run(self, run_id: int, *, actor: str) -> dict[str, Any]:
+        with self._lock:
+            run = self.get_run(run_id)
+            finished_at = utc_now_iso()
+            self.connection.execute(
+                """
+                UPDATE runs SET status = 'cancelled', finished_at = ?, duration_seconds = ?,
+                    error_message = ?, error_payload_json = ?
+                WHERE id = ? AND status IN ('queued', 'running')
+                """,
+                (
+                    finished_at, elapsed_seconds(run.get("started_at"), finished_at),
+                    "Ejecución cancelada por el usuario.",
+                    json.dumps({"code": "RUN_CANCELLED", "cancelled_by": actor, "cancelled_at": finished_at}),
+                    run_id,
+                ),
+            )
+            self.connection.commit()
+            result = self.get_run(run_id)
+            if result["status"] != "cancelled":
+                raise ValueError("La ejecución ya terminó y no se puede cancelar.")
+            return result
 
     def mark_run_succeeded(
         self,
@@ -28032,7 +28055,7 @@ class AnalystStore:
                     stdout_log_path = ?,
                     stderr_log_path = ?,
                     error_message = ''
-                WHERE id = ?
+                WHERE id = ? AND status IN ('queued', 'running')
                 """,
                 (
                     finished_at,
@@ -28082,7 +28105,7 @@ class AnalystStore:
                     error_message = ?,
                     stdout_log_path = ?,
                     stderr_log_path = ?
-                WHERE id = ?
+                WHERE id = ? AND status IN ('queued', 'running')
                 """,
                 (
                     finished_at,
