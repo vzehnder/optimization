@@ -6,6 +6,7 @@ contratos y evidencia visual. MESA-002 incorpora la primera consulta funcional
 de demanda real desde el escenario.
 
 - [Plan y decisiones aceptadas](plan_implementacion.md).
+- [Modos de producción y análisis, MESA-MOD-001 a 010 implementados](modos_produccion_analisis/README.md).
 - [Guía de uso: acceso, vistas, ejecución, comparación y recuperación](guia_usuario.md).
 - [MESA-014: capturas, validación completa y revisión humana pendiente](evidencia/MESA-014/validacion.md).
 - [Tracker de las 14 entregas](tracker.md).
