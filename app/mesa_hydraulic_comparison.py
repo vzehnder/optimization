@@ -1,4 +1,5 @@
 """Hydraulic comparison uses executed entities, never the mutable case inventory."""
+from app.results import selectable_run_results
 
 from app.optimization_mesa import HYDRAULIC_OUTPUTS, HYDRAULIC_PARAMETERS, _instant, _output_series, _run_outputs, _market_price_comparison, _reservoir_total_inflow
 
@@ -116,10 +117,12 @@ def read_hydraulic_comparison(store, *, case_id, selected, snapshot, table, rang
     references = []
     reference = None
     for run in store.list_scenario_runs(scenario_id):
-        if run["id"] == selected["id"] or run["status"] != "succeeded":
+        if run["id"] == selected["id"] or run["status"] != "succeeded" or run["purpose"] != selected["purpose"]:
             continue
         version = store.get_scenario_version(run["scenario_version_id"])
         if version["system_case_json"].get("schema_version") != "bess_system_dispatch.v3":
+            continue
+        if not selectable_run_results(store, run, reference_run_id):
             continue
         origin = version["generation_metadata"].get("input_variant", {})
         variant = (store.get_case_input_variant_for_case(case_id, origin["id"]) if origin.get("id")
@@ -154,5 +157,7 @@ def read_hydraulic_comparison(store, *, case_id, selected, snapshot, table, rang
                     signal.update(status="unavailable", message="No hay resultados completos para la misma entidad y magnitud.")
     if reference_run_id is not None and reference is None:
         raise KeyError("La referencia debe ser otra ejecución hidráulica exitosa del mismo caso.")
+    from app.mesa_input_sources import attach_snapshot_selection
+    attach_snapshot_selection(series, store.get_scenario_version(selected["scenario_version_id"])["generation_metadata"])
     return dict(case_id=case_id, selected_run=selected, reference_run=reference, references=references, series=series,
                 components=frozen_components(selected, snapshot, series))

@@ -13,6 +13,9 @@ from pydantic import BaseModel, Field
 from app.result_indexing import DISPATCH_SIGNAL_KEY_CATALOG
 from app.results import ResultReadError, read_csv_artifact
 from app.time_series_catalog import TIME_SERIES_SIGNAL_CATALOG
+from app.mesa_modes import operating_mode, production_for_case, ProductionConfiguration
+from app.mesa_real_layers import RealLayerRow
+from app.mesa_input_sources import InputSelectionRow
 
 
 ELECTRICAL_OUTPUTS = {
@@ -73,6 +76,8 @@ class MesaContext(BaseModel):
     model_contract: str | None = None
     variant_revision_id: int | None = None
     base_scenario_version_id: int | None = None
+    operating_mode: Literal["analysis", "production"] = "analysis"
+    production: ProductionConfiguration | None = None
 
 
 class MesaPoint(BaseModel):
@@ -87,6 +92,12 @@ class MesaSeries(BaseModel):
     role: Literal["input", "output", "support"] = "input"
     unit: str = "MW"
     editable: bool = False
+    real_layers: bool = False
+    input_sources: bool = False
+    input_policy: Literal["prefer_real", "projected_only"] | None = None
+    input_selection_rows: list[InputSelectionRow] | None = None
+    real_layer_rows: list[RealLayerRow] | None = None
+    manual_revision_id: str | None = None
     status: Literal["available", "unbound", "no_coverage", "unavailable"]
     message: str = ""
     timezone: str | None = None
@@ -135,6 +146,7 @@ class MesaRun(BaseModel):
     timezone: str | None = None
     variant_id: int | None = None
     variant_revision_id: int | None = None
+    purpose: Literal["analysis", "production", "replica"] = "analysis"
 
 
 class MesaResponse(BaseModel):
@@ -195,8 +207,12 @@ def _frozen_timezone(store, metadata):
 
 
 def _run_outputs(store, *, scenario_id, variant, run_id, artifact_root):
+    from app.results import selectable_run_results
     runs, selected, snapshot, table = [], None, None, None
+    mode = operating_mode(store, variant["case_id"], variant["id"])
     for run in store.list_scenario_runs(scenario_id):
+        if run["purpose"] != mode:
+            continue
         version = store.get_scenario_version(run["scenario_version_id"])
         document = version["system_case_json"]
         metadata = {**version["generation_metadata"], **run.get("materialized_lineage", {})}
@@ -209,10 +225,10 @@ def _run_outputs(store, *, scenario_id, variant, run_id, artifact_root):
             matches = hydraulic_origin.get("case_id") == variant["case_id"]
         if not matches or document.get("schema_version") not in ("bess_system_dispatch.v1", "bess_system_dispatch.v2", "bess_system_dispatch.v3"):
             continue
-        if run["status"] != "succeeded":
+        if run["status"] != "succeeded" or not selectable_run_results(store, run, run_id):
             continue
         item = {"id": run["id"], "scenario_version_id": version["id"], "model_contract": document["schema_version"], "timezone": None,
-            "variant_id": origin.get("id") if origin else None, "variant_revision_id": metadata.get("variant_revision_id")}
+            "variant_id": origin.get("id") if origin else None, "variant_revision_id": metadata.get("variant_revision_id"), "purpose": run["purpose"]}
         runs.append(item)
         if run["id"] == run_id:
             item["timezone"] = _frozen_timezone(store, version["generation_metadata"])
@@ -703,12 +719,17 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
     from app.mesa_manual_series import read_manual_components
     components.extend(read_manual_components(store, project_id=project["id"], case_id=case_id,
         components=components, bindings=bindings, range_start=range_start, range_end=range_end))
+    from app.mesa_real_layers import project_layers
+    project_layers(store, components, scenario_id=scenario_id, case_id=case_id,
+                   variant_id=variant_id, revision=variant_revision, range_start=range_start, range_end=range_end)
     return {
         "context": {"project_id": project["id"], "project_name": project["name"],
                     "scenario_id": scenario_id, "scenario_name": scenario["name"],
                     "case_id": case_id, "variant_id": variant_id, "variant_name": variant["display_name"],
                     "variant_revision_id": variant_revision["id"], "base_scenario_version_id": config["base_scenario_version_id"],
-                    "model_contract": model_contract},
+                    "model_contract": model_contract,
+                    "operating_mode": operating_mode(store, case_id, variant_id),
+                    "production": production_for_case(store, case_id)},
         "components": components,
         "runs": runs, "selected_run": selected,
     }

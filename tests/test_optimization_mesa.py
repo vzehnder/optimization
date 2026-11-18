@@ -60,15 +60,15 @@ class OptimizationMesaApiTests(unittest.TestCase):
                 {"start": "2026-10-20T01:00:00-03:00", "end": "2026-10-20T02:00:00-03:00", "value": 12.0},
             ])
 
-    def test_uncovered_period_reports_no_coverage_without_inventing_zero(self):
+    def test_partial_real_coverage_keeps_known_values_without_inventing_zero(self):
         response = self.client.get(self.path, params={
             **self.params, "range_start": "2026-10-20T00:00:00-03:00", "range_end": "2026-10-20T03:00:00-03:00",
         })
         self.assertEqual(response.status_code, 200, response.text)
         series = response.json()["components"][0]["series"]
-        self.assertEqual(series["status"], "no_coverage")
-        self.assertIn("Sin cobertura", series["message"])
-        self.assertEqual(series["points"], [])
+        self.assertEqual(series["status"], "available")
+        self.assertEqual([p["value"] for p in series["points"]], [10, 12])
+        self.assertEqual([p["effective"] for p in series["real_layer_rows"]], [10, 12, None])
 
     def test_electrical_case_exposes_renewable_input_but_no_invented_battery_results(self):
         self.fixture = seed_mesa_case(self.store, electrical=True)
@@ -195,16 +195,20 @@ class OptimizationMesaApiTests(unittest.TestCase):
         body = self.client.get(self.path, params=self.params).json()
         self.assertEqual([c["entity_id"] for c in body["components"] if c["entity_type"] == "component:battery"], ["battery_1"])
 
-    def test_run_selection_is_scoped_to_case_variant_and_success(self):
+    def test_run_selection_is_scoped_to_case_and_success_while_analysis_variants_remain_comparable(self):
         other = seed_mesa_case(self.store, electrical=True)
         other_run = seed_mesa_run(self.store, other, self.artifact_root)
         own_run = seed_mesa_run(self.store, self.fixture, self.artifact_root)
         variant = self.store.create_case_input_variant(case_id=self.fixture["case"]["id"], display_name="Otra variante")
         pending = self.store.create_run(scenario_version_id=own_run["scenario_version_id"])
-        for extra in ({"run_id": other_run["id"]}, {"run_id": own_run["id"], "variant_id": variant["id"]}, {"run_id": pending["id"]}):
+        for extra in ({"run_id": other_run["id"]}, {"run_id": pending["id"]}):
             response = self.client.get(self.path, params={**self.params, **extra})
             self.assertEqual(response.status_code, 404, response.text)
             self.assertNotIn("points", response.json())
+        analysis = self.client.get(self.path, params={**self.params, "run_id": own_run["id"], "variant_id": variant["id"]})
+        self.assertEqual(analysis.status_code, 200, analysis.text)
+        self.assertEqual(analysis.json()["context"]["variant_id"], variant["id"])
+        self.assertEqual(analysis.json()["selected_run"]["variant_id"], self.fixture["variant"]["id"])
 
     def test_missing_or_blank_output_column_is_unavailable_while_other_outputs_remain(self):
         run = seed_mesa_run(self.store, self.fixture, self.artifact_root)

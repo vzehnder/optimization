@@ -2885,6 +2885,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scenarios/{scenario_id}/mesa/initial-states": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_api_scenarios__scenario_id__mesa_initial_states_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/initial-states/{object_id}/{signal_key}/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Manual */
+        post: operations["manual_api_scenarios__scenario_id__mesa_initial_states__object_id___signal_key__manual_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/initial-states/{object_id}/{signal_key}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Source */
+        post: operations["source_api_scenarios__scenario_id__mesa_initial_states__object_id___signal_key__source_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/input-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inputs */
+        get: operations["inputs_api_scenarios__scenario_id__mesa_input_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scenarios/{scenario_id}/mesa/inputs/{object_id}/{signal_key}": {
         parameters: {
             query?: never;
@@ -2902,6 +2970,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scenarios/{scenario_id}/mesa/inputs/{object_id}/{signal_key}/projected-layers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Projected */
+        get: operations["read_projected_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__projected_layers_get"];
+        put?: never;
+        /** Save Projected */
+        post: operations["save_projected_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__projected_layers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/inputs/{object_id}/{signal_key}/real-layers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__real_layers_get"];
+        put?: never;
+        /** Save */
+        post: operations["save_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__real_layers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scenarios/{scenario_id}/mesa/inputs/{object_id}/{signal_key}/revisions": {
         parameters: {
             query?: never;
@@ -2913,6 +3017,24 @@ export interface paths {
         put?: never;
         /** Post Mesa Input Revision */
         post: operations["post_mesa_input_revision_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__revisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/inputs/{object_id}/{signal_key}/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__sources_get"];
+        put?: never;
+        /** Save */
+        post: operations["save_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__sources_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2999,6 +3121,162 @@ export interface paths {
         get: operations["get_mesa_preferences_api_scenarios__scenario_id__mesa_preferences_get"];
         /** Put Mesa Preferences */
         put: operations["put_mesa_preferences_api_scenarios__scenario_id__mesa_preferences_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/production": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_api_scenarios__scenario_id__mesa_production_get"];
+        put?: never;
+        /** Create */
+        post: operations["create_api_scenarios__scenario_id__mesa_production_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/production/comparison/{object_id}/{signal_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_api_scenarios__scenario_id__mesa_production_comparison__object_id___signal_key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/production/comparison/{object_id}/{signal_key}/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Manual */
+        post: operations["manual_api_scenarios__scenario_id__mesa_production_comparison__object_id___signal_key__manual_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/production/comparison/{object_id}/{signal_key}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Source */
+        post: operations["source_api_scenarios__scenario_id__mesa_production_comparison__object_id___signal_key__source_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/production/outputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_api_scenarios__scenario_id__mesa_production_outputs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/production/runs/{run_id}/consolidate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry */
+        post: operations["retry_api_scenarios__scenario_id__mesa_production_runs__run_id__consolidate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/production/runs/{run_id}/replicas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect */
+        get: operations["inspect_api_scenarios__scenario_id__mesa_production_runs__run_id__replicas_get"];
+        put?: never;
+        /** Launch */
+        post: operations["launch_api_scenarios__scenario_id__mesa_production_runs__run_id__replicas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/production/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Schedules */
+        get: operations["schedules_api_scenarios__scenario_id__mesa_production_schedules_get"];
+        put?: never;
+        /** Create */
+        post: operations["create_api_scenarios__scenario_id__mesa_production_schedules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/production/schedules/{schedule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update */
+        put: operations["update_api_scenarios__scenario_id__mesa_production_schedules__schedule_id__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3674,6 +3952,8 @@ export interface components {
         CaseInputVariantCloneRequest: {
             /** Display Name */
             display_name: string;
+            /** Expected Revision Id */
+            expected_revision_id?: number | null;
             /** Rule Object Map */
             rule_object_map?: {
                 [key: string]: number;
@@ -4055,6 +4335,11 @@ export interface components {
         ConsoleUndoRequest: {
             /** Lease Token */
             lease_token: string;
+        };
+        /** ConsolidateRequest */
+        ConsolidateRequest: {
+            /** Case Id */
+            case_id: number;
         };
         /** CsrfTokenResponse */
         CsrfTokenResponse: {
@@ -4484,6 +4769,194 @@ export interface components {
             /** Technical Key */
             technical_key: string;
         };
+        /** InitialManualRequest */
+        InitialManualRequest: {
+            /** At */
+            at: string;
+            /** Case Id */
+            case_id: number;
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm: boolean;
+            /** Expected */
+            expected: string;
+            /** Reason */
+            reason: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number | null;
+            /** Variant Id */
+            variant_id: number;
+        };
+        /** InitialSourceRequest */
+        InitialSourceRequest: {
+            /** At */
+            at: string;
+            /** Case Id */
+            case_id: number;
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm: boolean;
+            /** Expected */
+            expected: string;
+            /** Signal Id */
+            signal_id?: number | null;
+            /**
+             * Timestamp Convention
+             * @enum {string}
+             */
+            timestamp_convention: "period_start" | "period_end";
+            /** Variant Id */
+            variant_id: number;
+        };
+        /** InitialState */
+        InitialState: {
+            /** At */
+            at: string;
+            /** Candidates */
+            candidates?: {
+                [key: string]: unknown;
+            }[];
+            /** Effective */
+            effective?: number | null;
+            /** Entity Id */
+            entity_id: string;
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            /** History */
+            history?: {
+                [key: string]: unknown;
+            }[];
+            /** Inherited Value */
+            inherited_value: number | null;
+            /** Manual */
+            manual?: number | null;
+            /** Manual Content Hash */
+            manual_content_hash: string;
+            /** Manual Revision Id */
+            manual_revision_id?: string | null;
+            /** Maximum */
+            maximum: number;
+            /** Minimum */
+            minimum: number;
+            /** Name */
+            name: string;
+            /** Object Id */
+            object_id: number;
+            /** Original */
+            original?: number | null;
+            /**
+             * Provenance
+             * @default missing
+             */
+            provenance: string;
+            /** Signal Key */
+            signal_key: string;
+            /** Source */
+            source?: {
+                [key: string]: unknown;
+            } | null;
+            /** Unit */
+            unit: string;
+        };
+        /** InitialStates */
+        InitialStates: {
+            /** Expected */
+            expected: string;
+            /** Items */
+            items: components["schemas"]["InitialState"][];
+        };
+        /** InputSelectionRow */
+        InputSelectionRow: {
+            /** Effective */
+            effective: number | null;
+            /** End */
+            end: string;
+            /** Projected */
+            projected: number | null;
+            /** Provenance */
+            provenance: string;
+            /** Real */
+            real: number | null;
+            /** Selected Class */
+            selected_class: ("real" | "projected") | null;
+            /** Start */
+            start: string;
+        };
+        /** InputSource */
+        InputSource: {
+            /** Content Hash */
+            content_hash: string;
+            /** Name */
+            name: string;
+            /** Revision Id */
+            revision_id: number;
+            /** Signal Id */
+            signal_id: number;
+        };
+        /** InputSourceEntry */
+        InputSourceEntry: {
+            /** Name */
+            name: string;
+            /** Object Id */
+            object_id: number;
+            /** Object Name */
+            object_name: string;
+            /** Signal Key */
+            signal_key: string;
+            /** Unit */
+            unit: string;
+        };
+        /** InputSources */
+        InputSources: {
+            /**
+             * Candidates
+             * @default []
+             */
+            candidates: {
+                [key: string]: unknown;
+            }[];
+            /** Expected */
+            expected: string;
+            /**
+             * Policy
+             * @enum {string}
+             */
+            policy: "prefer_real" | "projected_only";
+            projected: components["schemas"]["InputSource"] | null;
+            real: components["schemas"]["InputSource"] | null;
+        };
+        /** InputSourcesRequest */
+        InputSourcesRequest: {
+            /** Case Id */
+            case_id: number;
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm: boolean;
+            /** Expected */
+            expected: string;
+            /**
+             * Policy
+             * @enum {string}
+             */
+            policy: "prefer_real" | "projected_only";
+            /** Projected Signal Id */
+            projected_signal_id: number | null;
+            /** Real Signal Id */
+            real_signal_id: number | null;
+            /** Variant Id */
+            variant_id: number;
+        };
         /** LibraryPublicationRequest */
         LibraryPublicationRequest: {
             /** Publication Id */
@@ -4608,6 +5081,13 @@ export interface components {
             case_id: number;
             /** Model Contract */
             model_contract?: string | null;
+            /**
+             * Operating Mode
+             * @default analysis
+             * @enum {string}
+             */
+            operating_mode: "analysis" | "production";
+            production?: components["schemas"]["ProductionConfiguration"] | null;
             /** Project Id */
             project_id: number;
             /** Project Name */
@@ -4687,6 +5167,8 @@ export interface components {
         MesaExecutionPreview: {
             /** Base Scenario Version Id */
             base_scenario_version_id?: number | null;
+            /** Initial States */
+            initial_states: components["schemas"]["InitialState"][];
             /** Model Contract */
             model_contract: string;
             /** Period Count */
@@ -4815,6 +5297,13 @@ export interface components {
             options?: {
                 [key: string]: unknown;
             };
+            production_history?: components["schemas"]["ProductionHistory"] | null;
+            /**
+             * Purpose
+             * @default analysis
+             * @enum {string}
+             */
+            purpose: "analysis" | "production" | "replica";
             /** Range End */
             range_end?: string | null;
             /** Range Start */
@@ -5185,6 +5674,12 @@ export interface components {
             id: number;
             /** Model Contract */
             model_contract: string;
+            /**
+             * Purpose
+             * @default analysis
+             * @enum {string}
+             */
+            purpose: "analysis" | "production" | "replica";
             /** Scenario Version Id */
             scenario_version_id: number;
             /** Timezone */
@@ -5205,6 +5700,17 @@ export interface components {
              * @default false
              */
             editable: boolean;
+            /** Input Policy */
+            input_policy?: ("prefer_real" | "projected_only") | null;
+            /** Input Selection Rows */
+            input_selection_rows?: components["schemas"]["InputSelectionRow"][] | null;
+            /**
+             * Input Sources
+             * @default false
+             */
+            input_sources: boolean;
+            /** Manual Revision Id */
+            manual_revision_id?: string | null;
             /**
              * Message
              * @default
@@ -5217,6 +5723,13 @@ export interface components {
             name: string;
             /** Points */
             points?: components["schemas"]["MesaPoint"][];
+            /** Real Layer Rows */
+            real_layer_rows?: components["schemas"]["RealLayerRow"][] | null;
+            /**
+             * Real Layers
+             * @default false
+             */
+            real_layers: boolean;
             /** Revision Id */
             revision_id?: number | null;
             /** Revision Number */
@@ -5476,6 +5989,129 @@ export interface components {
              */
             timestamp_convention: "period_start" | "period_end";
         };
+        /** OperationalComparison */
+        OperationalComparison: {
+            /** Candidates */
+            candidates?: components["schemas"]["OperationalMeasurement"][];
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            /** Expected */
+            expected: string;
+            /** History */
+            history?: {
+                [key: string]: unknown;
+            }[];
+            /** Manual Content Hash */
+            manual_content_hash: string;
+            /** Manual Revision Id */
+            manual_revision_id?: string | null;
+            /** Object Id */
+            object_id: number;
+            /** Rows */
+            rows: components["schemas"]["OperationalRow"][];
+            /** Signal Key */
+            signal_key: string;
+            source?: components["schemas"]["OperationalMeasurement"] | null;
+            /** Temporal Convention */
+            temporal_convention: string;
+            /** Unit */
+            unit: string;
+        };
+        /** OperationalManualRequest */
+        OperationalManualRequest: {
+            /** Case Id */
+            case_id: number;
+            /** Changes */
+            changes: components["schemas"]["RealLayerPoint"][];
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm: boolean;
+            /** Expected */
+            expected: string;
+            /** Range End */
+            range_end: string;
+            /** Range Start */
+            range_start: string;
+            /** Reason */
+            reason: string;
+            /** Unit */
+            unit: string;
+        };
+        /** OperationalMeasurement */
+        OperationalMeasurement: {
+            /** Content Hash */
+            content_hash: string;
+            /** Name */
+            name: string;
+            /** Revision Id */
+            revision_id: number;
+            /** Signal Id */
+            signal_id: number;
+            /** Source Signal Key */
+            source_signal_key: string;
+            /** Time Series Set Id */
+            time_series_set_id: number;
+            /**
+             * Timestamp Convention
+             * @enum {string}
+             */
+            timestamp_convention: "period_start" | "period_end";
+            /** Timezone */
+            timezone: string;
+        };
+        /** OperationalRow */
+        OperationalRow: {
+            /** At */
+            at?: string | null;
+            /** Difference */
+            difference?: number | null;
+            /** Effective */
+            effective?: number | null;
+            /** End */
+            end: string;
+            /** Manual */
+            manual?: number | null;
+            /** Optimal */
+            optimal?: number | null;
+            optimal_origin: components["schemas"]["ProductionOutputPoint"];
+            /** Original */
+            original?: number | null;
+            /**
+             * Provenance
+             * @default missing
+             */
+            provenance: string;
+            /** Start */
+            start: string;
+        };
+        /** OperationalSourceRequest */
+        OperationalSourceRequest: {
+            /** Case Id */
+            case_id: number;
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm: boolean;
+            /** Expected */
+            expected: string;
+            /** Range End */
+            range_end: string;
+            /** Range Start */
+            range_start: string;
+            /** Signal Id */
+            signal_id?: number | null;
+            /**
+             * Timestamp Convention
+             * @enum {string}
+             */
+            timestamp_convention: "period_start" | "period_end";
+        };
         /** OperatorConsoleCreateRequest */
         OperatorConsoleCreateRequest: {
             /** Document */
@@ -5512,6 +6148,262 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
         };
+        /** ProductionActivation */
+        ProductionActivation: {
+            /** Case Id */
+            case_id: number;
+            /** Expected Revision Id */
+            expected_revision_id: number;
+            /** Grid Anchor */
+            grid_anchor: string;
+            /** Resolution Hours */
+            resolution_hours: number;
+            /** Source Variant Id */
+            source_variant_id: number;
+            /** Timezone */
+            timezone: string;
+        };
+        /** ProductionConfiguration */
+        ProductionConfiguration: {
+            /** Activated At */
+            activated_at: string;
+            /** Activated By */
+            activated_by: string;
+            /** Case Id */
+            case_id: number;
+            /** Grid Anchor */
+            grid_anchor: string;
+            /** Model Contract */
+            model_contract: string;
+            /** Resolution Hours */
+            resolution_hours: number;
+            /** Source Revision Id */
+            source_revision_id: number;
+            /** Source Variant Id */
+            source_variant_id: number;
+            /** Timezone */
+            timezone: string;
+            /** Variant Id */
+            variant_id: number;
+        };
+        /** ProductionHistory */
+        ProductionHistory: {
+            /** Current Intervals */
+            current_intervals: number;
+            /** Dispatch Status */
+            dispatch_status: string;
+            /** Reason */
+            reason: string | null;
+            /** Reproduction Status */
+            reproduction_status: string;
+            /**
+             * Retention Detail
+             * @default
+             */
+            retention_detail: string;
+            /** Total Intervals */
+            total_intervals: number;
+        };
+        /** ProductionOutputPoint */
+        ProductionOutputPoint: {
+            /** Absence Reason */
+            absence_reason?: ("never_optimized" | "not_in_snapshot") | null;
+            /** End */
+            end: string;
+            /** Request Order */
+            request_order?: number | null;
+            /** Requested At */
+            requested_at?: string | null;
+            /** Run Id */
+            run_id?: number | null;
+            /** Scenario Version Id */
+            scenario_version_id?: number | null;
+            /** Snapshot Hash */
+            snapshot_hash?: string | null;
+            /** Start */
+            start: string;
+            /** Value */
+            value: number | null;
+        };
+        /** ProductionOutputSeries */
+        ProductionOutputSeries: {
+            /** Asset Name */
+            asset_name: string;
+            /** Entity Id */
+            entity_id: string;
+            /** Entity Type */
+            entity_type: string;
+            /** Name */
+            name: string;
+            /** Object Id */
+            object_id: number;
+            /** Points */
+            points: components["schemas"]["ProductionOutputPoint"][];
+            /** Signal Key */
+            signal_key: string;
+            /**
+             * Temporal Convention
+             * @enum {string}
+             */
+            temporal_convention: "period_end" | "period_average";
+            /** Unit */
+            unit: string;
+        };
+        /** ProductionOutputs */
+        ProductionOutputs: {
+            /**
+             * Output Status
+             * @enum {string}
+             */
+            output_status: "empty" | "available";
+            /** Range End */
+            range_end: string;
+            /** Range Start */
+            range_start: string;
+            /** Requests */
+            requests: components["schemas"]["ProductionRequestState"][];
+            /** Series */
+            series: components["schemas"]["ProductionOutputSeries"][];
+        };
+        /** ProductionRequestState */
+        ProductionRequestState: {
+            /** Case Id */
+            case_id: number;
+            /** Consolidated At */
+            consolidated_at: string | null;
+            /** Error */
+            error: string;
+            /** Request Order */
+            request_order: number;
+            /** Requested At */
+            requested_at: string;
+            /**
+             * Retention Detail
+             * @default
+             */
+            retention_detail: string;
+            /**
+             * Retention Status
+             * @default legacy
+             */
+            retention_status: string;
+            /** Run Id */
+            run_id: number;
+            /** Scenario Version Id */
+            scenario_version_id: number;
+            /** Snapshot Hash */
+            snapshot_hash: string;
+            /**
+             * Solver Status
+             * @default
+             */
+            solver_status: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "failed" | "consolidated";
+        };
+        /** ProductionSchedule */
+        ProductionSchedule: {
+            /**
+             * Cadence
+             * @enum {string}
+             */
+            cadence: "hourly" | "daily" | "weekly";
+            /** Case Input Variant Id */
+            case_input_variant_id: number;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Last Fired At */
+            last_fired_at: string | null;
+            /** Next Run At */
+            next_run_at: string;
+            /** Range End */
+            range_end: string;
+            /** Range Start */
+            range_start: string;
+            /** Rolling Duration Hours */
+            rolling_duration_hours: number;
+            /** Rolling Start Offset Hours */
+            rolling_start_offset_hours: number;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** ProductionScheduleList */
+        ProductionScheduleList: {
+            /** Schedules */
+            schedules: components["schemas"]["ProductionSchedule"][];
+            /** Ticks */
+            ticks: components["schemas"]["ProductionScheduleTick"][];
+        };
+        /** ProductionScheduleSettings */
+        ProductionScheduleSettings: {
+            /**
+             * Cadence
+             * @enum {string}
+             */
+            cadence: "hourly" | "daily" | "weekly";
+            /** Next Run At */
+            next_run_at: string;
+            /** Rolling Duration Hours */
+            rolling_duration_hours: number;
+            /** Rolling Start Offset Hours */
+            rolling_start_offset_hours: number;
+        };
+        /** ProductionScheduleTick */
+        ProductionScheduleTick: {
+            /** Due At */
+            due_at: string;
+            /** Error Message */
+            error_message: string | null;
+            /** Fired At */
+            fired_at: string;
+            /** Id */
+            id: number;
+            /** Range End */
+            range_end: string;
+            /** Range Start */
+            range_start: string;
+            /** Run Id */
+            run_id: number | null;
+            /** Scenario Version Id */
+            scenario_version_id: number | null;
+            /** Schedule Id */
+            schedule_id: number;
+            /** Status */
+            status: string;
+        };
+        /** ProductionScheduleUpdate */
+        ProductionScheduleUpdate: {
+            /**
+             * Cadence
+             * @enum {string}
+             */
+            cadence: "hourly" | "daily" | "weekly";
+            /** Expected Updated At */
+            expected_updated_at: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Next Run At */
+            next_run_at: string;
+            /** Rolling Duration Hours */
+            rolling_duration_hours: number;
+            /** Rolling Start Offset Hours */
+            rolling_start_offset_hours: number;
+        };
+        /** ProductionState */
+        ProductionState: {
+            /**
+             * Output Status
+             * @default empty
+             * @enum {string}
+             */
+            output_status: "empty" | "available";
+            production: components["schemas"]["ProductionConfiguration"] | null;
+        };
         /** ProjectCreateRequest */
         ProjectCreateRequest: {
             /**
@@ -5536,6 +6428,83 @@ export interface components {
             /** Public Title */
             public_title: string;
         };
+        /** RealLayerPoint */
+        RealLayerPoint: {
+            /** End */
+            end: string;
+            /** Start */
+            start: string;
+            /** Value */
+            value: number | null;
+        };
+        /** RealLayerRequest */
+        RealLayerRequest: {
+            /** Case Id */
+            case_id: number;
+            /** Changes */
+            changes: components["schemas"]["RealLayerPoint"][];
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm: boolean;
+            /** Expected */
+            expected: string;
+            /** Reason */
+            reason: string;
+            /** Unit */
+            unit: string;
+            /** Variant Id */
+            variant_id: number;
+        };
+        /** RealLayerRow */
+        RealLayerRow: {
+            /** Effective */
+            effective: number | null;
+            /** End */
+            end: string;
+            /** Manual */
+            manual: number | null;
+            /** Original */
+            original: number | null;
+            /** Provenance */
+            provenance: string;
+            /** Start */
+            start: string;
+        };
+        /** RealLayers */
+        RealLayers: {
+            /** Expected */
+            expected: string;
+            /** History */
+            history: {
+                [key: string]: unknown;
+            }[];
+            /** Manual Content Hash */
+            manual_content_hash: string;
+            /** Manual Revision Id */
+            manual_revision_id: string | null;
+            /** Object Id */
+            object_id: number;
+            /** Original Content Hash */
+            original_content_hash: string;
+            /** Original Revision Id */
+            original_revision_id: number;
+            /** Rows */
+            rows: components["schemas"]["RealLayerRow"][];
+            /** Signal Id */
+            signal_id: number;
+            /** Signal Key */
+            signal_key: string;
+            /** Timezone */
+            timezone: string;
+            /** Unit */
+            unit: string;
+            /** Validation Rules */
+            validation_rules: {
+                [key: string]: unknown;
+            };
+        };
         /** RecoveryMappings */
         RecoveryMappings: {
             /** Aliases */
@@ -5559,6 +6528,53 @@ export interface components {
             scope: components["schemas"]["RuleScope"];
             /** Source Application Id */
             source_application_id: string;
+        };
+        /** ReplicaRequest */
+        ReplicaRequest: {
+            /** Case Id */
+            case_id: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+        };
+        /** ReplicaRun */
+        ReplicaRun: {
+            /** Error Message */
+            error_message: string | null;
+            /** Id */
+            id: number;
+            /** Original Run Id */
+            original_run_id: number;
+            /** Progress */
+            progress: {
+                [key: string]: unknown;
+            };
+            /** Purpose */
+            purpose: string;
+            /** Scenario Version Id */
+            scenario_version_id: number;
+            /** Status */
+            status: string;
+        };
+        /** ReplicaSnapshot */
+        ReplicaSnapshot: {
+            /** Document */
+            document: {
+                [key: string]: unknown;
+            } | null;
+            /** Provenance */
+            provenance: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason: string | null;
+            /** Replicas */
+            replicas: components["schemas"]["ReplicaRun"][];
+            /** Reproduction Status */
+            reproduction_status: string;
+            /** Scenario Version Id */
+            scenario_version_id: number;
+            /** Snapshot Hash */
+            snapshot_hash: string | null;
         };
         /** ResultCleanupRequest */
         ResultCleanupRequest: {
@@ -12832,6 +13848,150 @@ export interface operations {
             };
         };
     };
+    read_api_scenarios__scenario_id__mesa_initial_states_get: {
+        parameters: {
+            query: {
+                case_id: number;
+                variant_id: number;
+                at: string;
+                timezone?: string | null;
+            };
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InitialStates"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    manual_api_scenarios__scenario_id__mesa_initial_states__object_id___signal_key__manual_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+                object_id: number;
+                signal_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InitialManualRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InitialStates"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    source_api_scenarios__scenario_id__mesa_initial_states__object_id___signal_key__source_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+                object_id: number;
+                signal_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InitialSourceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InitialStates"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inputs_api_scenarios__scenario_id__mesa_input_sources_get: {
+        parameters: {
+            query: {
+                case_id: number;
+                variant_id: number;
+            };
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputSourceEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_mesa_input_edit_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__get: {
         parameters: {
             query: {
@@ -12855,6 +14015,156 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MesaEditContext"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_projected_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__projected_layers_get: {
+        parameters: {
+            query: {
+                case_id: number;
+                variant_id: number;
+                range_start?: string | null;
+                range_end?: string | null;
+            };
+            header?: never;
+            path: {
+                scenario_id: number;
+                object_id: number;
+                signal_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RealLayers"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_projected_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__projected_layers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+                object_id: number;
+                signal_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RealLayerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RealLayers"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__real_layers_get: {
+        parameters: {
+            query: {
+                case_id: number;
+                variant_id: number;
+                range_start?: string | null;
+                range_end?: string | null;
+            };
+            header?: never;
+            path: {
+                scenario_id: number;
+                object_id: number;
+                signal_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RealLayers"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__real_layers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+                object_id: number;
+                signal_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RealLayerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RealLayers"];
                 };
             };
             /** @description Validation Error */
@@ -12892,6 +14202,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__sources_get: {
+        parameters: {
+            query: {
+                case_id: number;
+                variant_id: number;
+            };
+            header?: never;
+            path: {
+                scenario_id: number;
+                object_id: number;
+                signal_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputSources"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__sources_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+                object_id: number;
+                signal_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InputSourcesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputSources"];
                 };
             };
             /** @description Validation Error */
@@ -13151,10 +14534,433 @@ export interface operations {
             };
         };
     };
+    read_api_scenarios__scenario_id__mesa_production_get: {
+        parameters: {
+            query: {
+                case_id: number;
+            };
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_api_scenarios__scenario_id__mesa_production_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductionActivation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_api_scenarios__scenario_id__mesa_production_comparison__object_id___signal_key__get: {
+        parameters: {
+            query: {
+                case_id: number;
+                range_start: string;
+                range_end: string;
+            };
+            header?: never;
+            path: {
+                scenario_id: number;
+                object_id: number;
+                signal_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalComparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    manual_api_scenarios__scenario_id__mesa_production_comparison__object_id___signal_key__manual_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+                object_id: number;
+                signal_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalManualRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalComparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    source_api_scenarios__scenario_id__mesa_production_comparison__object_id___signal_key__source_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+                object_id: number;
+                signal_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalSourceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalComparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_api_scenarios__scenario_id__mesa_production_outputs_get: {
+        parameters: {
+            query: {
+                case_id: number;
+                range_start: string;
+                range_end: string;
+            };
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionOutputs"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_api_scenarios__scenario_id__mesa_production_runs__run_id__consolidate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsolidateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionRequestState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_api_scenarios__scenario_id__mesa_production_runs__run_id__replicas_get: {
+        parameters: {
+            query: {
+                case_id: number;
+            };
+            header?: never;
+            path: {
+                scenario_id: number;
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    launch_api_scenarios__scenario_id__mesa_production_runs__run_id__replicas_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplicaRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaRun"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    schedules_api_scenarios__scenario_id__mesa_production_schedules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionScheduleList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_api_scenarios__scenario_id__mesa_production_schedules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductionScheduleSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionSchedule"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_api_scenarios__scenario_id__mesa_production_schedules__schedule_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+                schedule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductionScheduleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionSchedule"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_variants_api_scenarios__scenario_id__mesa_variants_get: {
         parameters: {
             query: {
                 case_id: number;
+                operating_mode?: ("analysis" | "production") | null;
             };
             header?: never;
             path: {

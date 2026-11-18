@@ -36,7 +36,7 @@ class PersistentClassificationCatalogTests(unittest.TestCase):
 
         self.assertEqual(
             [row["dimension_key"] for row in catalog["measurement_dimensions"]],
-            ["currency_per_energy", "dimensionless", "energy", "flow", "flow_ramp", "power", "power_ramp", "time", "volume"],
+            ["currency_per_energy", "dimensionless", "energy", "flow", "flow_ramp", "length", "power", "power_ramp", "time", "volume"],
         )
 
     def test_a_new_store_exposes_the_complete_initial_classification_contract(self):
@@ -67,7 +67,7 @@ class PersistentClassificationCatalogTests(unittest.TestCase):
                 "role_columns": sorted(catalog["time_series_binding_roles"][0]),
             },
             {
-                "units": ["dimensionless", "h", "hm3", "m3", "m3_per_s", "m3_per_s_per_h", "mw", "mw_per_h", "mwh", "usd_per_mwh"],
+                "units": ["dimensionless", "h", "hm3", "m", "m3", "m3_per_s", "m3_per_s_per_h", "mw", "mw_per_h", "mwh", "usd_per_mwh"],
                 "data_classes": [
                     "derived",
                     "forecast",
@@ -80,22 +80,45 @@ class PersistentClassificationCatalogTests(unittest.TestCase):
                 "semantic_types": [
                     "availability_factor",
                     "battery_energy_reserve",
+                    "bess_charge_power",
+                    "bess_discharge_power",
                     "energy_price",
                     "grid_export_price",
                     "grid_import_price",
+                    "hydraulic_flow",
+                    "hydro_generation",
                     "hydro_inflow",
+                    "hydro_spill_flow",
+                    "hydro_turbine_flow",
                     "load_demand",
                     "minimum_flow",
                     "natural_inflow",
                     "renewable_available_power",
+                    "renewable_curtailment",
+                    "renewable_generation",
+                    "reservoir_elevation",
+                    "reservoir_volume",
+                    "stored_energy",
                 ],
                 "roles": [
                     "grid_export_price",
                     "grid_import_price",
+                    "hydraulic_plant_price",
                     "hydro_inflow",
                     "load_demand",
                     "minimum_flow",
                     "natural_inflow",
+                    "observed_bess_charge_power",
+                    "observed_bess_discharge_power",
+                    "observed_hydraulic_flow",
+                    "observed_hydro_generation",
+                    "observed_hydro_spill_flow",
+                    "observed_hydro_turbine_flow",
+                    "observed_renewable_curtailment",
+                    "observed_renewable_generation",
+                    "observed_reservoir_elevation",
+                    "observed_reservoir_volume",
+                    "observed_stored_energy",
                     "renewable_available_power",
                     "rule_availability",
                     "rule_energy_reserve",
@@ -114,7 +137,7 @@ class PersistentClassificationCatalogTests(unittest.TestCase):
                     "hydraulic_system",
                     "hydraulic_unit",
                 ],
-                "compatibility_rules": 17,
+                "compatibility_rules": 41,
                 "role_columns": [
                     "association_allowed",
                     "canonical_unit_id",

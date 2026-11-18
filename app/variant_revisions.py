@@ -9,6 +9,7 @@ from decimal import Decimal
 import hashlib
 import json
 import math
+from typing import Literal
 
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -259,9 +260,19 @@ def clone_revision(store, scenario_id, source_id, target_id, actor):
         return  # Preserve the unversioned legacy clone workflow.
     source = source or ensure_revision(store, scenario_id, source_id)
     if active:
+        # Live originals may have advanced since the saved binding. Resolve them
+        # with the same contract/grid checks as preparation before making a copy.
+        from app.mesa_real_layers import resolve_original
+        originals = {}
+        for ref in source["configuration"]["series_references"]:
+            if (ref["mode"] == "canonical" and ref.get("revision_mode") == "current"
+                    and store.read_canonical_revision(ref["set_revision_id"], with_values=False)["data_class_key"] in {"real", "forecast"}):
+                original = resolve_original(store, scenario_id, source_id, ref)
+                originals[ref["binding_id"]] = {"mode": "current", "revision_id": original["id"],
+                                               "content_hash": original["content_hash"]}
         operations = [{"client_operation_id": f"clone-{b['binding_id']}", "action": "create",
             "linkable_object_id": b["object"]["id"], "binding_role_key": b["binding_role"]["key"], "signal_id": b["signal_id"],
-            "revision": {"mode": b["revision"]["mode"], "revision_id": b["set_revision_id"], "content_hash": b["bound_content_hash"]},
+            "revision": originals.get(b["binding_id"], {"mode": b["revision"]["mode"], "revision_id": b["set_revision_id"], "content_hash": b["bound_content_hash"]}),
             "catalog_association_id": b.get("catalog_association_id"), "reason_code": "variant_input_selected",
             "reason_text": f"Copia de variante #{source_id}"} for b in active]
         collection = store.read_case_bindings(scenario_id=scenario_id, variant_id=target_id)
@@ -272,6 +283,7 @@ def clone_revision(store, scenario_id, source_id, target_id, actor):
             actor_user={"id": None, "email": actor, "role": "analyst"}, actor_class="internal", request_id=key,
             prevalidation_token=preview["prevalidation_token"], if_match=preview["commit_etag"], idempotency_key=key, confirmed=True)
     config = deepcopy(source["configuration"])
+    config["copy_origin"] = {"variant_id": source_id, "revision_id": source["id"]}
     cloned = {(r["entity_type"], r["entity_id"], r["signal_key"]): r for r in capture_bindings(store, scenario_id, target_id)}
     config["series_references"] = [cloned[(r["entity_type"], r["entity_id"], r["signal_key"])] if r["mode"] == "canonical" else r
                                    for r in config["series_references"]]
@@ -453,7 +465,8 @@ def read_variant_state(store, scenario_id, case_id, variant_id):
 def register_routes(app, store):
     def translated(action):
         try:
-            return action()
+            with store._lock:
+                return action()
         except VariantRevisionConflict as error:
             raise HTTPException(409, str(error)) from error
         except KeyError as error:
@@ -462,11 +475,14 @@ def register_routes(app, store):
             raise HTTPException(400, str(error)) from error
 
     @app.get("/api/scenarios/{scenario_id}/mesa/variants")
-    def list_variants(scenario_id: int, case_id: int):
+    def list_variants(scenario_id: int, case_id: int, operating_mode: Literal["analysis", "production"] | None = None):
         def read():
             if store.get_or_create_case_for_scenario(scenario_id)["id"] != case_id:
                 raise KeyError("El caso no pertenece al escenario.")
-            return {"variants": store.list_case_input_variants(case_id)}
+            from app.mesa_modes import operating_mode as mode_for_variant
+            variants = [{**v, "operating_mode": mode_for_variant(store, case_id, v["id"])}
+                        for v in store.list_case_input_variants(case_id)]
+            return {"variants": [v for v in variants if operating_mode is None or v["operating_mode"] == operating_mode]}
         return translated(read)
 
     @app.get("/api/scenarios/{scenario_id}/mesa/variants/{variant_id}")
@@ -515,15 +531,17 @@ def execution_response(store, run):
         "scenario_version_reused": lineage.get("scenario_version_reused", False)}
 
 
-def create_execution(store, *, scenario_id, case_id, variant_id, document, metadata, validation, payload, actor, source_id=None):
+def create_execution(store, *, scenario_id, case_id, variant_id, document, metadata, validation, payload, actor,
+                     source_id=None, automation=None):
     """Caller holds the transaction and has rechecked preparation after validation."""
     scope = f"variant:{variant_id}" if variant_id else f"source:{source_id}"
     sources = [{key: source[key] for key in (
         "mode", "signal_key", "entity_type", "entity_id", "object_type_key", "object_key", "linkable_object_id",
-        "signal_id", "source_signal_key", "time_series_set_id", "set_revision_id", "revision_number", "content_hash", "timezone"
+        "signal_id", "source_signal_key", "time_series_set_id", "set_revision_id", "revision_number", "content_hash", "timezone", "real_layers", "input_selection"
     ) if key in source} for source in metadata.get("series_bindings", [])]
     sources.sort(key=canonical)
     identity = {"document": document, "base": metadata.get("variant_base", source_id),
+        "initial_states": metadata.get("initial_states", []),
         "sources": sources, "range": metadata["date_range"], "resolution": payload.resolution_hours,
         "contract": document["schema_version"]}
     encoded, digest = canonical(identity), fingerprint(identity)
@@ -556,11 +574,20 @@ def create_execution(store, *, scenario_id, case_id, variant_id, document, metad
         assert_revision(store, variant_id, revision_id)
         store.connection.execute("""INSERT INTO variant_revision_executions (variant_revision_id, scenario_version_id)
             VALUES (?, ?) ON CONFLICT DO NOTHING""", (revision_id, version["id"]))
+    lineage = {**metadata, "equivalence_hash": digest, "scenario_version_reused": reused}
+    if automation:
+        lineage["automation"] = automation
     run = store.create_run(scenario_version_id=version["id"], triggered_by=actor.get("email", "internal_analyst"),
+        trigger_type="scheduled" if automation else "manual",
         triggered_by_user_id=actor.get("id"), triggered_by_display_name=actor.get("display_name"),
-        materialized_lineage={**metadata, "equivalence_hash": digest, "scenario_version_reused": reused}, commit=False)
+        materialized_lineage=lineage, commit=False)
+    if not automation:
+        save_receipt(store, scenario_id, payload, actor, run["id"])
+    return execution_response(store, run)
+
+
+def save_receipt(store, scenario_id, payload, actor, run_id):
     store.connection.execute("""INSERT INTO mesa_run_receipts
         (scenario_id, actor_key, request_key, request_hash, run_id) VALUES (?, ?, ?, ?, ?)""",
         (scenario_id, str(actor.get("id") or actor.get("email") or "internal_analyst"), payload.idempotency_key,
-         fingerprint(payload.model_dump()), run["id"]))
-    return execution_response(store, run)
+         fingerprint(payload.model_dump()), run_id))

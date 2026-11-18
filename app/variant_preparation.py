@@ -10,6 +10,10 @@ from app.variant_revisions import VariantRevisionConflict, model_for_revision, f
 
 
 def source_for_reference(store, scenario_id, variant_id, ref):
+    from app.mesa_real_layers import is_layered_reference, effective_source
+    from app.variant_revisions import current
+    if is_layered_reference(store, ref, current(store, variant_id)):
+        return effective_source(store, scenario_id, variant_id, ref)
     label = f"{ref.get('entity_id') or 'sistema'} / {ref['signal_key']}"
     if ref["mode"] == "canonical":
         binding = store.read_case_binding(scenario_id=scenario_id, variant_id=variant_id, binding_id=ref["binding_id"])
@@ -43,6 +47,8 @@ def source_for_reference(store, scenario_id, variant_id, ref):
 
 
 def electrical_document(store, scenario_id, variant_id, revision, start, end, zone, resolution):
+    from app.mesa_modes import operating_mode
+    production = operating_mode(store, store.get_case_input_variant(variant_id)["case_id"], variant_id) == "production"
     document = model_for_revision(store, revision)
     refs = revision["configuration"]["series_references"]
     required = discover_required_signals(document, separate_grid_prices=any(r["mode"] == "canonical" for r in refs))
@@ -54,7 +60,11 @@ def electrical_document(store, scenario_id, variant_id, revision, start, end, zo
         source, lineage = source_for_reference(store, scenario_id, variant_id, ref)
         if source["timezone"] != zone:
             raise ValueError(f"La zona de las entradas es {source['timezone']}. Usa esa zona; no se reinterpretan las horas del modelo.")
-        resolved[(ref["signal_key"], ref.get("entity_type"), ref.get("entity_id"))] = resolve_bound_signal_series(source, ref["signal_key"], start, end)
+        try:
+            resolved[(ref["signal_key"], ref.get("entity_type"), ref.get("entity_id"))] = resolve_bound_signal_series(
+                source, ref["signal_key"], start, end, utc_timestamps=production)
+        except ValueError as error:
+            raise ValueError(f"Entrada {ref.get('entity_id') or 'sistema'} / {ref['signal_key']}: {error}") from error
         provenance.append({**lineage, "validated_range": {"start": start, "end": end}})
     document["time_series"] = materialize_variant_time_series(resolved)
     if any(p["duration_hours"] != resolution for p in document["time_series"]):
@@ -117,15 +127,21 @@ def hydraulic_document(store, scenario_id, variant_id, revision, payload):
         else:
             source, lineage = source_for_reference(store, scenario_id, variant_id, ref)
             values = {v["period_index"]: v["value_numeric"] for v in source["values"] if v["signal_key"] == key}
-            try:
-                rows = [{"timestamp": p["timestamp_start"], "duration_hours": p["duration_hours"], "value": values[p["period_index"]]}
-                    for p in source["periods"]]
-            except KeyError as error:
-                raise ValueError(f"Entrada {entity or 'sistema'} / {key}: faltan valores.") from error
+            rows = []
+            for period in source["periods"]:
+                if _instant(period["timestamp_start"]) >= end or _instant(period["timestamp_end"]) <= start:
+                    continue
+                if period["period_index"] not in values:
+                    raise ValueError(f"Entrada {entity or 'sistema'} / {key}: falta el intervalo {period['timestamp_start']} / {period['timestamp_end']}.")
+                rows.append({"timestamp": period["timestamp_start"], "duration_hours": period["duration_hours"],
+                             "value": values[period["period_index"]]})
         try:
             values = _resample(rows, start, end, step, maximum=field == "minimum_flow_m3s")
         except ValueError as error:
             raise ValueError(f"Entrada {entity or 'sistema'} / {key}: {error}") from error
+        if "input_selection" in lineage:
+            lineage["input_selection"]["transformation"] = "minimum_flow_max" if field == "minimum_flow_m3s" else "duration_weighted_mean; finer_steps_constant"
+            lineage["input_selection"]["resolution_hours"] = payload.resolution_hours
         for period, value in zip(periods, values):
             if field == "price_usd_per_mwh":
                 period[field] = value

@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from app.results import ResultReadError, read_csv_artifact, read_json_artifact
+from app.results import ResultReadError, read_csv_artifact, read_json_artifact, selectable_run_results
 from app.rule_diagnostics import failure_diagnostic
 from app.rule_ir import RuleBoundsError, validate_model_bounds
 
@@ -127,6 +127,7 @@ def term_value(term, objects, grid, values):
 
 
 def rebuild_compliance(store, run, artifact_root):
+    selectable_run_results(store, run, run["id"])
     version = store.get_scenario_version(run["scenario_version_id"])
     document = version["system_case_json"]
     block = document.get("component_rules", {})

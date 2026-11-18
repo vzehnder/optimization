@@ -14,6 +14,7 @@ from app.variant_staleness import VariantStaleError
 from app.variant_revisions import (VariantRevisionConflict, ensure_revision, assert_revision,
     fingerprint, create_execution, lock_execution, replay_receipt)
 from app.variant_preparation import electrical_document
+from app.mesa_initial_states import InitialState
 
 
 class MesaExecutionRequest(BaseModel):
@@ -42,6 +43,7 @@ class MesaExecutionPreview(BaseModel):
     resolution_hours: float
     model_contract: str
     series_bindings: list[dict]
+    initial_states: list[InitialState]
     variant_revision_id: int
     base_scenario_version_id: int | None = None
 
@@ -71,8 +73,10 @@ def local_datetime(value, zone):
     return next(iter(candidates.values()))
 
 
-def prepare(store, scenario_id, payload, *, revalidate_legacy=False):
+def prepare(store, scenario_id, payload, *, revalidate_legacy=False, compiling_rules=False):
     variant = context(store, scenario_id, payload.case_id, payload.variant_id)
+    from app.mesa_modes import validate_grid
+    validate_grid(store, payload.variant_id, payload.range_start, payload.range_end, payload.resolution_hours, payload.timezone)
     if store.read_hydraulic_case_inventory(scenario_id):
         raise ValueError("La preparación eléctrica no corresponde a la red hidráulica de este caso. Actualiza la mesa y usa Preparar ejecución para seleccionar la versión fuente y validar la red.")
     revision = ensure_revision(store, scenario_id, payload.variant_id)
@@ -87,13 +91,17 @@ def prepare(store, scenario_id, payload, *, revalidate_legacy=False):
         raise ValueError("El inicio debe ser anterior al fin exclusivo.")
     start, end = start_dt.isoformat(), end_dt.isoformat()
     from app.rule_applications import guard_uncompiled_run
-    guard_uncompiled_run(store, variant_id=payload.variant_id)
-    store.assert_case_bindings_executable(scenario_id=scenario_id, variant_id=payload.variant_id)
+    if not compiling_rules:
+        guard_uncompiled_run(store, variant_id=payload.variant_id)
+    from app.mesa_real_layers import assert_bindings_executable
+    assert_bindings_executable(store, scenario_id, payload.variant_id)
     document, series = electrical_document(store, scenario_id, payload.variant_id, revision, start, end,
                                            payload.timezone, payload.resolution_hours)
+    from app.mesa_initial_states import apply_initial_states
+    initial_states = apply_initial_states(store, scenario_id, payload.variant_id, document, start)
     if document.get("schema_version") not in {"bess_system_dispatch.v1", "bess_system_dispatch.v2"}:
         raise ValueError("La ejecución eléctrica admite modelos v1/v2.")
-    metadata = {"kind": "case_input_variant", "series_bindings": series,
+    metadata = {"kind": "case_input_variant", "series_bindings": series, "initial_states": initial_states,
                 "input_variant": {"id": payload.variant_id, "display_name": variant["display_name"]},
                 "variant_revision_id": revision["id"],
                 "variant_base": revision["configuration"]["base_scenario_version_id"] or fingerprint(revision["configuration"]["base_model"]),
@@ -105,6 +113,7 @@ def prepare(store, scenario_id, payload, *, revalidate_legacy=False):
                "range_start": start, "range_end": end, "timezone": payload.timezone,
                "resolution_hours": payload.resolution_hours, "model_contract": document["schema_version"],
                "series_bindings": metadata["series_bindings"], "variant_revision_id": revision["id"],
+               "initial_states": initial_states,
                "base_scenario_version_id": revision["configuration"]["base_scenario_version_id"]}
     return document, metadata, preview
 
@@ -112,7 +121,7 @@ def prepare(store, scenario_id, payload, *, revalidate_legacy=False):
 def latest_run(store, scenario_id, variant_id):
     for run in store.list_scenario_runs(scenario_id):
         execution = run.get("materialized_lineage", {}).get("mesa_execution", {})
-        if execution.get("variant_id") == variant_id:
+        if run["purpose"] != "replica" and execution.get("variant_id") == variant_id:
             return run
     return None
 

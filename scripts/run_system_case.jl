@@ -1,6 +1,7 @@
 using Dates
 using JSON3
 using EnergyDispatch
+using HiGHS
 
 function usage()
     return "Usage: julia --project=. scripts/run_system_case.jl SYSTEM_CASE_PATH --output-root OUTPUT_ROOT [--run-timestamp ISO_DATETIME]"
@@ -65,6 +66,19 @@ end
 function main(args::Vector{String})::Int
     try
         system_case_path, output_root, run_timestamp = parse_cli_args(args)
+        versions = Dict(
+            "julia" => string(VERSION),
+            "engine" => string(pkgversion(EnergyDispatch)),
+            "highs_package" => string(pkgversion(HiGHS)),
+            "highs" => join((HiGHS.Highs_versionMajor(), HiGHS.Highs_versionMinor(), HiGHS.Highs_versionPatch()), "."),
+        )
+        expected = get(ENV, "BESS_EXPECTED_RUNTIME", "")
+        if !isempty(expected) && JSON3.read(expected, Dict{String,String}) != versions
+            JSON3.write(stderr, Dict("status" => "error", "code" => "INCOMPATIBLE_RUNTIME",
+                "message" => "Las versiones cargadas de Julia, EnergyDispatch o HiGHS no coinciden con el entorno histórico.",
+                "runtime_versions" => versions))
+            return 1
+        end
         run_output = EnergyDispatch.run_system_case(
             system_case_path;
             output_root = output_root,
@@ -73,7 +87,9 @@ function main(args::Vector{String})::Int
             solver_log_path = get(ENV, "BESS_SOLVER_LOG_PATH", nothing),
         )
 
-        JSON3.write(stdout, system_cli_success_payload(run_output))
+        payload = system_cli_success_payload(run_output)
+        payload["runtime_versions"] = versions
+        JSON3.write(stdout, payload)
         println()
         return 0
     catch error

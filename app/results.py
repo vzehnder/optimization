@@ -23,6 +23,16 @@ class ResultReadError(ValueError):
         self.status_code = status_code
 
 
+def selectable_run_results(store, run, selected_id):
+    if run.get("purpose") == "production":
+        from app.mesa_output_retention import restriction
+        if blocked := restriction(store, run["id"]):
+            if run["id"] == selected_id:
+                raise ResultReadError(blocked[1], status_code=blocked[0])
+            return False
+    return True
+
+
 def read_run_results(
     run: dict[str, Any],
     artifacts: list[dict[str, Any]],
@@ -32,6 +42,8 @@ def read_run_results(
 ) -> dict[str, Any]:
     if run["status"] != "succeeded":
         raise ResultReadError("run results are available only for succeeded runs", status_code=409)
+    if store is not None:
+        selectable_run_results(store, run, run["id"])
 
     artifacts_by_type = {artifact["artifact_type"]: artifact for artifact in artifacts}
     summary = None

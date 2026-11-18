@@ -101,8 +101,12 @@ class MesaEditingApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 409, response.text)
         mesa = self.client.get(self.path, params=self.params).json()
         series = next(c["series"] for c in mesa["components"] if c["entity_id"] == "load_north")
-        self.assertFalse(series["editable"])
-        self.assertEqual(series["revision_id"], edit["series"]["revision_id"])
+        # The legacy full-copy save remains optimistic. The real-layer desk now
+        # follows a compatible new original without discarding manual edits.
+        self.assertTrue(series["editable"])
+        self.assertTrue(series["real_layers"])
+        self.assertNotEqual(series["revision_id"], edit["series"]["revision_id"])
+        self.assertEqual([p["value"] for p in series["points"]], [11, 16])
 
     def test_table_edit_preserves_full_coverage_and_interval_identity(self):
         edit = self.edit()

@@ -77,12 +77,16 @@ def resolve_bound_signal_series(
     signal_key: str,
     range_start: str,
     range_end: str,
+    *,
+    utc_timestamps: bool = False,
 ) -> list[dict[str, Any]]:
     """Slice one bound signal's periods/values to ``[range_start, range_end)``.
 
     TS-3 requires exact period coverage: no gaps, no resampling. Raises
     ``InputVariantRangeError`` if the set's periods do not exactly tile the
     requested range or a value is missing for ``signal_key``.
+    Production snapshots use UTC so that a repeated local hour retains both
+    distinct instants when the solver reads the time series.
     """
     set_id = time_series_set["id"]
     zone = ZoneInfo(time_series_set.get("timezone") or "UTC")
@@ -142,7 +146,8 @@ def resolve_bound_signal_series(
             )
         rows.append(
             {
-                "timestamp": _naive_iso_timestamp(period["timestamp_start"]),
+                "timestamp": (instant(period["timestamp_start"]).isoformat() if utc_timestamps
+                              else _naive_iso_timestamp(period["timestamp_start"])),
                 "duration_hours": period["duration_hours"],
                 signal_key: values_by_period[period["period_index"]],
             }

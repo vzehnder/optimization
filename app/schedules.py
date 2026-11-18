@@ -10,6 +10,7 @@ from app.draft_editor import DraftGenerationError
 from app.input_variants import InputVariantRangeError
 from app.required_signals import MissingRequiredSignalsError
 from app.variant_staleness import VariantStaleError
+from app.time_series_bindings import BindingMutationError
 
 
 CADENCE_DELTAS = {
@@ -71,8 +72,8 @@ def next_fixed_range_fire_time(*, cadence: str, due_at: str, now: str) -> str:
     delta = CADENCE_DELTAS[normalize_schedule_cadence(cadence)]
     next_fire = parse_schedule_datetime(due_at, field_name="due_at") + delta
     current_time = parse_schedule_datetime(now, field_name="now")
-    while next_fire <= current_time:
-        next_fire += delta
+    if next_fire <= current_time:
+        next_fire += (1 + (current_time - next_fire) // delta) * delta
     return next_fire.isoformat()
 
 
@@ -111,6 +112,13 @@ def resolve_schedule_range(
     return {"start": start.isoformat(), "end": end.isoformat()}
 
 
+def validate_production_schedule(store, production, start, end, cadence, rolling):
+    from app.mesa_modes import validate_grid
+    validate_grid(store, production["variant_id"], start, end, production["resolution_hours"])
+    if rolling and CADENCE_DELTAS[cadence] % timedelta(hours=production["resolution_hours"]):
+        raise ValueError("La frecuencia debe respetar la grilla de producción.")
+
+
 def fixed_range_schedule_metadata(
     *,
     schedule: dict[str, Any],
@@ -131,6 +139,7 @@ def fixed_range_schedule_metadata(
             "end": resolved_range["end"],
         },
         "series_bindings": materialized["series_bindings"],
+        "initial_states": materialized.get("initial_states", []),
         "automation": {
             "schedule_id": int(schedule["id"]),
             "schedule_tick_id": int(tick["id"]),
@@ -155,6 +164,11 @@ def execute_fixed_range_schedule(
         str(schedule["next_run_at"]), field_name="next_run_at"
     ).isoformat()
     resolved_range = resolve_schedule_range(schedule=schedule, due_at=due_at)
+    from app.mesa_modes import production_for_case
+    from app.mesa_schedules import authorize_dispatch, materialize_tick
+    with store._lock:
+        production = production_for_case(store, schedule["case_id"])
+    operational = bool(production and production["variant_id"] == schedule["case_input_variant_id"])
     tick = store.create_run_schedule_tick(
         schedule_id=int(schedule["id"]),
         due_at=due_at,
@@ -162,14 +176,24 @@ def execute_fixed_range_schedule(
         range_start=resolved_range["start"],
         range_end=resolved_range["end"],
         unique_due=True,
+        recover_production=operational,
     )
     if not tick.pop("_claimed"):
         return tick
-    next_run_at = next_fixed_range_fire_time(
-        cadence=schedule["cadence"], due_at=due_at, now=fired_at
-    )
 
     try:
+        automation = {"schedule_id": int(schedule["id"]), "schedule_tick_id": tick["id"],
+                      "schedule_name": schedule["display_name"], "due_at": due_at,
+                      "fired_at": tick["fired_at"], "initiated_by": triggered_by}
+        if operational:
+            authorize_dispatch(store, schedule)
+            if tick["status"] == "failed":
+                return tick
+            if tick["run_id"]:
+                tick = deliver_production_tick(store, tick, run_queue)
+                return tick
+            if any(tick["range_" + key] != resolved_range[key] for key in ("start", "end")):
+                raise ScheduleError("El horizonte de la programación cambió desde el primer intento.")
         from app.rule_applications import active_applications
         if active_applications(store, variant_id=int(schedule["case_input_variant_id"])):
             from app.rule_applications import materialize_run
@@ -178,16 +202,20 @@ def execute_fixed_range_schedule(
                      "range_start": resolved_range["start"], "range_end": resolved_range["end"]}
             run, created = materialize_run(store.component_rule_repository, scope, actor,
                 f"schedule:{schedule['id']}:{due_at}", validation_service.validate_text,
-                operation={"trigger_type": "scheduled", "schedule_state": {key: schedule[key] for key in (
+                operation={"trigger_type": "scheduled", "claim_at": tick["updated_at"], "schedule_state": {key: schedule[key] for key in (
                     "id", "scenario_id", "case_input_variant_id", "is_active", "range_start", "range_end", "range_mode",
-                    "rolling_start_offset_hours", "rolling_duration_hours", "cadence", "next_run_at", "created_by")},
-                    "lineage": {"automation": {
-                    "schedule_id": int(schedule["id"]), "schedule_tick_id": tick["id"],
-                    "schedule_name": schedule["display_name"], "due_at": due_at,
-                    "fired_at": fired_at, "initiated_by": triggered_by}}})
+                    "rolling_start_offset_hours", "rolling_duration_hours", "cadence", "next_run_at", "created_by", "updated_at")},
+                    "lineage": {"automation": automation}})
             tick = store.mark_run_schedule_tick_queued(tick["id"], scenario_version_id=run["scenario_version_id"], run_id=run["id"])
-            if created:
+            if operational:
+                tick = deliver_production_tick(store, tick, run_queue)
+            elif created:
                 run_queue.enqueue(run["id"])
+            return tick
+        if operational:
+            tick, created = materialize_tick(store, production, schedule, tick, automation, validation_service)
+            if created:
+                tick = deliver_production_tick(store, tick, run_queue)
             return tick
         variant = store.get_case_input_variant_for_case(
             int(schedule["case_id"]), int(schedule["case_input_variant_id"])
@@ -237,6 +265,7 @@ def execute_fixed_range_schedule(
         InputVariantRangeError,
         MissingRequiredSignalsError,
         VariantStaleError,
+        BindingMutationError,
         ValueError,
         HTTPException,
         KeyError,
@@ -245,13 +274,26 @@ def execute_fixed_range_schedule(
             tick["id"],
             error_message=str(error),
             error_payload={"status": "error", "message": str(error)},
+            expected_updated_at=tick["updated_at"] if operational else None,
         )
         return tick
     finally:
-        store.advance_run_schedule(
-            int(schedule["id"]),
-            next_run_at=next_run_at,
-            last_fired_at=fired_at,
-            updated_by=triggered_by,
-            expected_next_run_at=str(schedule["next_run_at"]),
-        )
+        if not operational or ((tick["run_id"] or tick["status"] == "failed")
+                               and tick["error_payload"].get("code") != "delivery_pending"):
+            store.advance_run_schedule(
+                int(schedule["id"]), last_fired_at=tick["fired_at"], as_of=fired_at, updated_by=triggered_by,
+                expected_next_run_at=str(schedule["next_run_at"]),
+            )
+
+
+def deliver_production_tick(store, tick, run_queue):
+    if store.get_run(tick["run_id"])["status"] == "queued":
+        try:
+            run_queue.enqueue(tick["run_id"])
+        except Exception as error:
+            # The immutable run exists. Leave the schedule due for the next invocation.
+            with store._lock, store._run_materialization_transaction():
+                store.connection.execute("""UPDATE run_schedule_ticks SET error_message = ?, error_payload_json = ?
+                    WHERE id = ?""", (str(error), json.dumps({"code": "delivery_pending"}), tick["id"]))
+                return store.get_run_schedule_tick(tick["id"])
+    return store.mark_run_schedule_tick_queued(tick["id"], scenario_version_id=tick["scenario_version_id"], run_id=tick["run_id"])

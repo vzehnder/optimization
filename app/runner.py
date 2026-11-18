@@ -110,16 +110,34 @@ class JuliaRunExecutor:
             return run
         scenario_version = self.store.get_scenario_version(run["scenario_version_id"])
         workspace_path = self._workspace_path(run_id)
-        input_snapshot_path = self._write_input_snapshot(workspace_path, scenario_version["system_case_json"])
+        input_snapshot_path = workspace_path / "input" / "system_case.json"
         run = self.store.mark_run_running(
             run_id,
             workspace_path=str(workspace_path),
             input_snapshot_path=str(input_snapshot_path),
+            report_claim=True,
         )
-        if run["status"] != "running":
+        if not run.pop("_claimed"):
             return run
+        try:
+            self._write_input_snapshot(workspace_path, scenario_version["system_case_json"])
+        except OSError as error:
+            return self.store.mark_run_failed(run_id, exit_code=None, stdout="", stderr=str(error),
+                error_payload={"code": "INPUT_SNAPSHOT_WRITE_FAILED", "message": str(error)}, error_message=str(error))
 
         progress_path = workspace_path / "logs" / "progress.jsonl"
+        lineage = run["materialized_lineage"]
+        if run["purpose"] == "replica" or lineage.get("execution_environment"):
+            from app.mesa_runtime import execution_environment
+            document = scenario_version["system_case_json"]
+            environment = execution_environment(document.get("schema_version"), root=self.repo_root,
+                                                executable=self.julia_executable)
+            if environment is None or environment != lineage.get("execution_environment"):
+                message = "El entorno del worker no coincide con el motor y solver registrados."
+                append_run_progress(progress_path, "failed", message)
+                self._register_audit_artifacts(run_id, input_snapshot_path=input_snapshot_path)
+                return self.store.mark_run_failed(run_id, exit_code=None, stdout="", stderr="",
+                    error_payload={"code": "INCOMPATIBLE_RUNTIME", "message": message}, error_message=message)
         append_run_progress(progress_path, "validating", "Preparando y validando los datos en Julia.")
 
         validation_service = self.validation_service or JuliaValidationService(
@@ -274,6 +292,9 @@ class JuliaRunExecutor:
                 )
                 if succeeded["status"] == "succeeded":
                     self._index_succeeded_run_results(succeeded)
+                    if succeeded["purpose"] == "production":
+                        from app.mesa_production_outputs import attempt_consolidation
+                        attempt_consolidation(self.store, run_id, self.artifact_root)
                 return succeeded
 
             failed = self.store.mark_run_failed(
@@ -337,6 +358,10 @@ class JuliaRunExecutor:
         lineage = self.store.get_run(run_id).get("materialized_lineage", {})
         preparation = lineage.get("mesa_execution") or lineage.get("mesa_hydraulic_execution") or {}
         timeout_seconds = preparation.get("timeout_seconds", self.timeout_seconds)
+        environment = lineage.get("execution_environment")
+        expected = ({"julia": environment["julia_version"], "engine": environment["engine_version"],
+                     "highs_package": environment["solver_package_version"],
+                     "highs": environment["solver_version"].split("+")[0]} if environment else None)
         output_root.mkdir(parents=True, exist_ok=True)
         command = [
             self.julia_executable,
@@ -357,6 +382,7 @@ class JuliaRunExecutor:
             timeout=timeout_seconds,
             env={
                 **os.environ,
+                "BESS_EXPECTED_RUNTIME": json.dumps(expected) if expected else "",
                 "BESS_RUN_PROGRESS_PATH": str((output_root.parent / "logs" / "progress.jsonl").resolve()),
                 "BESS_SOLVER_LOG_PATH": str((output_root.parent / "logs" / "solver.log").resolve()),
             },

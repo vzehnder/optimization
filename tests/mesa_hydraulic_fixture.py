@@ -48,10 +48,11 @@ def bind_hydraulic_mesa_inflow(store, fixture, variant, values=(7, 9), *, reach=
 
 
 def seed_hydraulic_mesa_run(store, fixture, artifact_root, *, document=None, volume=(9.8, 9.6), indexed=True,
-                            storage_column="hydro_storage_hm3"):
+                            storage_column="hydro_storage_hm3", variant_id=None):
     document = document or store.generate_hydraulic_v3_preview(fixture["scenario"]["id"])
     version = store.create_scenario_version(scenario_id=fixture["scenario"]["id"], system_case_json=document,
-        validation_payload={"status": "ok"}, generation_metadata={"kind": "hydraulic_diagram_v3"})
+        validation_payload={"status": "ok"}, generation_metadata={"kind": "hydraulic_diagram_v3",
+            **({"input_variant": {"id": variant_id}} if variant_id else {})})
     run = store.create_run(scenario_version_id=version["id"])
     root = Path(artifact_root) / f"hydraulic-mesa-{run['id']}"
     root.mkdir(parents=True)

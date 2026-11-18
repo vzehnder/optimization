@@ -29,7 +29,8 @@ def cleanup_run_result_data(
     The accepted TS-5 retention boundary is deliberately narrow: cleanup may
     delete only the TS-4 BBDD indexes because they are fully rebuildable from
     immutable `run_artifacts`. Any audit object requested through this path is
-    refused with a stable reason instead of being deleted.
+    refused with a stable reason instead of being deleted. Superseded production
+    output follows the separate post-consolidation policy in mesa_output_retention.
     """
     store.get_run(run_id)
     report: dict[str, Any] = {

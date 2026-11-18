@@ -4,7 +4,7 @@ from tests.mesa_fixture import seed_mesa_case
 from tests.test_ts7_009_run_materialization import PRICE_SIGNAL
 
 
-def seed_executable_mesa(store, *, name="Ejecución eléctrica"):
+def seed_executable_mesa(store, *, name="Ejecución eléctrica", initial_states=True):
     fixture = seed_mesa_case(store, name=name, electrical=True)
     source = store.read_canonical_revision(fixture["receipt"]["revision_id"])
     price = store.publish_canonical_set_revision(
@@ -25,4 +25,7 @@ def seed_executable_mesa(store, *, name="Ejecución eléctrica"):
         document=document, actor_user={"id": 1, "email": "mesa-fixture", "role": "analyst"}, actor_class="internal",
         request_id=f"mesa-prices-{fixture['scenario']['id']}", prevalidation_token=preview["prevalidation_token"],
         if_match=preview["commit_etag"], idempotency_key=f"mesa-prices-{fixture['scenario']['id']}", confirmed=True)
+    if initial_states:
+        from tests.mesa_initial_state_fixture import seed_initial_reading
+        seed_initial_reading(store, fixture)
     return fixture

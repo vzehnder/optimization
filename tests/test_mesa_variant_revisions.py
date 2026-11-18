@@ -59,6 +59,17 @@ class HydraulicVariantRevisionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()
 
+    def set_initial_volume(self, variant_id, at, value=10):
+        root = self.path.removesuffix("/hydraulic-execution") + "/initial-states"
+        params = {"case_id": self.params["case_id"], "variant_id": variant_id, "at": at}
+        response = self.client.get(root, params=params)
+        self.assertEqual(response.status_code, 200, response.text)
+        state = response.json()["items"][0]
+        saved = post_json_with_csrf(self.client, f"{root}/{state['object_id']}/{state['signal_key']}/manual", {
+            **params, "expected": response.json()["expected"], "unit": "hm³", "value": value,
+            "reason": "Volumen observado para el inicio de prueba", "confirm": True})
+        self.assertEqual(saved.status_code, 201, saved.text)
+
     def test_same_variant_new_runs_reuse_version_after_reload_and_period_round_trip(self):
         self.assertEqual(self.save().status_code, 200)
         first = self.prepare()
@@ -184,13 +195,16 @@ class HydraulicVariantRevisionTests(unittest.TestCase):
         self.assertEqual(saved.status_code, 200, saved.text)
         november = dict(range_start="2026-11-01T00:00:00Z", range_end="2026-12-01T00:00:00Z", resolution_hours=24)
         december = dict(range_start="2026-12-01T00:00:00Z", range_end="2027-01-01T00:00:00Z", resolution_hours=24)
+        for period in (november, december):
+            self.set_initial_volume(self.fixture["variant"]["id"], period["range_start"])
+        saved_revision_id = self.state()["revision"]["id"]
         r1 = self.launch(self.prepare(**november), "november-1")
         r2 = self.launch(self.prepare(**november), "november-2")
         r3 = self.launch(self.prepare(**december), "december")
         r4 = self.launch(self.prepare(**november), "november-3")
         self.assertEqual({r["scenario_version_id"] for r in (r1, r2, r4)}, {r1["scenario_version_id"]})
         self.assertNotEqual(r1["scenario_version_id"], r3["scenario_version_id"])
-        self.assertEqual({r["variant_revision_id"] for r in (r1, r2, r3, r4)}, {saved.json()["revision"]["id"]})
+        self.assertEqual({r["variant_revision_id"] for r in (r1, r2, r3, r4)}, {saved_revision_id})
 
     def test_water_value_save_noop_revert_and_unsolved_revision_history(self):
         initial = self.save().json()["revision"]
@@ -271,6 +285,7 @@ class HydraulicVariantRevisionTests(unittest.TestCase):
             prevalidation_token=prepared["prevalidation_token"], if_match=prepared["commit_etag"], idempotency_key="share", confirmed=True)
         for variant in (base, dry):
             self.assertEqual(self.save(self.state(variant["id"])).status_code, 200)
+        self.set_initial_volume(dry["id"], "2026-10-20T00:00:00Z")
         before = self.launch(self.prepare(dry["id"]), "before")
         target = self.path.removesuffix("/hydraulic-execution") + f"/inputs/{binding['object']['id']}/natural_inflow_m3s"
         edit = self.client.get(target, params={**self.params, "variant_id": dry["id"]}).json()

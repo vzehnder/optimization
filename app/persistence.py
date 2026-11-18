@@ -442,6 +442,10 @@ class AnalystStore:
             from app.variant_revisions import initialize, migrate_existing
             initialize(self)
             migrate_existing(self)
+            from app.mesa_modes import initialize as initialize_modes
+            initialize_modes(self)
+            from app.mesa_production_outputs import initialize as initialize_production_outputs
+            initialize_production_outputs(self)
         except Exception:
             self.close()
             raise
@@ -13699,6 +13703,18 @@ class AnalystStore:
         ).fetchall()
         set_ids = sorted({int(row["time_series_set_id"]) for row in rows})
         revision_ids = sorted({int(row["set_revision_id"]) for row in rows})
+        # Secondary real/forecast sources share the same publication locks as
+        # primary bindings, so a final preparation cannot mix revisions.
+        from app.variant_revisions import current
+        saved = current(self, variant_id)
+        selections = saved["configuration"].get("input_sources", {}).values() if saved else []
+        extra = [selection[key] for selection in selections for key in ("real", "projected") if selection.get(key)]
+        extra.extend({**ref, "set_revision_id": ref["revision_id"]}
+                     for ref in (saved["configuration"].get("initial_state_sources", {}).values() if saved else []) if ref)
+        extra.extend({**ref, "set_revision_id": ref["revision_id"]}
+                     for ref in (saved["configuration"].get("operational_measurements", {}).values() if saved else []) if ref)
+        set_ids = sorted(set(set_ids) | {int(ref["time_series_set_id"]) for ref in extra})
+        revision_ids = sorted(set(revision_ids) | {int(ref["set_revision_id"]) for ref in extra})
         for table, ids in (
             (self._canonical("time_series_sets"), set_ids),
             (self._canonical("time_series_set_revisions"), revision_ids),
@@ -13822,6 +13838,8 @@ class AnalystStore:
                     )
                     for row in binding_rows
                 ]
+                from app.mesa_real_layers import adjusted_variant_sources
+                real_sources = adjusted_variant_sources(self, scenario_id, variant_id)
                 blocked = [
                     {
                         "binding_id": item["binding_id"],
@@ -13831,6 +13849,7 @@ class AnalystStore:
                     }
                     for item in bindings
                     if item["state"] not in {"valid_current", "valid_pinned"}
+                    and item["binding_id"] not in real_sources
                 ]
                 if blocked:
                     raise BindingMutationError(
@@ -13944,6 +13963,8 @@ class AnalystStore:
                             for index, period in enumerate(revision["periods"])
                         ],
                     }
+                    if binding["binding_id"] in real_sources:
+                        adapted_set = real_sources[binding["binding_id"]][0]
                     materialization_rows.append((binding, raw, adapted_set))
 
                 missing = [
@@ -14045,10 +14066,15 @@ class AnalystStore:
                         }
                     )
 
+                    if binding["binding_id"] in real_sources:
+                        lineage[-1].update(real_sources[binding["binding_id"]][1])
+
                 system_case = dict(base_system_case)
                 system_case["time_series"] = materialize_variant_time_series(
                     bound_signal_series
                 )
+                from app.mesa_initial_states import apply_configured_states
+                initial_states = apply_configured_states(self, scenario_id, variant_id, system_case, range_start)
                 variant = self.get_case_input_variant(variant_id)
                 provenance = derive_case_hierarchy_provenance(base_system_case)
                 actor = {
@@ -14073,6 +14099,7 @@ class AnalystStore:
                     "bindings_revision": context["bindings_revision"],
                     "date_range": {"start": range_start, "end": range_end},
                     "series_bindings": lineage,
+                    "initial_states": initial_states,
                 }
                 generation_metadata = {
                     **lineage_metadata,
@@ -14138,32 +14165,18 @@ class AnalystStore:
                         int(version_cursor.lastrowid), include_document=False
                     )
 
-                run_cursor = self.connection.execute(
-                    """
-                    INSERT INTO runs (
-                        scenario_version_id, status, created_at, triggered_by,
-                        trigger_type, triggered_by_user_id,
-                        triggered_by_display_name, materialized_lineage_json
-                    ) VALUES (?, 'queued', ?, ?, 'manual', ?, ?, ?)
-                    """,
-                    (
-                        scenario_version["id"],
-                        utc_now_iso(),
-                        actor["email"],
-                        actor["id"],
-                        actor["display_name"],
-                        json.dumps(
-                            {
-                                "materialization_fingerprint": materialization_fingerprint,
-                                "bindings_revision": context["bindings_revision"],
-                                "series_bindings": lineage,
-                            },
-                            sort_keys=True,
-                        ),
-                    ),
+                run = self.create_run(
+                    scenario_version_id=scenario_version["id"],
+                    triggered_by=actor["email"], triggered_by_user_id=actor["id"],
+                    triggered_by_display_name=actor["display_name"], commit=False,
+                    materialized_lineage={
+                        "materialization_fingerprint": materialization_fingerprint,
+                        "bindings_revision": context["bindings_revision"],
+                        "series_bindings": lineage,
+                    },
                 )
                 return {
-                    "run": self.get_run(int(run_cursor.lastrowid)),
+                    "run": run,
                     "scenario_version": scenario_version,
                     "scenario_version_reused": reused,
                 }
@@ -14192,6 +14205,8 @@ class AnalystStore:
               ON version.id = result_index.scenario_version_id
             JOIN scenarios AS scenario ON scenario.id = version.scenario_id
             JOIN projects AS project ON project.id = scenario.project_id
+            WHERE NOT EXISTS (SELECT 1 FROM mesa_production_requests AS production
+                WHERE production.run_id = result_index.run_id AND production.retention_status IN ('removing', 'retired'))
             ORDER BY result_index.created_at DESC, result_index.run_id DESC
             """
         ).fetchall()
@@ -14339,6 +14354,10 @@ class AnalystStore:
 
     def read_catalog_result_detail(self, result_series_id: str) -> dict[str, Any]:
         run_id, column = self._parse_result_series_id(result_series_id)
+        from app.mesa_output_retention import restriction
+        from app.results import ResultReadError
+        if blocked := restriction(self, run_id):
+            raise ResultReadError(blocked[1], status_code=blocked[0])
         row = self.connection.execute(
             """
             SELECT result_index.dispatch_columns_json,
@@ -22730,9 +22749,13 @@ class AnalystStore:
         clean_title = public_title.strip()
         if not clean_title:
             raise ValueError("publication title is required")
-        resolved_artifact_types = self._resolve_publication_artifact_types(run_id, allowed_artifact_types)
         now = utc_now_iso()
-        with self._lock:
+        with self._lock, self._run_materialization_transaction():
+            from app.mesa_output_retention import lock_request, restriction
+            lock_request(self, run_id)
+            if blocked := restriction(self, run_id):
+                raise ValueError(blocked[1])
+            resolved_artifact_types = self._resolve_publication_artifact_types(run_id, allowed_artifact_types)
             cursor = self.connection.execute(
                 """
                 INSERT INTO publications (
@@ -22767,7 +22790,6 @@ class AnalystStore:
                     created_by,
                 ),
             )
-            self.connection.commit()
             return self.get_publication(cursor.lastrowid)
 
     def list_run_publications(self, run_id: int) -> list[dict[str, Any]]:
@@ -27416,11 +27438,22 @@ class AnalystStore:
         operator_console_id: int | None = None,
         operator_console_revision: int | None = None,
         materialized_lineage: Mapping[str, Any] | None = None,
+        replica_of: int | None = None,
         commit: bool = True,
     ) -> dict[str, Any]:
-        with self._lock:
+        with self._lock, (self._run_materialization_transaction() if commit else contextlib.nullcontext()):
             from app.rule_applications import guard_version_run
-            guard_version_run(self, self.get_scenario_version(scenario_version_id), trigger_type)
+            version = self.get_scenario_version(scenario_version_id)
+            from app.mesa_modes import run_lineage
+            if replica_of is None:
+                guard_version_run(self, version, trigger_type)
+                materialized_lineage = run_lineage(self, version, materialized_lineage)
+            else:
+                original = self.get_run(replica_of)
+                if original["purpose"] != "production" or original["scenario_version_id"] != version["id"]:
+                    raise ValueError("La réplica requiere el snapshot de su corrida de producción original.")
+                materialized_lineage = {**original["materialized_lineage"], "purpose": "replica",
+                                        "original_run_id": replica_of}
             created_at = utc_now_iso()
             cursor = self.connection.execute(
                 """
@@ -27450,9 +27483,10 @@ class AnalystStore:
                     json.dumps(materialized_lineage or {}, sort_keys=True),
                 ),
             )
-            if commit:
-                self.connection.commit()
-            return self.get_run(cursor.lastrowid)
+            from app.mesa_production_outputs import register_request
+            run = self.get_run(cursor.lastrowid)
+            register_request(self, run, version)
+            return run
 
     def _get_case_for_schedule(self, *, scenario_id: int, case_input_variant_id: int) -> dict[str, Any]:
         self.get_scenario(scenario_id)
@@ -27524,7 +27558,16 @@ class AnalystStore:
         case = self._get_case_for_schedule(
             scenario_id=scenario_id, case_input_variant_id=case_input_variant_id
         )
-        base_system_case = self._generate_base_system_case_for_variant(scenario_id)
+        from app.mesa_modes import production_for_case
+        production = production_for_case(self, case["id"])
+        if production and production["variant_id"] == case_input_variant_id:
+            from app.schedules import validate_production_schedule
+            validate_production_schedule(self, production, range_start_at.isoformat(), range_end_at.isoformat(),
+                                         normalized_cadence, normalized_range_mode == "rolling")
+            from app.variant_revisions import ensure_revision, model_for_revision
+            base_system_case = model_for_revision(self, ensure_revision(self, scenario_id, case_input_variant_id))
+        else:
+            base_system_case = self._generate_base_system_case_for_variant(scenario_id)
         provenance = derive_case_hierarchy_provenance(base_system_case)
         now = utc_now_iso()
         with self._lock:
@@ -27592,7 +27635,7 @@ class AnalystStore:
             raise KeyError(f"run schedule {schedule_id} not found")
         return run_schedule_row_to_dict(row)
 
-    def list_run_schedules(self) -> list[dict[str, Any]]:
+    def list_run_schedules(self, *, variant_id: int | None = None) -> list[dict[str, Any]]:
         rows = self.connection.execute(
             """
             SELECT id, scenario_id, case_id, case_input_variant_id, display_name,
@@ -27601,8 +27644,9 @@ class AnalystStore:
                    parameter_hash, is_active, last_fired_at, created_at, updated_at,
                    created_by, updated_by
             FROM run_schedules
-            ORDER BY is_active DESC, next_run_at ASC, id ASC
-            """
+            """ + (" WHERE case_input_variant_id = ?" if variant_id is not None else "")
+            + " ORDER BY is_active DESC, next_run_at ASC, id ASC",
+            (variant_id,) if variant_id is not None else (),
         ).fetchall()
         return [run_schedule_row_to_dict(row) for row in rows]
 
@@ -27610,14 +27654,22 @@ class AnalystStore:
         self,
         schedule_id: int,
         *,
-        next_run_at: str,
+        next_run_at: str | None = None,
         last_fired_at: str,
+        as_of: str | None = None,
         updated_by: str = "internal_analyst",
         expected_next_run_at: str | None = None,
     ) -> dict[str, Any]:
-        with self._lock:
-            self.get_run_schedule(schedule_id)
-            updated_at = utc_now_iso()
+        with self._lock, self._run_materialization_transaction():
+            self.connection.execute("UPDATE run_schedules SET id = id WHERE id = ?", (schedule_id,))
+            current = self.get_run_schedule(schedule_id)
+            if expected_next_run_at is not None and current["next_run_at"] != expected_next_run_at:
+                return current
+            if next_run_at is None:
+                from app.schedules import next_fixed_range_fire_time
+                next_run_at = next_fixed_range_fire_time(cadence=current["cadence"],
+                    due_at=current["next_run_at"], now=as_of or last_fired_at)
+            updated_at = datetime.now(timezone.utc).isoformat()
             self.connection.execute(
                 """
                 UPDATE run_schedules
@@ -27627,11 +27679,9 @@ class AnalystStore:
                     updated_at = ?,
                     updated_by = ?
                 WHERE id = ?
-                """ + (" AND next_run_at = ?" if expected_next_run_at is not None else ""),
-                (next_run_at, last_fired_at, updated_at, updated_by, schedule_id,
-                 *((expected_next_run_at,) if expected_next_run_at is not None else ())),
+                """,
+                (next_run_at, last_fired_at, updated_at, updated_by, schedule_id),
             )
-            self.connection.commit()
             return self.get_run_schedule(schedule_id)
 
     def create_run_schedule_tick(
@@ -27643,17 +27693,26 @@ class AnalystStore:
         range_start: str,
         range_end: str,
         unique_due: bool = False,
+        recover_production: bool = False,
     ) -> dict[str, Any]:
         with self._lock, self._run_materialization_transaction():
-            self.get_run_schedule(schedule_id)
             self.connection.execute("UPDATE run_schedules SET id = id WHERE id = ?", (schedule_id,))
+            schedule = self.get_run_schedule(schedule_id)
             if unique_due:
                 previous = self.connection.execute(
                     "SELECT id FROM run_schedule_ticks WHERE schedule_id = ? AND due_at = ? ORDER BY id LIMIT 1",
                     (schedule_id, due_at),
                 ).fetchone()
                 if previous:
-                    return {**self.get_run_schedule_tick(previous["id"]), "_claimed": False}
+                    tick = self.get_run_schedule_tick(previous["id"])
+                    if recover_production and schedule["is_active"] and datetime.fromisoformat(schedule["next_run_at"]) == datetime.fromisoformat(due_at):
+                        # A process that died before advancing left this same due instant pending.
+                        stale = datetime.now(timezone.utc) - datetime.fromisoformat(tick["updated_at"]) > timedelta(minutes=10)
+                        if stale or tick["error_payload"].get("code") == "delivery_pending":
+                            self.connection.execute("""UPDATE run_schedule_ticks SET updated_at = ?, error_payload_json = '{}'
+                                WHERE id = ?""", (datetime.now(timezone.utc).isoformat(), tick["id"]))
+                            return {**self.get_run_schedule_tick(tick["id"]), "_claimed": True}
+                    return {**tick, "_claimed": False}
             now = utc_now_iso()
             cursor = self.connection.execute(
                 """
@@ -27748,6 +27807,7 @@ class AnalystStore:
         *,
         error_message: str,
         error_payload: dict[str, Any] | None = None,
+        expected_updated_at: str | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             self.get_run_schedule_tick(tick_id)
@@ -27761,12 +27821,13 @@ class AnalystStore:
                     error_payload_json = ?,
                     updated_at = ?
                 WHERE id = ?
-                """,
+                """ + (" AND updated_at = ?" if expected_updated_at is not None else ""),
                 (
                     error_message,
                     json.dumps(error_payload or {}, sort_keys=True),
                     updated_at,
                     tick_id,
+                    *((expected_updated_at,) if expected_updated_at is not None else ()),
                 ),
             )
             self.connection.commit()
@@ -27981,6 +28042,7 @@ class AnalystStore:
         *,
         workspace_path: str,
         input_snapshot_path: str,
+        report_claim: bool = False,
     ) -> dict[str, Any]:
         with self._lock:
             started_at = utc_now_iso()
@@ -27997,7 +28059,8 @@ class AnalystStore:
                 (started_at, workspace_path, input_snapshot_path, run_id),
             )
             self.connection.commit()
-            return self.get_run(run_id)
+            run = self.get_run(run_id)
+            return {**run, "_claimed": cursor.rowcount == 1} if report_claim else run
 
     def cancel_run(self, run_id: int, *, actor: str) -> dict[str, Any]:
         with self._lock:
@@ -28752,12 +28815,16 @@ class AnalystStore:
         display_name: str,
         created_by: str = "internal_analyst",
         rule_object_map: dict[int, int] | None = None,
+        expected_revision_id: int | None = None,
     ) -> dict[str, Any]:
         with self._lock, self._run_materialization_transaction():
             source_variant = self.get_case_input_variant_for_case(case_id, source_variant_id)
             from app.variant_revisions import clone_revision
             scenario_id = self.connection.execute("SELECT scenario_id FROM optimization_cases WHERE id = ?", (case_id,)).fetchone()["scenario_id"]
             self._lock_canonical_run_inputs(variant_id=source_variant_id)
+            if expected_revision_id is not None:
+                from app.variant_revisions import assert_revision
+                assert_revision(self, source_variant_id, expected_revision_id)
             clone = self.create_case_input_variant(
                 case_id=case_id, display_name=display_name, created_by=created_by, commit=False,
             )
@@ -31996,6 +32063,19 @@ class AnalystStore:
         range_start: str, range_end: str,
         expected_bindings_revision: int | None = None,
     ) -> dict[str, Any] | None:
+        from app.variant_revisions import current
+        revision = current(self, variant_id)
+        from app.mesa_initial_states import uses_initial_states
+        if uses_initial_states(self, variant_id) or (revision and any(revision["configuration"].get(key) for key in ("real_adjustments", "projected_adjustments", "input_sources"))):
+            prepared = self.materialize_run_from_canonical_bindings(
+                scenario_id=scenario_id, variant_id=variant_id, range_start=range_start, range_end=range_end,
+                expected_bindings_revision=expected_bindings_revision, prepare_only=True,
+                validate_text=None, actor_user={}, request_id="real-layer-validation")
+            if prepared is not None:
+                metadata = prepared["generation_metadata"]
+                return {"status": "valid", "series_bindings": metadata["series_bindings"],
+                        "initial_states": metadata.get("initial_states", []),
+                        "bindings_revision": metadata["bindings_revision"]}
         preparation, rows = self._input_variant_preparation_data(
             scenario_id=scenario_id, variant_id=variant_id
         )
@@ -32238,6 +32318,8 @@ class AnalystStore:
 
         system_case = dict(base_system_case)
         system_case["time_series"] = materialize_variant_time_series(bound_signal_series)
+        from app.mesa_initial_states import apply_configured_states
+        initial_states = apply_configured_states(self, scenario_id, case_input_variant_id, system_case, range_start)
 
         provenance = derive_case_hierarchy_provenance(base_system_case)
         dependencies = [
@@ -32258,7 +32340,7 @@ class AnalystStore:
         if record_validation:
             self._record_case_input_variant_validation(case_input_variant_id, dependencies)
 
-        return {"system_case": system_case, "series_bindings": series_bindings}
+        return {"system_case": system_case, "series_bindings": series_bindings, "initial_states": initial_states}
 
     def materialize_system_case_for_variant(
         self,
@@ -35926,6 +36008,8 @@ def run_row_to_dict(row: Mapping[str, Any] | sqlite3.Row) -> dict[str, Any]:
         value["materialized_lineage"] = json.loads(
             value.pop("materialized_lineage_json") or "{}"
         )
+    value["purpose"] = value.get("materialized_lineage", {}).get("purpose", "analysis")
+    value["variant_id"] = (value.get("materialized_lineage", {}).get("input_variant") or {}).get("id")
     return value
 
 

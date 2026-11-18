@@ -405,6 +405,41 @@ class ScheduleApiTests(unittest.TestCase):
             range_end=self.price_set["horizon"]["end"],
         )
 
+    def test_scheduled_snapshot_preserves_the_explicit_initial_state_and_its_provenance(self):
+        self.store.create_user(email="state-admin@example.local", display_name="Admin", role="admin",
+                               password_hash=hash_password("schedule test pass"))
+        client = TestClient(create_app(store=self.store, auth_enabled=True,
+            validation_service=AcceptingValidationService(), run_queue=self.run_queue))
+        self.addCleanup(client.close)
+        login_json_with_csrf(client, "state-admin@example.local", "schedule test pass")
+        self.store.materialize_project_linkable_objects(project_id=self.project["id"])
+        root = f"/api/scenarios/{self.scenario['id']}/mesa/initial-states"
+        params = {"case_id": self.case["id"], "variant_id": self.variant["id"],
+                  "at": self.price_set["horizon"]["start"]}
+        states = client.get(root, params=params)
+        self.assertEqual(states.status_code, 200, states.text)
+        state = states.json()["items"][0]
+        saved = post_json_with_csrf(client, f"{root}/{state['object_id']}/{state['signal_key']}/manual", {
+            **params, "expected": states.json()["expected"], "unit": "MWh", "value": 3,
+            "reason": "Lectura antes del disparo programado", "confirm": True})
+        self.assertEqual(saved.status_code, 201, saved.text)
+        created = post_json_with_csrf(client, "/api/admin/schedules", {
+            "scenario_id": self.scenario["id"], "case_input_variant_id": self.variant["id"],
+            "display_name": "Estado puntual", "range_start": self.price_set["horizon"]["start"],
+            "range_end": self.price_set["horizon"]["end"], "cadence": "daily",
+            "next_run_at": "2026-08-06T09:00:00+00:00"})
+        self.assertEqual(created.status_code, 201, created.text)
+        fired = post_json_with_csrf(client, "/api/admin/schedules/run-due", {"now": "2026-08-06T10:00:00+00:00"})
+        self.assertEqual(fired.status_code, 200, fired.text)
+        [tick] = fired.json()["ticks"]
+        self.assertEqual(tick["status"], "queued", tick)
+        snapshot = client.get(f"/api/scenario-versions/{tick['scenario_version_id']}").json()["scenario_version"]
+        battery = next(node for node in snapshot["system_case_json"]["nodes"] if node["type"] == "battery")
+        self.assertEqual(battery["initial_energy_mwh"], 3)
+        [initial] = snapshot["generation_metadata"]["initial_states"]
+        self.assertEqual((initial["effective"], initial["provenance"], initial["at"]),
+                         (3, "manual", state["at"]))
+
     def test_admin_api_creates_lists_and_runs_due_schedules(self):
         create_response = self.client.post(
             "/api/admin/schedules",

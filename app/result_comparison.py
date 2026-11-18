@@ -4,6 +4,7 @@ from typing import Any
 
 from app.persistence import AnalystStore
 from app.result_indexing import run_results_fully_indexed
+from app.mesa_output_retention import restriction
 
 
 class ComparisonError(ValueError):
@@ -36,6 +37,8 @@ def compare_runs(
         )
 
     for label, run in (("baseline", baseline_run), ("candidate", candidate_run)):
+        if run.get("purpose") == "production" and (blocked := restriction(store, run["id"])):
+            raise ComparisonError(blocked[1], status_code=blocked[0])
         if not run_results_fully_indexed(store, int(run["id"])):
             raise ComparisonError(
                 f"the {label} run {run['id']} has no indexed results yet; rebuild it via "

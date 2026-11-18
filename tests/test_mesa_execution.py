@@ -269,6 +269,14 @@ class MesaExecutionApiTests(unittest.TestCase):
         document["assets"][0]["initial_energy_mwh"] = 5
         saved = legacy.client.put(root + "/draft", json={"document": document})
         self.assertEqual(saved.status_code, 200, saved.text)
+        legacy.store.materialize_project_linkable_objects(project_id=legacy.scenario["project_id"])
+        states = legacy.client.get(root + "/mesa/initial-states", params={"case_id": variant["case_id"],
+            "variant_id": variant["id"], "at": "2026-01-01T00:00:00-03:00"}).json()
+        battery = states["items"][0]
+        corrected = legacy.client.post(f"{root}/mesa/initial-states/{battery['object_id']}/{battery['signal_key']}/manual", json={
+            "case_id": variant["case_id"], "variant_id": variant["id"], "at": battery["at"],
+            "expected": states["expected"], "unit": "MWh", "value": 5, "reason": "Lectura puntual", "confirm": True})
+        self.assertEqual(corrected.status_code, 201, corrected.text)
         prepared = legacy.client.post(root + "/mesa/execution/preview", json=payload)
         self.assertEqual(prepared.status_code, 200, prepared.text)
         run = legacy.client.post(root + "/mesa/execution/runs", json={**payload,

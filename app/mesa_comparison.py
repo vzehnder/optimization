@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.optimization_mesa import ELECTRICAL_OUTPUTS, HYDRAULIC_OUTPUTS, MesaComponent, MesaPoint, MesaRun, MesaSeries, _cover_series, _instant, _output_series, _run_outputs, _market_price_comparison
 from app.result_indexing import DISPATCH_SIGNAL_KEY_CATALOG
+from app.results import selectable_run_results
 
 
 class MesaComparisonSeries(BaseModel):
@@ -64,10 +65,12 @@ def read_comparison(store, *, scenario_id, case_id, variant_id, run_id,
     reference = reference_snapshot = reference_table = None
     references = []
     for run in store.list_scenario_runs(scenario_id):
-        if run["id"] == run_id or run["status"] != "succeeded":
+        if run["id"] == run_id or run["status"] != "succeeded" or run["purpose"] != selected["purpose"]:
             continue
         version = store.get_scenario_version(run["scenario_version_id"])
         if version["system_case_json"].get("schema_version") not in {"bess_system_dispatch.v1", "bess_system_dispatch.v2"}:
+            continue
+        if not selectable_run_results(store, run, reference_run_id):
             continue
         origin = version["generation_metadata"].get("input_variant", {})
         source_variant = (store.get_case_input_variant_for_case(case_id, origin["id"]) if origin.get("id")
@@ -166,5 +169,7 @@ def read_comparison(store, *, scenario_id, case_id, variant_id, run_id,
                 name=node.get("display_name", node.get("name", node["id"])),
                 component_type=node["type"], series=signals[0]["after"],
                 additional_series=[s["after"] for s in signals[1:]]))
+    from app.mesa_input_sources import attach_snapshot_selection
+    attach_snapshot_selection(series, metadata)
     return dict(case_id=case_id, selected_run=selected, reference_run=reference, references=references,
                 series=series, components=components)

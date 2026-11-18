@@ -80,6 +80,7 @@ from app.result_comparison import ComparisonError, compare_runs
 from app.result_indexing import rebuild_all_run_results, rebuild_run_results
 from app.run_progress import read_run_progress
 from app.result_retention import cleanup_project_result_data, cleanup_run_result_data
+from app.mesa_output_retention import OUTPUT_FILES, restriction as output_restriction
 from app.results import ResultReadError, apply_dashboard_template, read_run_results
 from app.console_series import ConsoleSeriesError
 from app.operator_console import (
@@ -710,6 +711,7 @@ class CaseInputVariantWriteRequest(BaseModel):
 
 class CaseInputVariantCloneRequest(CaseInputVariantWriteRequest):
     rule_object_map: dict[int, int] = Field(default_factory=dict)
+    expected_revision_id: int | None = Field(default=None, gt=0)
 
 
 class HydraulicDiagramViewportRequest(BaseModel):
@@ -1484,8 +1486,12 @@ def create_app(
 
     register_hydraulic_simulation_routes(app, analyst_store, service, create_and_enqueue_run, configured_input_source_root)
     register_mesa_execution_routes(app, analyst_store, service, local_run_queue, configured_artifact_root)
+    from app.mesa_schedules import register_routes as register_mesa_schedule_routes
+    register_mesa_schedule_routes(app, analyst_store, require_admin_user, current_user_email, service)
     from app.variant_revisions import register_routes as register_variant_revision_routes
     register_variant_revision_routes(app, analyst_store)
+    from app.mesa_modes import register_routes as register_mesa_mode_routes
+    register_mesa_mode_routes(app, analyst_store)
     register_mesa_manual_routes(app, analyst_store)
     register_mesa_hydraulic_execution_routes(app, analyst_store, service, local_run_queue, configured_artifact_root)
 
@@ -2851,6 +2857,8 @@ def create_app(
         request_id = request.headers.get("x-request-id") or f"req_{secrets.token_hex(8)}"
         try:
             detail = analyst_store.read_catalog_result_detail(result_series_id)
+        except ResultReadError as error:
+            raise HTTPException(error.status_code, error.message) from error
         except KeyError:
             error = CatalogQueryError("TS_CATALOG_RESULT_NOT_FOUND")
             return JSONResponse(
@@ -2871,6 +2879,8 @@ def create_app(
         try:
             query = parse_legacy_preview_query(request.query_params)
             preview = analyst_store.read_catalog_result_preview(result_series_id, **query)
+        except ResultReadError as error:
+            raise HTTPException(error.status_code, error.message) from error
         except KeyError:
             error = CatalogQueryError("TS_CATALOG_RESULT_NOT_FOUND")
             return JSONResponse(
@@ -5037,6 +5047,8 @@ def create_app(
             with analyst_store._lock:
                 return read_mesa(analyst_store, scenario_id=scenario_id, case_id=case_id, variant_id=variant_id,
                                  range_start=range_start, range_end=range_end, run_id=run_id, artifact_root=configured_artifact_root)
+        except ResultReadError as error:
+            raise HTTPException(error.status_code, error.message) from error
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         except ValueError as error:
@@ -5046,7 +5058,8 @@ def create_app(
     async def get_mesa_history(scenario_id: int, case_id: int, variant_id: int):
         try:
             with analyst_store._lock:
-                return read_history(analyst_store, scenario_id=scenario_id, case_id=case_id, variant_id=variant_id)
+                return read_history(analyst_store, scenario_id=scenario_id, case_id=case_id, variant_id=variant_id,
+                                    artifact_root=configured_artifact_root)
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
 
@@ -5060,6 +5073,8 @@ def create_app(
             return Response(content=content, media_type="text/csv; charset=utf-8", headers={
                 "Content-Disposition": f'attachment; filename="mesa-run-{payload.run_id}.csv"',
                 "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+        except ResultReadError as error:
+            raise HTTPException(error.status_code, error.message) from error
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         except ValueError as error:
@@ -5075,10 +5090,25 @@ def create_app(
                     variant_id=variant_id, run_id=run_id, reference_run_id=reference_run_id,
                     range_start=range_start, range_end=range_end,
                     artifact_root=configured_artifact_root)
+        except ResultReadError as error:
+            raise HTTPException(error.status_code, error.message) from error
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
+
+    from app.mesa_real_layers import register_routes as register_real_layer_routes
+    from app.mesa_production_outputs import register_routes as register_production_output_routes
+    from app.mesa_operational_comparison import register_routes as register_operational_comparison_routes
+    register_operational_comparison_routes(app, store)
+    register_production_output_routes(app, analyst_store, configured_artifact_root)
+    from app.mesa_replicas import register_routes as register_replica_routes
+    register_replica_routes(app, analyst_store, local_run_queue, configured_artifact_root)
+    from app.mesa_initial_states import register_routes as register_initial_state_routes
+    register_initial_state_routes(app, analyst_store)
+    from app.mesa_input_sources import register_routes as register_input_source_routes
+    register_input_source_routes(app, analyst_store)
+    register_real_layer_routes(app, analyst_store)
 
     @app.get("/api/scenarios/{scenario_id}/mesa/inputs/{object_id}/{signal_key}", response_model=MesaEditContext)
     async def get_mesa_input_edit(scenario_id: int, object_id: int, signal_key: str, case_id: int, variant_id: int):
@@ -5191,7 +5221,10 @@ def create_app(
                 display_name=payload.display_name,
                 created_by=current_user_email(request),
                 rule_object_map=payload.rule_object_map,
+                expected_revision_id=payload.expected_revision_id,
             )
+        except VariantRevisionConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         except ValueError as error:
@@ -5296,7 +5329,7 @@ def create_app(
                 error_response_body("input_variant", str(error), phase="python_validation"),
                 status_code=400,
             )
-        return {"status": "valid", "series_bindings": validated["series_bindings"]}
+        return {"status": "valid", "series_bindings": validated["series_bindings"], "initial_states": validated.get("initial_states", [])}
 
     @app.post("/api/scenarios/{scenario_id}/case/variants/{variant_id}/run", status_code=201)
     async def run_case_input_variant(
@@ -5372,6 +5405,7 @@ def create_app(
             "input_variant": {"id": variant_id, "display_name": variant["display_name"]},
             "date_range": {"start": payload.range_start, "end": payload.range_end},
             "series_bindings": materialized["series_bindings"],
+            "initial_states": materialized.get("initial_states", []),
         }
         scenario_version, error = save_validated_scenario_version(
             scenario_id,
@@ -6251,6 +6285,8 @@ def create_app(
             }
         }
         try:
+            if run.get("purpose") == "production" and (blocked := output_restriction(analyst_store, run["id"])):
+                raise HTTPException(*blocked)
             results = read_run_results(
                 run,
                 analyst_store.list_run_artifacts(int(run["id"])),
@@ -6376,6 +6412,8 @@ def create_app(
             run = create_and_enqueue_run(scenario_version_id)
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
         return run
 
     @app.get("/api/runs/{run_id}")
@@ -6448,7 +6486,7 @@ def create_app(
         return {"schedule": {**schedule, "rules": prepared_summary(analyst_store.component_rule_repository, schedule["case_input_variant_id"])}}
 
     @app.post("/api/admin/schedules/run-due")
-    async def admin_run_due_schedules(payload: RunDueSchedulesRequest, request: Request):
+    def admin_run_due_schedules(payload: RunDueSchedulesRequest, request: Request):
         require_admin_user(request)
         now = payload.now or utc_now_iso()
         try:
@@ -6654,6 +6692,8 @@ def create_app(
     async def list_run_artifacts(run_id: int):
         try:
             artifacts = analyst_store.list_run_artifacts(run_id)
+            if output_restriction(analyst_store, run_id):
+                artifacts = [a for a in artifacts if a["artifact_type"] not in OUTPUT_FILES]
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         return {
@@ -6670,6 +6710,8 @@ def create_app(
             artifact = analyst_store.get_run_artifact(artifact_id)
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
+        if artifact["artifact_type"] in OUTPUT_FILES and (blocked := output_restriction(analyst_store, artifact["run_id"])):
+            raise HTTPException(*blocked)
         if not artifact_path_is_safe(artifact["path"], configured_artifact_root):
             raise HTTPException(status_code=404, detail="artifact not found")
 

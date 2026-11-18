@@ -7,12 +7,14 @@ from pathlib import Path
 from app.result_indexing import index_run_asset_dispatch_results
 
 
-def seed_comparison_runs(store, fixture, artifact_root):
+def seed_comparison_runs(store, fixture, artifact_root, *, variant_revision_id=None):
     frozen = store.materialize_run_from_canonical_bindings(scenario_id=fixture["scenario"]["id"],
         variant_id=fixture["variant"]["id"], range_start="2026-10-20T00:00:00-03:00",
         range_end="2026-10-20T02:00:00-03:00", validate_text=None, actor_user={},
         request_id="comparison-fixture", prepare_only=True)
     metadata = {**frozen["generation_metadata"], "input_variant": {"id": fixture["variant"]["id"]}}
+    if variant_revision_id is not None:
+        metadata["variant_revision_id"] = variant_revision_id
     for label, discharge in (("reference", (1, 3)), ("run", (2, 0))):
         version = store.create_scenario_version(scenario_id=fixture["scenario"]["id"],
             system_case_json=frozen["system_case"], generation_metadata=metadata, validation_payload={"status": "ok"})

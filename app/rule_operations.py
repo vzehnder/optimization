@@ -32,6 +32,14 @@ def authorize_operation(store, scope, actor, operation):
     if operation and operation["trigger_type"] == "scheduled":
         expected = operation["schedule_state"]
         current = store.get_run_schedule(expected["id"])
+        claim_at = operation.get("claim_at")
+        if claim_at:
+            tick = store.get_run_schedule_tick(operation["lineage"]["automation"]["schedule_tick_id"])
+            if not tick["run_id"] and (tick["status"] == "failed" or tick["updated_at"] != claim_at):
+                raise HTTPException(409, "El disparo ya fue resuelto o retomado por otro planificador.")
+        from app.mesa_modes import operating_mode
+        if operating_mode(store, current["case_id"], scope["variant_id"]) == "production" and user["role"] != "admin":
+            raise HTTPException(403, "La programación de producción requiere permiso de administrador.")
         if not current["is_active"] or any(current[key] != value for key, value in expected.items()):
             raise HTTPException(409, "La programación cambió durante la materialización")
 

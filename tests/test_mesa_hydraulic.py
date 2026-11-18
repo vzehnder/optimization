@@ -121,7 +121,8 @@ class HydraulicMesaApiTests(unittest.TestCase):
         reservoir = next(c for c in self.read(variant_id=variant["id"])["components"] if c["entity_id"] == "reservoir")
         self.assertEqual([p["value"] for p in reservoir["series"]["points"]], [7, 9])
         self.assertEqual(reservoir["series"]["revision_id"], receipt["revision_id"])
-        self.assertEqual(reservoir["series"]["source"], "canonical_binding")
+        self.assertEqual(reservoir["series"]["source"], "real_effective")
+        self.assertEqual([r["provenance"] for r in reservoir["series"]["real_layer_rows"]], ["original", "original"])
         default = next(c for c in self.read()["components"] if c["entity_id"] == "reservoir")
         self.assertEqual([p["value"] for p in default["series"]["points"]], [2, 4])
 

@@ -16,7 +16,7 @@ def add_unbound_electrical_draft(store, fixture):
     return draft
 
 
-def seed_executable_hydraulic_mesa(store, *, name="Ejecución hidráulica"):
+def seed_executable_hydraulic_mesa(store, *, name="Ejecución hidráulica", initial_states=True):
     fixture = seed_hydraulic_mesa(store, name=name, single_plant=True)
     scenario_id = fixture["scenario"]["id"]
     document = store.generate_hydraulic_v3_preview(scenario_id)
@@ -34,4 +34,7 @@ def seed_executable_hydraulic_mesa(store, *, name="Ejecución hidráulica"):
                 timestamp_column="timestamp", duration_hours_column="duration_hours",
                 signal_mappings=[CatalogSignalMappingRequest(source_column="price", signal_key="price_usd_per_mwh")]),
         ))
+    if initial_states:
+        from tests.mesa_initial_state_fixture import seed_initial_reading
+        seed_initial_reading(store, fixture, hydraulic=True)
     return fixture

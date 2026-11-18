@@ -78,11 +78,24 @@ def freeze_scope(store, project_id, scope, expected_bindings_revision=None, *, o
     case = store.connection.execute("SELECT scenario_id FROM optimization_cases WHERE id = ?", (variant["case_id"],)).fetchone()
     if scenario["project_id"] != project_id or case["scenario_id"] != scenario_id:
         raise HTTPException(404, "Variante fuera del proyecto o caso")
-    canonical = store.materialize_run_from_canonical_bindings(
-        scenario_id=scenario_id, variant_id=variant_id, range_start=scope["range_start"], range_end=scope["range_end"],
-        validate_text=None, actor_user={}, request_id="rule_preview", prepare_only=True,
-        expected_bindings_revision=expected_bindings_revision,
-    )
+    from app.mesa_modes import production_for_case
+    production = production_for_case(store, variant["case_id"])
+    if production and production["variant_id"] == variant_id:
+        from app.mesa_schedules import production_preparation
+        if expected_bindings_revision is not None:
+            bindings = store._canonical_binding_context(scenario_id=scenario_id, variant_id=variant_id)
+            if bindings["bindings_revision"] != expected_bindings_revision:
+                raise HTTPException(409, "Los vínculos de la variante cambiaron.")
+        # Rule scopes use a UTC clock for legacy offset-free ranges.
+        _, document, lineage, _ = production_preparation(store, scenario_id, production,
+            instant(scope["range_start"]).isoformat(), instant(scope["range_end"]).isoformat(), compiling_rules=True)
+        canonical = {"system_case": document, "generation_metadata": lineage}
+    else:
+        canonical = store.materialize_run_from_canonical_bindings(
+            scenario_id=scenario_id, variant_id=variant_id, range_start=scope["range_start"], range_end=scope["range_end"],
+            validate_text=None, actor_user={}, request_id="rule_preview", prepare_only=True,
+            expected_bindings_revision=expected_bindings_revision,
+        )
     if canonical is not None:
         document, lineage = canonical["system_case"], canonical["generation_metadata"]
     elif store.list_case_time_series_bindings(variant_id):
@@ -106,6 +119,9 @@ def freeze_scope(store, project_id, scope, expected_bindings_revision=None, *, o
         lineage = {"series_bindings": sources}
         start, end = instant(scope["range_start"]), instant(scope["range_end"])
         document["time_series"] = [p for p in document["time_series"] if start <= instant(p["timestamp"]) < end]
+    if "initial_states" not in lineage:
+        from app.mesa_initial_states import apply_configured_states
+        lineage["initial_states"] = apply_configured_states(store, scenario_id, variant_id, document, scope["range_start"])
     if document["schema_version"] not in {"bess_system_dispatch.v1", "bess_system_dispatch.v2", "bess_system_dispatch.v3"} or "component_rules" in document:
         raise HTTPException(422, "Esta capacidad requiere un modelo v1/v2 o hidráulico v3 sin reglas incrustadas")
     grid = [{"timestamp": p["timestamp"], "duration_hours": p["duration_hours"]} for p in document["time_series"]]
@@ -531,15 +547,21 @@ def materialize_run(repository, scope, actor, request_id, validate_text, expecte
                    "component_rules_hash": digest(block)}
         if operation:
             lineage.update(operation["lineage"])
+        from app.mesa_modes import run_lineage
+        saved_version = store.get_scenario_version(version.lastrowid)
+        lineage = run_lineage(store, saved_version, {**frozen["lineage"], **lineage})
         run = store.connection.execute("""INSERT INTO runs (scenario_version_id, status, created_at, triggered_by, trigger_type,
             triggered_by_user_id, triggered_by_display_name, materialized_lineage_json, operator_console_id, operator_console_revision)
             VALUES (?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?)""",
             (version.lastrowid, timestamp(), actor["email"], operation["trigger_type"] if operation else "manual",
-             actor["id"], actor["display_name"], encode({**frozen["lineage"], **lineage}),
+             actor["id"], actor["display_name"], encode(lineage),
              operation.get("console_id") if operation else None, operation.get("console_revision") if operation else None))
         store.connection.execute("INSERT INTO component_rule_run_requests VALUES (?, ?, ?, ?, ?)",
                                  (scope["variant_id"], actor["id"], request_id, request_hash, run.lastrowid))
         if operation and operation["trigger_type"] == "scheduled":
             store.connection.execute("UPDATE run_schedule_ticks SET scenario_version_id = ?, run_id = ?, updated_at = ? WHERE id = ?",
                 (version.lastrowid, run.lastrowid, timestamp(), operation["lineage"]["automation"]["schedule_tick_id"]))
-        return store.get_run(run.lastrowid), True
+        saved_run = store.get_run(run.lastrowid)
+        from app.mesa_production_outputs import register_request
+        register_request(store, saved_run, saved_version)
+        return saved_run, True

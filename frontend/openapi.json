@@ -588,6 +588,18 @@
             "title": "Display Name",
             "type": "string"
           },
+          "expected_revision_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision Id"
+          },
           "rule_object_map": {
             "additionalProperties": {
               "type": "integer"
@@ -1785,6 +1797,20 @@
         "title": "ConsoleUndoRequest",
         "type": "object"
       },
+      "ConsolidateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "case_id"
+        ],
+        "title": "ConsolidateRequest",
+        "type": "object"
+      },
       "CsrfTokenResponse": {
         "properties": {
           "csrf_token": {
@@ -2898,6 +2924,542 @@
         "title": "HydraulicUnitRequest",
         "type": "object"
       },
+      "InitialManualRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "case_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "variant_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Variant Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "case_id",
+          "variant_id",
+          "at",
+          "expected",
+          "unit",
+          "value",
+          "reason"
+        ],
+        "title": "InitialManualRequest",
+        "type": "object"
+      },
+      "InitialSourceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "case_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "signal_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signal Id"
+          },
+          "timestamp_convention": {
+            "enum": [
+              "period_start",
+              "period_end"
+            ],
+            "title": "Timestamp Convention",
+            "type": "string"
+          },
+          "variant_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Variant Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "case_id",
+          "variant_id",
+          "at",
+          "expected",
+          "timestamp_convention"
+        ],
+        "title": "InitialSourceRequest",
+        "type": "object"
+      },
+      "InitialState": {
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "candidates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "effective": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "error": {
+            "default": "",
+            "title": "Error",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "inherited_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inherited Value"
+          },
+          "manual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual"
+          },
+          "manual_content_hash": {
+            "title": "Manual Content Hash",
+            "type": "string"
+          },
+          "manual_revision_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Revision Id"
+          },
+          "maximum": {
+            "title": "Maximum",
+            "type": "number"
+          },
+          "minimum": {
+            "title": "Minimum",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "object_id": {
+            "title": "Object Id",
+            "type": "integer"
+          },
+          "original": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original"
+          },
+          "provenance": {
+            "default": "missing",
+            "title": "Provenance",
+            "type": "string"
+          },
+          "signal_key": {
+            "title": "Signal Key",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_id",
+          "entity_id",
+          "name",
+          "signal_key",
+          "unit",
+          "at",
+          "minimum",
+          "maximum",
+          "inherited_value",
+          "manual_content_hash"
+        ],
+        "title": "InitialState",
+        "type": "object"
+      },
+      "InitialStates": {
+        "properties": {
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InitialState"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expected",
+          "items"
+        ],
+        "title": "InitialStates",
+        "type": "object"
+      },
+      "InputSelectionRow": {
+        "properties": {
+          "effective": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "projected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projected"
+          },
+          "provenance": {
+            "title": "Provenance",
+            "type": "string"
+          },
+          "real": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Real"
+          },
+          "selected_class": {
+            "anyOf": [
+              {
+                "enum": [
+                  "real",
+                  "projected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Class"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "real",
+          "projected",
+          "effective",
+          "selected_class",
+          "provenance"
+        ],
+        "title": "InputSelectionRow",
+        "type": "object"
+      },
+      "InputSource": {
+        "properties": {
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revision_id": {
+            "title": "Revision Id",
+            "type": "integer"
+          },
+          "signal_id": {
+            "title": "Signal Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "signal_id",
+          "name",
+          "revision_id",
+          "content_hash"
+        ],
+        "title": "InputSource",
+        "type": "object"
+      },
+      "InputSourceEntry": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "object_id": {
+            "title": "Object Id",
+            "type": "integer"
+          },
+          "object_name": {
+            "title": "Object Name",
+            "type": "string"
+          },
+          "signal_key": {
+            "title": "Signal Key",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_id",
+          "object_name",
+          "signal_key",
+          "name",
+          "unit"
+        ],
+        "title": "InputSourceEntry",
+        "type": "object"
+      },
+      "InputSources": {
+        "properties": {
+          "candidates": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "policy": {
+            "enum": [
+              "prefer_real",
+              "projected_only"
+            ],
+            "title": "Policy",
+            "type": "string"
+          },
+          "projected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InputSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "real": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InputSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "expected",
+          "policy",
+          "real",
+          "projected"
+        ],
+        "title": "InputSources",
+        "type": "object"
+      },
+      "InputSourcesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "policy": {
+            "enum": [
+              "prefer_real",
+              "projected_only"
+            ],
+            "title": "Policy",
+            "type": "string"
+          },
+          "projected_signal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projected Signal Id"
+          },
+          "real_signal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Real Signal Id"
+          },
+          "variant_id": {
+            "title": "Variant Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "case_id",
+          "variant_id",
+          "expected",
+          "policy",
+          "real_signal_id",
+          "projected_signal_id"
+        ],
+        "title": "InputSourcesRequest",
+        "type": "object"
+      },
       "LibraryPublicationRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3303,6 +3865,25 @@
             ],
             "title": "Model Contract"
           },
+          "operating_mode": {
+            "default": "analysis",
+            "enum": [
+              "analysis",
+              "production"
+            ],
+            "title": "Operating Mode",
+            "type": "string"
+          },
+          "production": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductionConfiguration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "project_id": {
             "title": "Project Id",
             "type": "integer"
@@ -3518,6 +4099,13 @@
             ],
             "title": "Base Scenario Version Id"
           },
+          "initial_states": {
+            "items": {
+              "$ref": "#/components/schemas/InitialState"
+            },
+            "title": "Initial States",
+            "type": "array"
+          },
           "model_contract": {
             "title": "Model Contract",
             "type": "string"
@@ -3568,6 +4156,7 @@
           "resolution_hours",
           "model_contract",
           "series_bindings",
+          "initial_states",
           "variant_revision_id"
         ],
         "title": "MesaExecutionPreview",
@@ -3879,6 +4468,26 @@
             "additionalProperties": true,
             "title": "Options",
             "type": "object"
+          },
+          "production_history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductionHistory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purpose": {
+            "default": "analysis",
+            "enum": [
+              "analysis",
+              "production",
+              "replica"
+            ],
+            "title": "Purpose",
+            "type": "string"
           },
           "range_end": {
             "anyOf": [
@@ -4973,6 +5582,16 @@
             "title": "Model Contract",
             "type": "string"
           },
+          "purpose": {
+            "default": "analysis",
+            "enum": [
+              "analysis",
+              "production",
+              "replica"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
           "scenario_version_id": {
             "title": "Scenario Version Id",
             "type": "integer"
@@ -5048,6 +5667,51 @@
             "title": "Editable",
             "type": "boolean"
           },
+          "input_policy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "prefer_real",
+                  "projected_only"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Policy"
+          },
+          "input_selection_rows": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/InputSelectionRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Selection Rows"
+          },
+          "input_sources": {
+            "default": false,
+            "title": "Input Sources",
+            "type": "boolean"
+          },
+          "manual_revision_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Revision Id"
+          },
           "message": {
             "default": "",
             "title": "Message",
@@ -5064,6 +5728,25 @@
             },
             "title": "Points",
             "type": "array"
+          },
+          "real_layer_rows": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RealLayerRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Real Layer Rows"
+          },
+          "real_layers": {
+            "default": false,
+            "title": "Real Layers",
+            "type": "boolean"
           },
           "revision_id": {
             "anyOf": [
@@ -5881,6 +6564,349 @@
         "title": "ObjectSeriesTemporalContractRequest",
         "type": "object"
       },
+      "OperationalComparison": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/OperationalMeasurement"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "error": {
+            "default": "",
+            "title": "Error",
+            "type": "string"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "manual_content_hash": {
+            "title": "Manual Content Hash",
+            "type": "string"
+          },
+          "manual_revision_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Revision Id"
+          },
+          "object_id": {
+            "title": "Object Id",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/OperationalRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "signal_key": {
+            "title": "Signal Key",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperationalMeasurement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "temporal_convention": {
+            "title": "Temporal Convention",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected",
+          "object_id",
+          "signal_key",
+          "unit",
+          "temporal_convention",
+          "rows",
+          "manual_content_hash"
+        ],
+        "title": "OperationalComparison",
+        "type": "object"
+      },
+      "OperationalManualRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/RealLayerPoint"
+            },
+            "maxItems": 100000,
+            "minItems": 1,
+            "title": "Changes",
+            "type": "array"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "range_end": {
+            "title": "Range End",
+            "type": "string"
+          },
+          "range_start": {
+            "title": "Range Start",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "range_start",
+          "range_end",
+          "expected",
+          "unit",
+          "changes",
+          "reason"
+        ],
+        "title": "OperationalManualRequest",
+        "type": "object"
+      },
+      "OperationalMeasurement": {
+        "properties": {
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revision_id": {
+            "title": "Revision Id",
+            "type": "integer"
+          },
+          "signal_id": {
+            "title": "Signal Id",
+            "type": "integer"
+          },
+          "source_signal_key": {
+            "title": "Source Signal Key",
+            "type": "string"
+          },
+          "time_series_set_id": {
+            "title": "Time Series Set Id",
+            "type": "integer"
+          },
+          "timestamp_convention": {
+            "enum": [
+              "period_start",
+              "period_end"
+            ],
+            "title": "Timestamp Convention",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signal_id",
+          "time_series_set_id",
+          "source_signal_key",
+          "name",
+          "revision_id",
+          "content_hash",
+          "timezone",
+          "timestamp_convention"
+        ],
+        "title": "OperationalMeasurement",
+        "type": "object"
+      },
+      "OperationalRow": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
+          "effective": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "manual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual"
+          },
+          "optimal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Optimal"
+          },
+          "optimal_origin": {
+            "$ref": "#/components/schemas/ProductionOutputPoint"
+          },
+          "original": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original"
+          },
+          "provenance": {
+            "default": "missing",
+            "title": "Provenance",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "optimal_origin"
+        ],
+        "title": "OperationalRow",
+        "type": "object"
+      },
+      "OperationalSourceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "range_end": {
+            "title": "Range End",
+            "type": "string"
+          },
+          "range_start": {
+            "title": "Range Start",
+            "type": "string"
+          },
+          "signal_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signal Id"
+          },
+          "timestamp_convention": {
+            "enum": [
+              "period_start",
+              "period_end"
+            ],
+            "title": "Timestamp Convention",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "range_start",
+          "range_end",
+          "expected",
+          "timestamp_convention"
+        ],
+        "title": "OperationalSourceRequest",
+        "type": "object"
+      },
       "OperatorConsoleCreateRequest": {
         "properties": {
           "document": {
@@ -5961,6 +6987,722 @@
         "title": "PortalLogoDeleteRequest",
         "type": "object"
       },
+      "ProductionActivation": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "expected_revision_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Expected Revision Id",
+            "type": "integer"
+          },
+          "grid_anchor": {
+            "title": "Grid Anchor",
+            "type": "string"
+          },
+          "resolution_hours": {
+            "exclusiveMinimum": 0.0,
+            "title": "Resolution Hours",
+            "type": "number"
+          },
+          "source_variant_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Source Variant Id",
+            "type": "integer"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "source_variant_id",
+          "expected_revision_id",
+          "resolution_hours",
+          "timezone",
+          "grid_anchor"
+        ],
+        "title": "ProductionActivation",
+        "type": "object"
+      },
+      "ProductionConfiguration": {
+        "properties": {
+          "activated_at": {
+            "title": "Activated At",
+            "type": "string"
+          },
+          "activated_by": {
+            "title": "Activated By",
+            "type": "string"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "grid_anchor": {
+            "title": "Grid Anchor",
+            "type": "string"
+          },
+          "model_contract": {
+            "title": "Model Contract",
+            "type": "string"
+          },
+          "resolution_hours": {
+            "title": "Resolution Hours",
+            "type": "number"
+          },
+          "source_revision_id": {
+            "title": "Source Revision Id",
+            "type": "integer"
+          },
+          "source_variant_id": {
+            "title": "Source Variant Id",
+            "type": "integer"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "variant_id": {
+            "title": "Variant Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "case_id",
+          "variant_id",
+          "source_variant_id",
+          "source_revision_id",
+          "resolution_hours",
+          "timezone",
+          "grid_anchor",
+          "model_contract",
+          "activated_at",
+          "activated_by"
+        ],
+        "title": "ProductionConfiguration",
+        "type": "object"
+      },
+      "ProductionHistory": {
+        "properties": {
+          "current_intervals": {
+            "title": "Current Intervals",
+            "type": "integer"
+          },
+          "dispatch_status": {
+            "title": "Dispatch Status",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reproduction_status": {
+            "title": "Reproduction Status",
+            "type": "string"
+          },
+          "retention_detail": {
+            "default": "",
+            "title": "Retention Detail",
+            "type": "string"
+          },
+          "total_intervals": {
+            "title": "Total Intervals",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "current_intervals",
+          "total_intervals",
+          "dispatch_status",
+          "reproduction_status",
+          "reason"
+        ],
+        "title": "ProductionHistory",
+        "type": "object"
+      },
+      "ProductionOutputPoint": {
+        "properties": {
+          "absence_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "never_optimized",
+                  "not_in_snapshot"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Absence Reason"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "request_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Order"
+          },
+          "requested_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested At"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "scenario_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Version Id"
+          },
+          "snapshot_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Hash"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "value"
+        ],
+        "title": "ProductionOutputPoint",
+        "type": "object"
+      },
+      "ProductionOutputSeries": {
+        "properties": {
+          "asset_name": {
+            "title": "Asset Name",
+            "type": "string"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "object_id": {
+            "title": "Object Id",
+            "type": "integer"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionOutputPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "signal_key": {
+            "title": "Signal Key",
+            "type": "string"
+          },
+          "temporal_convention": {
+            "enum": [
+              "period_end",
+              "period_average"
+            ],
+            "title": "Temporal Convention",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_id",
+          "entity_id",
+          "entity_type",
+          "asset_name",
+          "signal_key",
+          "name",
+          "unit",
+          "temporal_convention",
+          "points"
+        ],
+        "title": "ProductionOutputSeries",
+        "type": "object"
+      },
+      "ProductionOutputs": {
+        "properties": {
+          "output_status": {
+            "enum": [
+              "empty",
+              "available"
+            ],
+            "title": "Output Status",
+            "type": "string"
+          },
+          "range_end": {
+            "title": "Range End",
+            "type": "string"
+          },
+          "range_start": {
+            "title": "Range Start",
+            "type": "string"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionRequestState"
+            },
+            "title": "Requests",
+            "type": "array"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionOutputSeries"
+            },
+            "title": "Series",
+            "type": "array"
+          }
+        },
+        "required": [
+          "output_status",
+          "series",
+          "requests",
+          "range_start",
+          "range_end"
+        ],
+        "title": "ProductionOutputs",
+        "type": "object"
+      },
+      "ProductionRequestState": {
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "consolidated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consolidated At"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "request_order": {
+            "title": "Request Order",
+            "type": "integer"
+          },
+          "requested_at": {
+            "title": "Requested At",
+            "type": "string"
+          },
+          "retention_detail": {
+            "default": "",
+            "title": "Retention Detail",
+            "type": "string"
+          },
+          "retention_status": {
+            "default": "legacy",
+            "title": "Retention Status",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "scenario_version_id": {
+            "title": "Scenario Version Id",
+            "type": "integer"
+          },
+          "snapshot_hash": {
+            "title": "Snapshot Hash",
+            "type": "string"
+          },
+          "solver_status": {
+            "default": "",
+            "title": "Solver Status",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "failed",
+              "consolidated"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "case_id",
+          "request_order",
+          "scenario_version_id",
+          "snapshot_hash",
+          "requested_at",
+          "status",
+          "error",
+          "consolidated_at"
+        ],
+        "title": "ProductionRequestState",
+        "type": "object"
+      },
+      "ProductionSchedule": {
+        "properties": {
+          "cadence": {
+            "enum": [
+              "hourly",
+              "daily",
+              "weekly"
+            ],
+            "title": "Cadence",
+            "type": "string"
+          },
+          "case_input_variant_id": {
+            "title": "Case Input Variant Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "last_fired_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Fired At"
+          },
+          "next_run_at": {
+            "title": "Next Run At",
+            "type": "string"
+          },
+          "range_end": {
+            "title": "Range End",
+            "type": "string"
+          },
+          "range_start": {
+            "title": "Range Start",
+            "type": "string"
+          },
+          "rolling_duration_hours": {
+            "exclusiveMinimum": 0.0,
+            "title": "Rolling Duration Hours",
+            "type": "number"
+          },
+          "rolling_start_offset_hours": {
+            "title": "Rolling Start Offset Hours",
+            "type": "number"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cadence",
+          "next_run_at",
+          "rolling_start_offset_hours",
+          "rolling_duration_hours",
+          "id",
+          "case_input_variant_id",
+          "range_start",
+          "range_end",
+          "is_active",
+          "last_fired_at",
+          "updated_at"
+        ],
+        "title": "ProductionSchedule",
+        "type": "object"
+      },
+      "ProductionScheduleList": {
+        "properties": {
+          "schedules": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionSchedule"
+            },
+            "title": "Schedules",
+            "type": "array"
+          },
+          "ticks": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionScheduleTick"
+            },
+            "title": "Ticks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "schedules",
+          "ticks"
+        ],
+        "title": "ProductionScheduleList",
+        "type": "object"
+      },
+      "ProductionScheduleSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "cadence": {
+            "enum": [
+              "hourly",
+              "daily",
+              "weekly"
+            ],
+            "title": "Cadence",
+            "type": "string"
+          },
+          "next_run_at": {
+            "title": "Next Run At",
+            "type": "string"
+          },
+          "rolling_duration_hours": {
+            "exclusiveMinimum": 0.0,
+            "title": "Rolling Duration Hours",
+            "type": "number"
+          },
+          "rolling_start_offset_hours": {
+            "title": "Rolling Start Offset Hours",
+            "type": "number"
+          }
+        },
+        "required": [
+          "cadence",
+          "next_run_at",
+          "rolling_start_offset_hours",
+          "rolling_duration_hours"
+        ],
+        "title": "ProductionScheduleSettings",
+        "type": "object"
+      },
+      "ProductionScheduleTick": {
+        "properties": {
+          "due_at": {
+            "title": "Due At",
+            "type": "string"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "fired_at": {
+            "title": "Fired At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "range_end": {
+            "title": "Range End",
+            "type": "string"
+          },
+          "range_start": {
+            "title": "Range Start",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "scenario_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Version Id"
+          },
+          "schedule_id": {
+            "title": "Schedule Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "schedule_id",
+          "due_at",
+          "fired_at",
+          "range_start",
+          "range_end",
+          "status",
+          "run_id",
+          "scenario_version_id",
+          "error_message"
+        ],
+        "title": "ProductionScheduleTick",
+        "type": "object"
+      },
+      "ProductionScheduleUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "cadence": {
+            "enum": [
+              "hourly",
+              "daily",
+              "weekly"
+            ],
+            "title": "Cadence",
+            "type": "string"
+          },
+          "expected_updated_at": {
+            "title": "Expected Updated At",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "next_run_at": {
+            "title": "Next Run At",
+            "type": "string"
+          },
+          "rolling_duration_hours": {
+            "exclusiveMinimum": 0.0,
+            "title": "Rolling Duration Hours",
+            "type": "number"
+          },
+          "rolling_start_offset_hours": {
+            "title": "Rolling Start Offset Hours",
+            "type": "number"
+          }
+        },
+        "required": [
+          "cadence",
+          "next_run_at",
+          "rolling_start_offset_hours",
+          "rolling_duration_hours",
+          "is_active",
+          "expected_updated_at"
+        ],
+        "title": "ProductionScheduleUpdate",
+        "type": "object"
+      },
+      "ProductionState": {
+        "properties": {
+          "output_status": {
+            "default": "empty",
+            "enum": [
+              "empty",
+              "available"
+            ],
+            "title": "Output Status",
+            "type": "string"
+          },
+          "production": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductionConfiguration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "production"
+        ],
+        "title": "ProductionState",
+        "type": "object"
+      },
       "ProjectCreateRequest": {
         "properties": {
           "description": {
@@ -6016,6 +7758,235 @@
           "public_title"
         ],
         "title": "PublicationDraftWriteRequest",
+        "type": "object"
+      },
+      "RealLayerPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "value"
+        ],
+        "title": "RealLayerPoint",
+        "type": "object"
+      },
+      "RealLayerRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/RealLayerPoint"
+            },
+            "maxItems": 100000,
+            "minItems": 1,
+            "title": "Changes",
+            "type": "array"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "variant_id": {
+            "title": "Variant Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "case_id",
+          "variant_id",
+          "expected",
+          "unit",
+          "changes",
+          "reason"
+        ],
+        "title": "RealLayerRequest",
+        "type": "object"
+      },
+      "RealLayerRow": {
+        "properties": {
+          "effective": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "manual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual"
+          },
+          "original": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original"
+          },
+          "provenance": {
+            "title": "Provenance",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "original",
+          "manual",
+          "effective",
+          "provenance"
+        ],
+        "title": "RealLayerRow",
+        "type": "object"
+      },
+      "RealLayers": {
+        "properties": {
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "manual_content_hash": {
+            "title": "Manual Content Hash",
+            "type": "string"
+          },
+          "manual_revision_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Revision Id"
+          },
+          "object_id": {
+            "title": "Object Id",
+            "type": "integer"
+          },
+          "original_content_hash": {
+            "title": "Original Content Hash",
+            "type": "string"
+          },
+          "original_revision_id": {
+            "title": "Original Revision Id",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RealLayerRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "signal_id": {
+            "title": "Signal Id",
+            "type": "integer"
+          },
+          "signal_key": {
+            "title": "Signal Key",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "validation_rules": {
+            "additionalProperties": true,
+            "title": "Validation Rules",
+            "type": "object"
+          }
+        },
+        "required": [
+          "expected",
+          "signal_id",
+          "object_id",
+          "signal_key",
+          "unit",
+          "timezone",
+          "original_revision_id",
+          "original_content_hash",
+          "manual_revision_id",
+          "manual_content_hash",
+          "rows",
+          "history",
+          "validation_rules"
+        ],
+        "title": "RealLayers",
         "type": "object"
       },
       "RecoveryMappings": {
@@ -6117,6 +8088,148 @@
           "scope"
         ],
         "title": "RecoveryPreviewRequest",
+        "type": "object"
+      },
+      "ReplicaRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "idempotency_key"
+        ],
+        "title": "ReplicaRequest",
+        "type": "object"
+      },
+      "ReplicaRun": {
+        "properties": {
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "original_run_id": {
+            "title": "Original Run Id",
+            "type": "integer"
+          },
+          "progress": {
+            "additionalProperties": true,
+            "title": "Progress",
+            "type": "object"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "scenario_version_id": {
+            "title": "Scenario Version Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scenario_version_id",
+          "original_run_id",
+          "purpose",
+          "status",
+          "progress",
+          "error_message"
+        ],
+        "title": "ReplicaRun",
+        "type": "object"
+      },
+      "ReplicaSnapshot": {
+        "properties": {
+          "document": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document"
+          },
+          "provenance": {
+            "additionalProperties": true,
+            "title": "Provenance",
+            "type": "object"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "replicas": {
+            "items": {
+              "$ref": "#/components/schemas/ReplicaRun"
+            },
+            "title": "Replicas",
+            "type": "array"
+          },
+          "reproduction_status": {
+            "title": "Reproduction Status",
+            "type": "string"
+          },
+          "scenario_version_id": {
+            "title": "Scenario Version Id",
+            "type": "integer"
+          },
+          "snapshot_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Hash"
+          }
+        },
+        "required": [
+          "scenario_version_id",
+          "snapshot_hash",
+          "document",
+          "provenance",
+          "replicas",
+          "reproduction_status",
+          "reason"
+        ],
+        "title": "ReplicaSnapshot",
         "type": "object"
       },
       "ResultCleanupRequest": {
@@ -18113,6 +20226,283 @@
         "summary": "Sources"
       }
     },
+    "/api/scenarios/{scenario_id}/mesa/initial-states": {
+      "get": {
+        "operationId": "read_api_scenarios__scenario_id__mesa_initial_states_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "variant_id",
+            "required": true,
+            "schema": {
+              "title": "Variant Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "at",
+            "required": true,
+            "schema": {
+              "title": "At",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timezone",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Timezone"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitialStates"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/initial-states/{object_id}/{signal_key}/manual": {
+      "post": {
+        "operationId": "manual_api_scenarios__scenario_id__mesa_initial_states__object_id___signal_key__manual_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "title": "Object Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signal_key",
+            "required": true,
+            "schema": {
+              "title": "Signal Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitialManualRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitialStates"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Manual"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/initial-states/{object_id}/{signal_key}/source": {
+      "post": {
+        "operationId": "source_api_scenarios__scenario_id__mesa_initial_states__object_id___signal_key__source_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "title": "Object Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signal_key",
+            "required": true,
+            "schema": {
+              "title": "Signal Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitialSourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitialStates"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Source"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/input-sources": {
+      "get": {
+        "operationId": "inputs_api_scenarios__scenario_id__mesa_input_sources_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "variant_id",
+            "required": true,
+            "schema": {
+              "title": "Variant Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InputSourceEntry"
+                  },
+                  "title": "Response Inputs Api Scenarios  Scenario Id  Mesa Input Sources Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inputs"
+      }
+    },
     "/api/scenarios/{scenario_id}/mesa/inputs/{object_id}/{signal_key}": {
       "get": {
         "operationId": "get_mesa_input_edit_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__get",
@@ -18188,6 +20578,350 @@
         "summary": "Get Mesa Input Edit"
       }
     },
+    "/api/scenarios/{scenario_id}/mesa/inputs/{object_id}/{signal_key}/projected-layers": {
+      "get": {
+        "operationId": "read_projected_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__projected_layers_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "title": "Object Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signal_key",
+            "required": true,
+            "schema": {
+              "title": "Signal Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "variant_id",
+            "required": true,
+            "schema": {
+              "title": "Variant Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range_start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Range Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range_end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Range End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealLayers"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Projected"
+      },
+      "post": {
+        "operationId": "save_projected_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__projected_layers_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "title": "Object Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signal_key",
+            "required": true,
+            "schema": {
+              "title": "Signal Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RealLayerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealLayers"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Projected"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/inputs/{object_id}/{signal_key}/real-layers": {
+      "get": {
+        "operationId": "read_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__real_layers_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "title": "Object Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signal_key",
+            "required": true,
+            "schema": {
+              "title": "Signal Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "variant_id",
+            "required": true,
+            "schema": {
+              "title": "Variant Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range_start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Range Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range_end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Range End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealLayers"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read"
+      },
+      "post": {
+        "operationId": "save_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__real_layers_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "title": "Object Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signal_key",
+            "required": true,
+            "schema": {
+              "title": "Signal Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RealLayerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealLayers"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save"
+      }
+    },
     "/api/scenarios/{scenario_id}/mesa/inputs/{object_id}/{signal_key}/revisions": {
       "post": {
         "operationId": "post_mesa_input_revision_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__revisions_post",
@@ -18251,6 +20985,146 @@
           }
         },
         "summary": "Post Mesa Input Revision"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/inputs/{object_id}/{signal_key}/sources": {
+      "get": {
+        "operationId": "read_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__sources_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "title": "Object Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signal_key",
+            "required": true,
+            "schema": {
+              "title": "Signal Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "variant_id",
+            "required": true,
+            "schema": {
+              "title": "Variant Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputSources"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read"
+      },
+      "post": {
+        "operationId": "save_api_scenarios__scenario_id__mesa_inputs__object_id___signal_key__sources_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "title": "Object Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signal_key",
+            "required": true,
+            "schema": {
+              "title": "Signal Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InputSourcesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputSources"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save"
       }
     },
     "/api/scenarios/{scenario_id}/mesa/manual-series": {
@@ -18643,6 +21517,700 @@
         "summary": "Put Mesa Preferences"
       }
     },
+    "/api/scenarios/{scenario_id}/mesa/production": {
+      "get": {
+        "operationId": "read_api_scenarios__scenario_id__mesa_production_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read"
+      },
+      "post": {
+        "operationId": "create_api_scenarios__scenario_id__mesa_production_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductionActivation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/production/comparison/{object_id}/{signal_key}": {
+      "get": {
+        "operationId": "read_api_scenarios__scenario_id__mesa_production_comparison__object_id___signal_key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "title": "Object Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signal_key",
+            "required": true,
+            "schema": {
+              "title": "Signal Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range_start",
+            "required": true,
+            "schema": {
+              "title": "Range Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range_end",
+            "required": true,
+            "schema": {
+              "title": "Range End",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalComparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/production/comparison/{object_id}/{signal_key}/manual": {
+      "post": {
+        "operationId": "manual_api_scenarios__scenario_id__mesa_production_comparison__object_id___signal_key__manual_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "title": "Object Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signal_key",
+            "required": true,
+            "schema": {
+              "title": "Signal Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationalManualRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalComparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Manual"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/production/comparison/{object_id}/{signal_key}/source": {
+      "post": {
+        "operationId": "source_api_scenarios__scenario_id__mesa_production_comparison__object_id___signal_key__source_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "title": "Object Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signal_key",
+            "required": true,
+            "schema": {
+              "title": "Signal Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationalSourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalComparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Source"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/production/outputs": {
+      "get": {
+        "operationId": "read_api_scenarios__scenario_id__mesa_production_outputs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range_start",
+            "required": true,
+            "schema": {
+              "title": "Range Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range_end",
+            "required": true,
+            "schema": {
+              "title": "Range End",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionOutputs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/production/runs/{run_id}/consolidate": {
+      "post": {
+        "operationId": "retry_api_scenarios__scenario_id__mesa_production_runs__run_id__consolidate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsolidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionRequestState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/production/runs/{run_id}/replicas": {
+      "get": {
+        "operationId": "inspect_api_scenarios__scenario_id__mesa_production_runs__run_id__replicas_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplicaSnapshot"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inspect"
+      },
+      "post": {
+        "operationId": "launch_api_scenarios__scenario_id__mesa_production_runs__run_id__replicas_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplicaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplicaRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Launch"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/production/schedules": {
+      "get": {
+        "operationId": "schedules_api_scenarios__scenario_id__mesa_production_schedules_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionScheduleList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Schedules"
+      },
+      "post": {
+        "operationId": "create_api_scenarios__scenario_id__mesa_production_schedules_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductionScheduleSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionSchedule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/production/schedules/{schedule_id}": {
+      "put": {
+        "operationId": "update_api_scenarios__scenario_id__mesa_production_schedules__schedule_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductionScheduleUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionSchedule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update"
+      }
+    },
     "/api/scenarios/{scenario_id}/mesa/variants": {
       "get": {
         "operationId": "list_variants_api_scenarios__scenario_id__mesa_variants_get",
@@ -18663,6 +22231,26 @@
             "schema": {
               "title": "Case Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "operating_mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "analysis",
+                    "production"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Operating Mode"
             }
           }
         ],

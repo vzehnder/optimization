@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -219,7 +220,14 @@ def index_run_results(
         ("summary", index_run_summary_results),
     ):
         try:
-            result = index_fn(store=store, run=run, artifacts=artifacts, artifact_root=artifact_root)
+            production = run.get("purpose") == "production"
+            with store._lock, (store._run_materialization_transaction() if production else nullcontext()):
+                if production:
+                    from app.mesa_output_retention import lock_request, restriction
+                    lock_request(store, run_id)
+                    if blocked := restriction(store, run_id):
+                        return {"run_id": run_id, "indexed": [], "failed": {}, "reason": blocked[1]}
+                result = index_fn(store=store, run=run, artifacts=artifacts, artifact_root=artifact_root)
         except Exception as error:
             failed[surface] = str(error)
             logger.error(
@@ -269,12 +277,17 @@ def rebuild_run_results(
     if run["status"] != "succeeded":
         return {"run_id": run_id, "status": "failed", "indexed": [], "failed": {"run": "run did not succeed"}}
 
+    if run.get("purpose") == "production":
+        from app.mesa_output_retention import restriction
+        if blocked := restriction(store, run_id):
+            return {"run_id": run_id, "status": "skipped", "indexed": [], "failed": {}, "reason": blocked[1]}
     if not force and run_results_fully_indexed(store, run_id):
         return {"run_id": run_id, "status": "skipped", "indexed": [], "failed": {}}
 
     outcome = index_run_results(store=store, run=run, artifact_root=artifact_root)
-    status = "failed" if outcome["failed"] else "indexed"
-    return {"run_id": run_id, "status": status, "indexed": outcome["indexed"], "failed": outcome["failed"]}
+    if "reason" in outcome:
+        return {**outcome, "status": "skipped"}
+    return {**outcome, "status": "failed" if outcome["failed"] else "indexed"}
 
 
 def rebuild_all_run_results(
