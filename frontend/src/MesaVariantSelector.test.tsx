@@ -8,7 +8,8 @@ import { cloneCaseInputVariant, requestJson } from "./api/client";
 import type { components } from "./api/schema";
 import type { VariantDraft } from "./mesaVariants";
 
-vi.mock("./api/client", () => ({
+vi.mock("./api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./api/client")>()),
   requestJson: vi.fn(),
   cloneCaseInputVariant: vi.fn(),
 }));
@@ -27,7 +28,15 @@ beforeEach(() => {
     path.includes("/variants/760")
       ? {
           variant: { id: 760, display_name: "Default" },
-          revision: { id: 6, revision_number: 3 },
+          revision: {
+            id: 6,
+            revision_number: 3,
+            configuration: {
+              parameters: {},
+              series_references: [],
+              base_scenario_version_id: null,
+            },
+          },
         }
       : {
           variants: [
@@ -78,6 +87,7 @@ it("duplicates the saved alternative and leaves historical results out of the ne
   await waitFor(() =>
     expect(cloneCaseInputVariant).toHaveBeenCalledWith(788, 760, {
       display_name: "Aportes -5 %",
+      expected_revision_id: 6,
     }),
   );
   await waitFor(() =>
@@ -90,6 +100,7 @@ it("duplicates the saved alternative and leaves historical results out of the ne
 
 it("requires resolving pending edits before copying a saved variant", async () => {
   show({ dirty: true, save: vi.fn(), discard: vi.fn() });
+  expect(await screen.findByText("Revisión actual: 3")).toBeVisible();
   await userEvent.click(
     screen.getByRole("button", { name: "Crear otra variante" }),
   );
@@ -104,6 +115,7 @@ it("keeps the original selected when cloning fails", async () => {
     new Error("No se pudo crear la variante"),
   );
   show();
+  expect(await screen.findByText("Revisión actual: 3")).toBeVisible();
   await userEvent.click(
     screen.getByRole("button", { name: "Crear otra variante" }),
   );

@@ -73,7 +73,7 @@ main:has(.mesa-view) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 1rem;
+  gap: 0.5rem;
   min-width: 0;
 }
 .mesa-variant-selector {
@@ -81,6 +81,42 @@ main:has(.mesa-view) {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+.mesa-operating-modes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  flex: 0 1 auto;
+}
+.mesa-operating-modes button[aria-pressed="true"] {
+  font-weight: 700;
+  border: 2px solid currentColor;
+}
+.mesa-operating-modes button[aria-pressed="false"] {
+  color: var(--theme-ink);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-line);
+}
+.mesa-production-summary {
+  flex-basis: 100%;
+  order: 1;
+  overflow-wrap: anywhere;
+}
+.mesa-production-summary p {
+  margin: 0.2rem 0;
+  font-size: 0.85rem;
+}
+.mesa-variant-selector form[aria-label="Activar producción"] label {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.6rem 0;
+}
+.mesa-variant-selector form[aria-label="Activar producción"] input {
+  width: 100%;
+  max-width: 24rem;
   min-width: 0;
 }
 .mesa-variant-selector label {
@@ -94,6 +130,9 @@ main:has(.mesa-view) {
 .mesa-variant-selector > p,
 .mesa-variant-selector > [role="dialog"] {
   flex-basis: 100%;
+}
+.mesa-variant-selector > p {
+  margin: 0;
 }
 .mesa-variant-selector [role="dialog"] {
   border: 1px solid var(--theme-line);
@@ -133,6 +172,23 @@ main:has(.mesa-view) {
 }
 .mesa-history summary {
   cursor: pointer;
+}
+.mesa-replica {
+  min-width: 0;
+  max-width: 100%;
+}
+.mesa-replica details, .mesa-replica > section {
+  min-width: 0;
+  margin-block: 0.75rem;
+}
+.mesa-replica pre {
+  max-height: 24rem;
+  overflow: auto;
+  padding: 0.75rem;
+  background: var(--theme-surface);
+}
+.mesa-replica code {
+  overflow-wrap: anywhere;
 }
 .mesa-history[open] {
   flex-basis: 100%;
@@ -654,8 +710,57 @@ body:has(.mesa-expanded-dialog[open]) {
   }
 }
 @media (min-width: 1100px) {
+  .app-frame:has(.mesa-comparison-signal) > .topbar {
+    padding-block: 0.4rem;
+  }
+  .app-frame:has(.mesa-comparison-signal) > .primary-nav {
+    padding-block: 0;
+  }
+  .app-frame:has(.mesa-comparison-signal) > .primary-nav a,
+  .app-frame:has(.mesa-comparison-signal)
+    > .primary-nav
+    .workspace-utilities
+    > summary {
+    padding-block: 0.15rem;
+  }
+  .mesa-production-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 1rem;
+  }
+  .mesa-production-summary p {
+    margin: 0;
+  }
+  .workspace-view.mesa-view:has(.mesa-operating-modes):has(
+      .mesa-grid[data-layout="2x2"]
+    ) {
+    --mesa-grid-row-height: 180px;
+  }
   .workspace-view.mesa-view:has(.mesa-comparison-signal) {
     --mesa-grid-row-height: 242px;
+  }
+  .workspace-view.mesa-view:has(.mesa-operating-modes):has(
+      .mesa-grid[data-layout="2x2"]
+    ):has(.mesa-comparison-signal) {
+    --mesa-grid-row-height: 242px;
+  }
+  .mesa-view:has(.mesa-comparison-signal) .mesa-toolbar {
+    padding-block: 0.1rem;
+  }
+  .mesa-view:has(.mesa-comparison-signal) .mesa-variant-selector > p {
+    flex-basis: auto;
+  }
+  .mesa-view:has(.mesa-comparison-signal)
+    .mesa-execution:not(:has(details[open])) {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+  .mesa-view:has(.mesa-comparison-signal) .mesa-execution-summary {
+    flex: 1;
+  }
+  .mesa-view:has(.mesa-comparison-signal) .mesa-execution-progress {
+    margin-top: 0;
   }
   .mesa-view:has(.mesa-comparison-signal):has(.mesa-hydraulic-trigger):has(
       .mesa-execution-progress:not([open])
@@ -793,10 +898,21 @@ body:has(.mesa-expanded-dialog[open]) {
 .mesa-series-details .mesa-signal > div:empty {
   display: none;
 }
+.mesa-series-details .mesa-comparison-heading .mesa-series-label {
+  display: none;
+}
+.mesa-series-content:has(.mesa-comparison-signal) > .mesa-combined-chart {
+  flex: 1 1 0;
+  min-height: 0;
+}
 .mesa-series-tables {
   display: flex;
   flex-direction: column;
   flex: 1;
+  min-height: 0;
+}
+.mesa-series-tables > .mesa-comparison-signal {
+  flex: 1 1 0;
   min-height: 0;
 }
 .mesa-dialog {
@@ -1148,6 +1264,16 @@ body:has(.mesa-expanded-dialog[open]) {
   border-radius: 3px;
 }
 
+.mesa-real-editor.mesa-input-editor {
+  width: min(1100px, calc(100vw - 32px));
+}
+.mesa-real-table table {
+  min-width: 760px;
+}
+.mesa-real-table input {
+  min-width: 90px;
+  max-width: 140px;
+}
 .mesa-input-editor {
   width: min(850px, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
@@ -1238,7 +1364,7 @@ body:has(.mesa-expanded-dialog[open]) {
 }
 @media (min-width: 1100px) {
   main:has(.mesa-comparison-signal) {
-    padding-top: 0.5rem;
+    padding-top: 0;
   }
   main:has(.mesa-comparison-signal):has(.mesa-execution-progress:not([open])) {
     padding-top: 0;
@@ -1266,7 +1392,7 @@ body:has(.mesa-expanded-dialog[open]) {
       .mesa-execution-progress:not([open])
     )
     .mesa-toolbar {
-    padding-block: 0.3rem;
+    padding-block: 0.1rem;
   }
   .mesa-view:has(.mesa-comparison-signal):has(
       .mesa-execution-progress:not([open])
@@ -1368,4 +1494,170 @@ body:has(.mesa-expanded-dialog[open]) {
   box-sizing: border-box;
   font: inherit;
   resize: vertical;
+}
+.mesa-source-form fieldset {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  margin-bottom: 0.8rem;
+  border: 1px solid var(--theme-border);
+}
+.mesa-state-dialog {
+  width: min(760px, calc(100vw - 3rem));
+  max-height: calc(100dvh - 3rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.mesa-state-dialog fieldset {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.mesa-state-table {
+  overflow-x: auto;
+}
+.mesa-state-table table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 380px;
+}
+.mesa-state-table th,
+.mesa-state-table td {
+  padding: 0.65rem;
+  border: 1px solid var(--theme-border);
+}
+.mesa-initial-states {
+  margin-block: 0.8rem;
+  padding: 0.7rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.5rem;
+}
+.mesa-source-form label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.mesa-source-form select {
+  width: 100%;
+  min-width: 0;
+}
+.mesa-series-table td small {
+  display: block;
+  color: var(--theme-muted);
+  font-size: 0.7rem;
+}
+.mesa-production-output {
+  border: 1px solid var(--theme-line);
+  border-radius: 0.5rem;
+  padding: 0.5rem;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+.mesa-production-output[open] {
+  flex-basis: 100%;
+}
+.mesa-production-output:not([open]) {
+  padding-block: 0.1rem;
+}
+.mesa-production-output section {
+  min-width: 0;
+}
+.mesa-production-range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: end;
+}
+.mesa-production-range label,
+.mesa-production-selection {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.mesa-production-range input,
+.mesa-production-selection select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.mesa-production-selection {
+  margin-block: 0.7rem;
+}
+.mesa-production-switch {
+  display: flex;
+  gap: 0.4rem;
+}
+.mesa-production-chart {
+  display: flex;
+  flex-direction: column;
+  height: 280px;
+  margin-block: 0.7rem;
+}
+.mesa-production-table {
+  overflow: auto;
+  max-height: 400px;
+}
+.mesa-production-table table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 650px;
+}
+.mesa-production-table th,
+.mesa-production-table td {
+  padding: 0.5rem;
+  text-align: left;
+  border-bottom: 1px solid var(--theme-line);
+}
+.mesa-production-table details p {
+  max-width: 30rem;
+  overflow-wrap: anywhere;
+}
+.mesa-production-requests {
+  margin-block: 0.7rem;
+  overflow-wrap: anywhere;
+}
+.mesa-operational-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+.mesa-operational-toggle input {
+  width: auto;
+}
+.mesa-operational-comparison {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mesa-operational-comparison select {
+  max-width: 100%;
+}
+.mesa-operational-comparison table {
+  min-width: 1150px;
+}
+.mesa-operational-comparison td:first-child {
+  white-space: nowrap;
+}
+.mesa-operational-chart {
+  overflow-x: auto;
+}
+.mesa-operational-chart svg {
+  width: 100%;
+  min-width: 680px;
+  min-height: 240px;
+}
+.mesa-operational-dialog {
+  max-width: min(640px, 95vw);
+  max-height: 90vh;
+  overflow: auto;
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+}
+.mesa-operational-dialog label {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.75rem 0;
+}
+.mesa-operational-dialog button {
+  margin: 0.4rem;
 }

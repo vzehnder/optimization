@@ -7,6 +7,8 @@ const series = (points: TableSeries["points"]): TableSeries => ({
   unit: "MW",
   role: "input",
   editable: true,
+  real_layers: false,
+  input_sources: false,
   status: "available",
   message: "",
   points,

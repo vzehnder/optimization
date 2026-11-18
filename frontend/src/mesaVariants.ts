@@ -16,6 +16,7 @@ export type VariantRevision = {
   created_at: string;
   changed_fields: string[];
   configuration: {
+    copy_origin?: { variant_id: number; revision_id: number };
     base_scenario_version_id: number | null;
     parameters: VariantParameters;
     series_references: Array<{

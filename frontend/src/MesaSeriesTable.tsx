@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartRange } from "./mesaChartAggregation";
 import { mesaTableRows, type TableSeries } from "./mesaTableData";
+import { selectionLabel } from "./mesaInputSelection";
 
 export function MesaSeriesTable({
   title,
@@ -143,6 +144,15 @@ export function MesaSeriesTable({
                         </button>
                       ) : (
                         (point?.value ?? "—")
+                      )}
+                      {item.input_selection_rows && (
+                        <small>
+                          {selectionLabel(
+                            item,
+                            Date.parse(row.start),
+                            Date.parse(row.end),
+                          )}
+                        </small>
                       )}
                     </td>
                   );

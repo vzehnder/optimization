@@ -12,6 +12,7 @@ import type { components } from "./api/schema";
 import { RunProgressPanel } from "./RunProgress";
 import { CancelRunButton } from "./CancelRunButton";
 import { RunTimeoutField } from "./RunTimeoutField";
+import { MesaInitialStates } from "./MesaInitialStates";
 import { useMesaRunResults } from "./useMesaRunResults";
 import {
   saveVariant,
@@ -142,6 +143,10 @@ function HydraulicExecutionForm({
   initialSources,
 }: Props & { variantState: VariantState; initialSources: Sources }) {
   const { scenario_id: scenarioId, case_id: caseId } = data.context;
+  const production =
+    data.context.operating_mode === "production"
+      ? data.context.production
+      : null;
   const path = `/api/scenarios/${scenarioId}/mesa/hydraulic-execution`;
   const queryClient = useQueryClient();
   const sources = useQuery({
@@ -196,7 +201,7 @@ function HydraulicExecutionForm({
       source_scenario_version_id: base?.id ?? 0,
       range_start: base?.range_start ?? "",
       range_end: base?.range_end ?? "",
-      resolution_hours: 1,
+      resolution_hours: production?.resolution_hours ?? 1,
       timeout_seconds: 300,
       objective: params.objective ?? "market_value",
       terminal_water_values_usd_per_hm3:
@@ -338,7 +343,8 @@ function HydraulicExecutionForm({
           source_scenario_version_id: id,
           range_start: form.range_start || chosen.range_start,
           range_end: form.range_end || chosen.range_end,
-          resolution_hours: chosen.resolution_hours,
+          resolution_hours:
+            production?.resolution_hours ?? chosen.resolution_hours,
           timeout_seconds: form.timeout_seconds,
           objective: form.objective,
           terminal_water_values_usd_per_hm3: waterValuesForNetwork(
@@ -490,6 +496,13 @@ function HydraulicExecutionForm({
               promueve la red desde el diagrama hidráulico del escenario.
             </p>
           )}
+          <MesaInitialStates
+            context={data.context}
+            at={form.range_start}
+            timezone="UTC"
+            disabled={pending || editing || active || dirty}
+            onChange={() => setPrepared(null)}
+          />
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -603,6 +616,7 @@ function HydraulicExecutionForm({
                       Resolución hidráulica (horas)
                       <input
                         type="number"
+                        disabled={!!production}
                         required
                         min="0.000001"
                         step="any"

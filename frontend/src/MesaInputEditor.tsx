@@ -6,6 +6,7 @@ import { ApiError, getCsrfToken, requestJson } from "./api/client";
 import type { components } from "./api/schema";
 import type { ChartRange } from "./mesaChartAggregation";
 import { inTableRange } from "./mesaTableData";
+import { MesaRealEditor } from "./MesaRealEditor";
 
 type Context = components["schemas"]["MesaEditContext"];
 type MesaContext = components["schemas"]["MesaContext"];
@@ -344,7 +345,15 @@ function EditForm({
   );
 }
 
-export function MesaInputEditor({
+export function MesaInputEditor(props: Props) {
+  return props.series.real_layers ? (
+    <MesaRealEditor {...props} />
+  ) : (
+    <CanonicalInputEditor {...props} />
+  );
+}
+
+function CanonicalInputEditor({
   context,
   objectId,
   series,

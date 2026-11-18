@@ -7,6 +7,7 @@
   type PointerEvent,
 } from "react";
 import type { components } from "./api/schema";
+import { selectionLabel } from "./mesaInputSelection";
 import { seriesAxis, type MesaAxis } from "./mesaChartData";
 import {
   aggregateChartPoints,
@@ -567,6 +568,7 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
                   </b>
                   {point && (
                     <small>
+                      {selectionLabel(series, point.start, point.end)}{" "}
                       {dateLabel(point.start)} → {dateLabel(point.end)}
                       {bucketSize
                         ? ` · ${aggregationLabel(aggregation)} · ${point.count} muestras`

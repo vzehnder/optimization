@@ -2253,6 +2253,7 @@ export async function cloneCaseInputVariant(
   variantId: number,
   payload: CaseInputVariantWritePayload & {
     rule_object_map?: Record<string, number>;
+    expected_revision_id?: number;
   },
 ): Promise<CaseInputVariant> {
   return postJsonWithCsrf<CaseInputVariant>(

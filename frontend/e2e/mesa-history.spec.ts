@@ -23,6 +23,67 @@ async function openHistory(page: Page, hydraulic = false) {
   return fixture;
 }
 
+test("Reproduce desde el historial y recupera el resultado aislado al recargar", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(240000);
+  const csrf = await (await page.request.get("/api/auth/csrf")).json();
+  await page.request.post("/api/auth/login", {
+    data: { email: "mesa@example.local", password: "mesa test pass" },
+    headers: { "X-CSRF-Token": csrf.csrf_token },
+  });
+  const fixture = await (
+    await page.request.get(
+      "/api/auth/mesa-fixture?production_outputs=true&hydraulic_execution=true&case_name=Replica",
+    )
+  ).json();
+  const run = fixture.production_runs[0];
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(
+    `/react/scenarios/${fixture.scenario.id}/mesa?case=${fixture.case.id}&variant=${fixture.production.variant_id}`,
+  );
+  await page.getByText("Historial de ejecuciones", { exact: true }).click();
+  const inspect = page.getByRole("button", {
+    name: `Inspeccionar snapshot de corrida #${run.id}`,
+  });
+  await expect(inspect).toBeVisible();
+  await inspect.click();
+  const panel = page.getByRole("region", { name: "Reproducción histórica" });
+  await expect(panel).toContainText(`Snapshot #${run.scenario_version_id}`);
+  await panel.getByText("Entradas congeladas", { exact: true }).click();
+  await expect(panel).toContainText("initial_storage_hm3");
+  await panel.getByText("Entradas congeladas", { exact: true }).click();
+  await panel.getByRole("button", { name: "Reproducir corrida" }).click();
+  await expect(panel).toContainText("Réplica #");
+  await page.reload();
+  await expect(panel).toBeVisible();
+  const outcome = panel
+    .getByRole("status")
+    .filter({ hasText: /^(Completada|Fallida|Cancelada)$/ });
+  await expect(outcome).toBeVisible({ timeout: 180000 });
+  await expect(outcome, await panel.innerText()).toHaveText("Completada");
+  await expect(panel.getByRole("table").first()).toBeVisible();
+  await panel.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("replica-1440.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(panel.getByRole("table").first()).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await panel.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("replica-390.png") });
+  await panel.getByRole("button", { name: "Volver al historial" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("region", { name: "Historial de ejecuciones" })
+      .getByRole("row")
+      .filter({ hasText: `Run #${run.id} ·` }),
+  ).toHaveCount(1);
+});
+
 test("Historial recupera un run y conserva su procedencia al recargar", async ({
   page,
 }) => {

@@ -88,6 +88,9 @@ function resultCharts(
 
 function errorTitle(error: unknown): string {
   if (!(error instanceof ApiError)) return "No se pudieron cargar resultados";
+  if (error.status === 410) return "Resultados históricos retirados";
+  if (error.status === 409 && error.message.includes("Retirada"))
+    return "Retirada en curso";
   if (error.status === 409) return "Ejecución incompleta";
   if (error.status === 404 && /artifact/i.test(error.message)) {
     return "Archivo de resultados faltante";
@@ -256,7 +259,7 @@ function NestedKpiBlock({ title, value }: { title: string; value: unknown }) {
   );
 }
 
-function ResultTableView({
+export function ResultTableView({
   title,
   table,
 }: {
@@ -341,7 +344,11 @@ function ResultTableView({
 }
 
 function mayRetainResult(error: unknown): boolean {
-  return !(error instanceof ApiError && [401, 403, 404].includes(error.status));
+  return !(
+    error instanceof ApiError &&
+    ([401, 403, 404, 410].includes(error.status) ||
+      (error.status === 409 && error.message.includes("Retirada")))
+  );
 }
 
 function displayCell(value: ResultCell | undefined): string {

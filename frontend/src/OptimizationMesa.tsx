@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { MesaInputEditor } from "./MesaInputEditor";
+import { MesaSourcePicker } from "./MesaSourcePicker";
 import { MesaSeriesTable } from "./MesaSeriesTable";
 import { MesaManualCreate } from "./MesaManualSeries";
 import { MesaManualEditor } from "./MesaManualEditor";
@@ -8,7 +9,10 @@ import { MesaExecution } from "./MesaExecution";
 import { MesaHydraulicExecution } from "./MesaHydraulicExecution";
 import { MesaHydraulicAssets } from "./MesaHydraulicAssets";
 import { MesaHistory } from "./MesaHistory";
+import { MesaReplica } from "./MesaReplica";
 import { MesaVariantSelector } from "./MesaVariantSelector";
+import { MesaProductionOutputs } from "./MesaProductionOutputs";
+import { MesaSchedules } from "./MesaSchedules";
 import { MesaVariantParameters } from "./MesaVariantParameters";
 import type { VariantDraft } from "./mesaVariants";
 import { MesaExport } from "./MesaExport";
@@ -351,7 +355,15 @@ function SeriesPanel({
   );
 }
 
-function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
+function MesaContent({
+  data,
+  busy,
+  canSchedule,
+}: {
+  data: Mesa;
+  busy: boolean;
+  canSchedule: boolean;
+}) {
   const variantDraft = useRef<VariantDraft | null>(null);
   const [parameterDirty, setParameterDirty] = useState(false);
   const [chartRange, setChartRange] = useState<ChartRange | null>(() =>
@@ -360,6 +372,7 @@ function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
       : executionChartRange(initialExecutionWindow(data)),
   );
   const [manualCreate, setManualCreate] = useState(false);
+  const [sourcePicker, setSourcePicker] = useState(false);
   const [hydraulicEditor, setHydraulicEditor] = useState(false);
   const hydraulicTrigger = useRef<HTMLButtonElement>(null);
   const [hydraulicRevision, setHydraulicRevision] = useState(0);
@@ -425,15 +438,27 @@ function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
         </Link>
       </nav>
       <div className="mesa-case-execution">
-        <MesaVariantSelector context={context} draft={variantDraft} />
+        <MesaVariantSelector
+          context={context}
+          draft={variantDraft}
+          editing={!!editor || hydraulicEditor || manualCreate}
+        />
         <MesaHistory
           context={context}
-          editing={!!editor || hydraulicEditor || manualCreate}
+          editing={
+            !!editor || hydraulicEditor || manualCreate || parameterDirty
+          }
         />
         <p>
           Caso #{context.case_id} · Variante {context.variant_name} ·{" "}
           {context.model_contract ?? "Modelo no disponible"}
         </p>
+        {context.operating_mode === "production" && context.production && (
+          <>
+            <MesaProductionOutputs key={context.case_id} context={context} />
+            {canSchedule && <MesaSchedules context={context} />}
+          </>
+        )}
         {context.model_contract !== "bess_system_dispatch.v3" && (
           <MesaVariantParameters
             data={data}
@@ -503,6 +528,31 @@ function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
           }}
         />
       )}
+      {sourcePicker && (
+        <MesaSourcePicker
+          context={context}
+          onClose={() => setSourcePicker(false)}
+          onSelect={(entry) => {
+            setSourcePicker(false);
+            setEditor({
+              objectId: entry.object_id,
+              range: chartRange,
+              series: {
+                signal_key: entry.signal_key,
+                name: entry.name,
+                unit: entry.unit,
+                role: "input",
+                editable: true,
+                real_layers: true,
+                input_sources: true,
+                status: "available",
+                message: "",
+                points: [],
+              },
+            });
+          }}
+        />
+      )}
       {hydraulicEditor && (
         <MesaHydraulicAssets
           scenarioId={context.scenario_id}
@@ -535,8 +585,11 @@ function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
               <option value="">Sin ejecución seleccionada</option>
               {data.runs.map((run) => (
                 <option key={run.id} value={run.id}>
-                  Run #{run.id} · {run.model_contract} · Snapshot #
-                  {run.scenario_version_id}
+                  Run #{run.id} · Snapshot #{run.scenario_version_id}
+                  {run.variant_id ? ` · Variante #${run.variant_id}` : ""}
+                  {run.variant_revision_id
+                    ? ` · revisión #${run.variant_revision_id}`
+                    : ""}
                 </option>
               ))}
             </select>
@@ -593,6 +646,10 @@ function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
                   {comparison.data?.references?.map((r) => (
                     <option key={r.id} value={r.id}>
                       Run #{r.id} · Snapshot #{r.scenario_version_id}
+                      {r.variant_id ? ` · Variante #${r.variant_id}` : ""}
+                      {r.variant_revision_id
+                        ? ` · revisión #${r.variant_revision_id}`
+                        : ""}
                     </option>
                   ))}
                 </select>
@@ -604,13 +661,28 @@ function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
       <MesaPreferences
         data={data}
         creationAction={
-          <button
-            type="button"
-            disabled={!!editor || hydraulicEditor || manualCreate}
-            onClick={() => setManualCreate(true)}
-          >
-            Crear serie manual
-          </button>
+          <>
+            <button
+              type="button"
+              disabled={
+                !!editor ||
+                hydraulicEditor ||
+                manualCreate ||
+                sourcePicker ||
+                parameterDirty
+              }
+              onClick={() => setSourcePicker(true)}
+            >
+              Fuentes por entrada
+            </button>
+            <button
+              type="button"
+              disabled={!!editor || hydraulicEditor || manualCreate}
+              onClick={() => setManualCreate(true)}
+            >
+              Crear serie manual
+            </button>
+          </>
         }
         renderSelectionActions={(panels) => {
           if (!comparisonMode || !runId) return null;
@@ -786,7 +858,9 @@ function MesaContent({ data, busy }: { data: Mesa; busy: boolean }) {
   );
 }
 
-export function OptimizationMesaView() {
+export function OptimizationMesaView({
+  canSchedule = false,
+}: { canSchedule?: boolean } = {}) {
   const params = useParams();
   const [search] = useSearchParams();
   const scenarioId = positiveId(params.scenarioId);
@@ -794,6 +868,7 @@ export function OptimizationMesaView() {
   const variantId = positiveId(search.get("variant"));
   const runId = positiveId(search.get("run"));
   const invalidRun = search.has("run") && !runId;
+  const original = positiveId(search.get("reproduce"));
   const rangeStart = search.get("range_start");
   const rangeEnd = search.get("range_end");
   const query = useQuery({
@@ -819,7 +894,7 @@ export function OptimizationMesaView() {
         { signal },
       );
     },
-    enabled: !!(scenarioId && caseId && variantId && !invalidRun),
+    enabled: !!(scenarioId && caseId && variantId && !invalidRun && !original),
     staleTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -838,7 +913,7 @@ export function OptimizationMesaView() {
         <p>Consulta componentes, entradas y resultados con su procedencia.</p>
         <MesaHelp />
       </header>
-      {rangeStart && rangeEnd && (
+      {!original && rangeStart && rangeEnd && (
         <p>
           Período solicitado: {rangeStart} → {rangeEnd} (fin exclusivo)
         </p>
@@ -847,6 +922,13 @@ export function OptimizationMesaView() {
         <p role="alert">
           Selecciona un caso y una variante válidos desde el escenario.
         </p>
+      ) : original ? (
+        <MesaReplica
+          key={`${scenarioId}:${caseId}:${original}`}
+          scenarioId={scenarioId}
+          caseId={caseId}
+          original={original}
+        />
       ) : query.isError ? (
         <div role="alert">
           <p>No se pudo consultar la mesa. {query.error.message}</p>
@@ -860,6 +942,7 @@ export function OptimizationMesaView() {
         <MesaContent
           key={`${scenarioId}:${caseId}:${variantId}`}
           data={query.data}
+          canSchedule={canSchedule}
           busy={query.isFetching}
         />
       )}

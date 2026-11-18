@@ -359,7 +359,7 @@ test("Edición de demanda guarda una revisión y la recupera en tabla y gráfico
   const editor = page.getByRole("dialog", {
     name: "Editar entrada · Demanda medida",
   });
-  await expect(editor).toContainText("copia local");
+  await expect(editor).toContainText("Los ajustes pertenecen a esta variante");
   await editor.getByLabel("Valor del intervalo 2 (MW)").fill("15");
   await expect(editor).toContainText("Cambios pendientes");
   await editor.getByLabel("Motivo del cambio").fill("Corrección de medición");
@@ -453,21 +453,23 @@ test("Conflicto de entrada conserva el borrador y permite comparar la revisión 
     name: "Editar entrada · Demanda medida",
   });
   await editor.getByLabel("Valor del intervalo 2 (MW)").fill("99");
-  const target = `/api/scenarios/${fixture.scenario.id}/mesa/inputs/${fixture.object.id}/load_demand_mw`;
+  const target = `/api/scenarios/${fixture.scenario.id}/mesa/inputs/${fixture.object.id}/load_demand_mw/real-layers`;
   const edit = await (
     await page.request.get(
       `${target}?case_id=${fixture.case.id}&variant_id=${fixture.variant.id}`,
     )
   ).json();
   const csrf = await (await page.request.get("/api/auth/csrf")).json();
-  const saved = await page.request.post(`${target}/revisions`, {
+  const saved = await page.request.post(target, {
     headers: { "X-CSRF-Token": csrf.csrf_token },
     data: {
       case_id: fixture.case.id,
       variant_id: fixture.variant.id,
       expected: edit.expected,
       unit: "MW",
-      points: [edit.series.points[0], { ...edit.series.points[1], value: 15 }],
+      changes: [
+        { start: edit.rows[1].start, end: edit.rows[1].end, value: 15 },
+      ],
       confirm: true,
       reason: "Otra sesión corrigió la entrada",
     },
@@ -476,7 +478,7 @@ test("Conflicto de entrada conserva el borrador y permite comparar la revisión 
   await editor.getByLabel("Motivo del cambio").fill("Mi borrador");
   await editor.getByLabel("Confirmo el alcance de esta edición").check();
   await editor.getByRole("button", { name: /Guardar cambios en/ }).click();
-  await expect(editor.getByRole("alert")).toContainText("La variante cambió");
+  await expect(editor.getByRole("alert")).toContainText("la variante cambió");
   await expect(editor.getByLabel("Valor del intervalo 2 (MW)")).toHaveValue(
     "99",
   );
@@ -1461,7 +1463,7 @@ test("mesa de optimización: carga, error con reintento y caso vacío", async ({
   ).toHaveCount(0);
 });
 
-test("mesa de optimización: un período fuera de cobertura no muestra una curva parcial", async ({
+test("mesa de optimización: conserva mediciones conocidas y muestra ausencia en la tabla", async ({
   page,
 }) => {
   const fixture = await (
@@ -1483,11 +1485,17 @@ test("mesa de optimización: un período fuera de cobertura no muestra una curva
     range_end: "2026-10-20T03:00:00-03:00",
   });
   await page.goto(`/react/scenarios/${fixture.scenario.id}/mesa?${search}`);
-  await expect(page.getByRole("status")).toContainText(
-    "Sin cobertura completa",
-  );
   await expect(
     page.getByRole("img", { name: "Demanda medida · MW" }),
   ).toHaveCount(1);
-  await expect(page.locator(".mesa-chart polyline")).toHaveCount(0);
+  await expect(page.locator(".mesa-chart polyline")).toHaveCount(1);
+  const panel = page.getByRole("region", {
+    name: "Demanda · Demanda Norte",
+    exact: true,
+  });
+  await panel.getByRole("button", { name: "Tabla", exact: true }).click();
+  await expect(panel.locator("tbody tr")).toHaveCount(3);
+  await expect(
+    panel.locator("tbody tr").last().getByRole("cell").last(),
+  ).toHaveText("—");
 });

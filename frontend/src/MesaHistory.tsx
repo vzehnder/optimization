@@ -23,6 +23,13 @@ const statuses: Record<string, string> = {
   failed: "Fallida",
   cancelled: "Cancelada",
 };
+const dispatchLabels: Record<string, string> = {
+  retired:
+    "Despacho histórico retirado. Reproduce la corrida para recalcular sus resultados.",
+  removing: "Retirada del despacho histórico en curso.",
+  available: "Despacho histórico disponible",
+  unavailable: "Sin despacho histórico disponible",
+};
 const fieldNames: Record<string, string> = {
   base_scenario_version_id: "Base de la red",
   base_model: "Base del modelo",
@@ -49,8 +56,8 @@ export function MesaHistory({
   context: Context;
   editing: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   const [search, setSearch] = useSearchParams();
+  const [open, setOpen] = useState(search.get("history") === "open");
   const history = useQuery({
     queryKey: [
       "mesa-history",
@@ -70,6 +77,7 @@ export function MesaHistory({
   return (
     <details
       className="mesa-history"
+      open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>Historial de ejecuciones</summary>
@@ -132,10 +140,56 @@ export function MesaHistory({
                           <br />
                           {run.source_scenario_version_id
                             ? `Versión fuente #${run.source_scenario_version_id}`
-                            : `Variante #${run.variant_id}`}
+                            : !run.production_history &&
+                              `Variante #${run.variant_id}`}
+                          {run.production_history && (
+                            <p>
+                              Variante #{run.variant_id} ·{" "}
+                              {run.variant_revision_id
+                                ? `Revisión #${run.variant_revision_id}`
+                                : "Revisión sin registrar"}
+                            </p>
+                          )}
                         </td>
                         <td>
-                          {run.status === "succeeded" ? (
+                          {run.production_history && (
+                            <>
+                              <p>
+                                {run.production_history.current_intervals} de{" "}
+                                {run.production_history.total_intervals}{" "}
+                                intervalos vigentes.
+                              </p>
+                              <p>
+                                {
+                                  dispatchLabels[
+                                    run.production_history.dispatch_status
+                                  ]
+                                }
+                              </p>
+                              {run.production_history.retention_detail && (
+                                <p>{run.production_history.retention_detail}</p>
+                              )}
+                              <p>
+                                {run.production_history.reason ??
+                                  "Disponible para reproducir"}
+                              </p>
+                              <button
+                                type="button"
+                                disabled={editing}
+                                onClick={() => {
+                                  const next = new URLSearchParams(search);
+                                  next.set("reproduce", String(run.id));
+                                  setSearch(next);
+                                }}
+                              >
+                                Inspeccionar snapshot de corrida #{run.id}
+                              </button>
+                            </>
+                          )}
+                          {run.status === "succeeded" &&
+                          (!run.production_history ||
+                            run.production_history.dispatch_status ===
+                              "available") ? (
                             <button
                               type="button"
                               disabled={editing}
@@ -150,6 +204,7 @@ export function MesaHistory({
                               Consultar
                             </button>
                           ) : (
+                            !run.production_history &&
                             "Sin resultados disponibles"
                           )}
                         </td>
@@ -161,7 +216,7 @@ export function MesaHistory({
             ))
           )}
           {!!history.data?.revisions?.length && (
-            <h3>Revisiones de esta variante</h3>
+            <h2>Revisiones de esta variante</h2>
           )}
           {(history.data?.revisions as RevisionHistory[] | undefined)?.map(
             (revision) => (
@@ -266,7 +321,13 @@ export function MesaHistory({
                               next.delete("reference");
                               setSearch(next);
                             }}
-                            disabled={editing || run.status !== "succeeded"}
+                            disabled={
+                              editing ||
+                              run.status !== "succeeded" ||
+                              (!!run.production_history &&
+                                run.production_history.dispatch_status !==
+                                  "available")
+                            }
                           >
                             Abrir corrida #{run.id}
                           </button>

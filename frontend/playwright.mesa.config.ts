@@ -3,6 +3,14 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "./e2e",
   testMatch: [
+    "mesa-schedules.spec.ts",
+    "mesa-operational-comparison.spec.ts",
+    "mesa-production-outputs.spec.ts",
+    "mesa-analysis-variants.spec.ts",
+    "mesa-initial-states.spec.ts",
+    "mesa-input-sources.spec.ts",
+    "mesa-real-layers.spec.ts",
+    "mesa-modes.spec.ts",
     "mesa-variants.spec.ts",
     "mesa-acceptance.spec.ts",
     "optimization-mesa.spec.ts",

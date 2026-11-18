@@ -13,6 +13,8 @@ vi.mock("./api/client", () => ({
 
 it("requests sources for the active variant and isolates their cached options when switching", async () => {
   vi.mocked(requestJson).mockImplementation(async (path) => {
+    if (path.includes("/initial-states?"))
+      return { expected: "states", items: [] };
     const second =
       path.includes("variant_id=763") || path.includes("/variants/763?");
     const source = second ? 82 : 79;

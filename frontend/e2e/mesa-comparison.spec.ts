@@ -187,6 +187,16 @@ test("Cuatro paneles de comparación mantienen sus orígenes visibles a 1440 px"
     for (const chart of await panel.getByRole("img").all()) {
       expect((await chart.boundingBox())!.height).toBeGreaterThanOrEqual(80);
     }
+    const legend = panel.locator(".mesa-chart-legend");
+    if (await legend.count()) {
+      const legendBox = (await legend.boundingBox())!;
+      const detailsBox = (await panel
+        .locator(".mesa-series-details")
+        .boundingBox())!;
+      expect(legendBox.y + legendBox.height).toBeLessThanOrEqual(
+        detailsBox.y + 1,
+      );
+    }
   }
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.screenshot({

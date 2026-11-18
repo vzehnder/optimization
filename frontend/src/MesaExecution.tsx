@@ -10,6 +10,7 @@ import type { components } from "./api/schema";
 import { RunProgressPanel } from "./RunProgress";
 import { CancelRunButton } from "./CancelRunButton";
 import { RunTimeoutField } from "./RunTimeoutField";
+import { MesaInitialStates } from "./MesaInitialStates";
 import { useMesaRunResults } from "./useMesaRunResults";
 import {
   executionChartRange,
@@ -57,11 +58,19 @@ export function MesaExecution({
   onRangeChange: (range: ChartRange | null) => void;
 }) {
   const context = data.context;
+  const production =
+    context.operating_mode === "production" ? context.production : null;
   const [form, setForm] = useState<Preparation>(() => ({
     case_id: context.case_id,
     variant_id: context.variant_id,
     timeout_seconds: 300,
     ...initialExecutionWindow(data),
+    ...(production
+      ? {
+          timezone: production.timezone,
+          resolution_hours: production.resolution_hours,
+        }
+      : {}),
   }));
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [pending, setPending] = useState(false);
@@ -215,6 +224,7 @@ export function MesaExecution({
                   Zona horaria de ejecución
                   <input
                     required
+                    disabled={!!production}
                     value={form.timezone}
                     onChange={(e) => change("timezone", e.target.value)}
                   />
@@ -223,6 +233,7 @@ export function MesaExecution({
                   Resolución de ejecución (horas)
                   <input
                     type="number"
+                    disabled={!!production}
                     min="0.000001"
                     step="any"
                     required
@@ -237,6 +248,13 @@ export function MesaExecution({
                   onChange={(value) => change("timeout_seconds", value)}
                 />
               </fieldset>
+              <MesaInitialStates
+                context={context}
+                at={form.range_start}
+                timezone={form.timezone}
+                disabled={pending || editing || active}
+                onChange={() => setPrepared(null)}
+              />
               <p>
                 Intervalo [inicio, fin): el fin queda excluido. La zona y
                 resolución deben coincidir con las entradas; no se remuestrea.{" "}

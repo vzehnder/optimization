@@ -12,7 +12,13 @@ export function initialExecutionWindow(
 ) {
   const source = data.components
     .flatMap((c) => [c.series, ...(c.additional_series ?? [])])
-    .find((s) => s.role === "input" && s.points?.length);
+    .find(
+      (s) =>
+        s.role === "input" && (s.real_layer_rows?.length || s.points?.length),
+    );
+  const intervals = source?.real_layers
+    ? source.real_layer_rows
+    : source?.points;
   let timezone = source?.timezone ?? "UTC";
   try {
     new Intl.DateTimeFormat("en", { timeZone: timezone }).format(0);
@@ -38,12 +44,11 @@ export function initialExecutionWindow(
     return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
   };
   return {
-    range_start: inputDate(source?.points?.[0]?.start),
-    range_end: inputDate(source?.points?.at(-1)?.end),
+    range_start: inputDate(intervals?.[0]?.start),
+    range_end: inputDate(intervals?.at(-1)?.end),
     timezone,
-    resolution_hours: source?.points?.[0]
-      ? (Date.parse(source.points[0].end) -
-          Date.parse(source.points[0].start)) /
+    resolution_hours: intervals?.[0]
+      ? (Date.parse(intervals[0].end) - Date.parse(intervals[0].start)) /
         3600000
       : 1,
   };

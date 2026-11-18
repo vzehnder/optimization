@@ -466,7 +466,7 @@ function AuthenticatedRoutes({
         />
         <Route
           path="scenarios/:scenarioId/mesa"
-          element={<OptimizationMesaView />}
+          element={<OptimizationMesaView canSchedule={user.role === "admin"} />}
         />
         <Route
           path="scenarios/:scenarioId/draft"
