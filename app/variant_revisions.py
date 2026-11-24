@@ -184,21 +184,27 @@ def capture_bindings(store, scenario_id, variant_id):
     return sorted(references, key=lambda r: (r["signal_key"], r.get("entity_type") or "", r.get("entity_id") or ""))
 
 
-def ensure_revision(store, scenario_id, variant_id):
+def ensure_revision(store, scenario_id, variant_id, *, require_model=False):
     with store._lock, store._run_materialization_transaction():
         store._get_case_for_schedule(scenario_id=scenario_id, case_input_variant_id=variant_id)
         store._lock_canonical_run_inputs(variant_id=variant_id)
         revision = current(store, variant_id)
-        if revision:
+        if revision and (not require_model or revision["configuration"].get("base_model") is not None
+                         or revision["configuration"]["base_scenario_version_id"] is not None):
             return revision
         base = None
-        if not store.read_hydraulic_case_inventory(scenario_id):
-            from app.draft_editor import DraftGenerationError
+        hydraulic = store.read_hydraulic_case_inventory(scenario_id)
+        if require_model or not hydraulic:
             try:
-                base = store._generate_base_system_case_for_variant(scenario_id)
-            except (KeyError, ValueError, DraftGenerationError):
-                pass  # A new variant may still be awaiting its model.
+                base = (store._generate_base_system_case_from_hydraulic_diagram(scenario_id) if hydraulic
+                        else store._generate_base_system_case_for_variant(scenario_id))
+            except (KeyError, ValueError) as exc:
+                if require_model:
+                    raise ValueError("Guarda un modelo válido en el escenario para descargar su plantilla.") from exc
         variant = store.get_case_input_variant(variant_id)
+        if revision:
+            return _record(store, variant_id, {**revision["configuration"], "base_model": base},
+                           "system:initial-model", revision)
         return _record(store, variant_id, {"base_scenario_version_id": None, "base_model": base,
             "parameters": {}, "series_references": capture_bindings(store, scenario_id, variant_id)}, variant["updated_by"])
 

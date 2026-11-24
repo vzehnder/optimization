@@ -2265,6 +2265,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scenarios/{scenario_id}/case/variants/{variant_id}/excel-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Context */
+        get: operations["context_api_scenarios__scenario_id__case_variants__variant_id__excel_template_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/case/variants/{variant_id}/excel-template/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download */
+        get: operations["download_api_scenarios__scenario_id__case_variants__variant_id__excel_template_download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scenarios/{scenario_id}/case/variants/{variant_id}/run": {
         parameters: {
             query?: never;
@@ -7150,6 +7184,21 @@ export interface components {
             parameters?: {
                 [key: string]: unknown;
             };
+        };
+        /** VariantTemplateContext */
+        VariantTemplateContext: {
+            /** Revision Id */
+            revision_id: number;
+            /** Scenario Id */
+            scenario_id: number;
+            /** Scenario Name */
+            scenario_name: string;
+            /** Timezone */
+            timezone: string;
+            /** Variant Id */
+            variant_id: number;
+            /** Variant Name */
+            variant_name: string;
         };
     };
     responses: never;
@@ -12350,6 +12399,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    context_api_scenarios__scenario_id__case_variants__variant_id__excel_template_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+                variant_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantTemplateContext"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_api_scenarios__scenario_id__case_variants__variant_id__excel_template_download_get: {
+        parameters: {
+            query: {
+                revision_id: number;
+                start_date: string;
+                end_date: string;
+                resolution_minutes: number;
+            };
+            header?: never;
+            path: {
+                scenario_id: number;
+                variant_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
             /** @description Validation Error */

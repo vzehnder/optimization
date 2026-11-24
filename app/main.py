@@ -1490,6 +1490,8 @@ def create_app(
     register_mesa_schedule_routes(app, analyst_store, require_admin_user, current_user_email, service)
     from app.variant_revisions import register_routes as register_variant_revision_routes
     register_variant_revision_routes(app, analyst_store)
+    from app.mesa_variant_template import register_routes as register_variant_template_routes
+    register_variant_template_routes(app, analyst_store)
     from app.mesa_modes import register_routes as register_mesa_mode_routes
     register_mesa_mode_routes(app, analyst_store)
     register_mesa_manual_routes(app, analyst_store)
