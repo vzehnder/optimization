@@ -14,11 +14,18 @@ export function initialExecutionWindow(
     .flatMap((c) => [c.series, ...(c.additional_series ?? [])])
     .find(
       (s) =>
-        s.role === "input" && (s.real_layer_rows?.length || s.points?.length),
+        s.role === "input" &&
+        (s.real_layer_rows?.length ||
+          s.points?.length ||
+          s.missing_intervals?.length),
     );
-  const intervals = source?.real_layers
-    ? source.real_layer_rows
-    : source?.points;
+  const samples = source?.real_layers ? source.real_layer_rows : source?.points;
+  const missing = source?.missing_intervals;
+  const intervals = missing?.length
+    ? [samples?.[0], samples?.at(-1), missing[0], missing.at(-1)]
+        .filter((p) => p !== undefined)
+        .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+    : samples;
   let timezone = source?.timezone ?? "UTC";
   try {
     new Intl.DateTimeFormat("en", { timeZone: timezone }).format(0);

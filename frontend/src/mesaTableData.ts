@@ -32,7 +32,13 @@ export function mesaTableRows(series: TableSeries[], range: ChartRange | null) {
           end: row.end,
           value: row.effective,
         }))
-      : (column.points ?? []);
+      : [
+          ...(column.points ?? []),
+          ...(column.missing_intervals ?? []).map((interval) => ({
+            ...interval,
+            value: null,
+          })),
+        ];
     for (const point of points) {
       if (!inTableRange(point, range)) continue;
       const key = intervalKey(point);

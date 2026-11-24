@@ -9504,6 +9504,20 @@ function CaseInputVariantPanel({
     retry: false,
   });
 
+  function selectCreatedVariant(variantId: number) {
+    setSelectedVariantPreference(variantId);
+    persistInputVariantId(scenarioId, variantId);
+    const nextParams = new URLSearchParams(variantParams);
+    nextParams.set("variant", String(variantId));
+    setVariantParams(nextParams);
+    void queryClient.invalidateQueries({
+      queryKey: caseInputVariantsQueryKey(scenarioId),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ["mesa-variants", scenarioId],
+    });
+  }
+
   const cloneMutation = useMutation({
     mutationFn: async () => {
       if (!activeVariant) throw new Error("No hay una variante activa.");
@@ -9516,14 +9530,7 @@ function CaseInputVariantPanel({
       setCloneName("");
       setCloneError("");
       setRuleRemap(undefined);
-      setSelectedVariantPreference(variant.id);
-      persistInputVariantId(scenarioId, variant.id);
-      const nextParams = new URLSearchParams(variantParams);
-      nextParams.set("variant", String(variant.id));
-      setVariantParams(nextParams);
-      void queryClient.invalidateQueries({
-        queryKey: caseInputVariantsQueryKey(scenarioId),
-      });
+      selectCreatedVariant(variant.id);
     },
     onError: (mutationError) => {
       const detail =
@@ -9720,6 +9727,8 @@ function CaseInputVariantPanel({
         key={`excel-${activeVariant.id}`}
         scenarioId={scenarioId}
         variantId={activeVariant.id}
+        variants={variantQuery.data.variants.map((entry) => entry.variant)}
+        onImported={selectCreatedVariant}
         onRevision={(revisionId) => {
           if (activeVariant.current_revision_id !== revisionId)
             void variantQuery.refetch();

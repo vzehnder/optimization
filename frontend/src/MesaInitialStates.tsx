@@ -11,9 +11,11 @@ type State = components["schemas"]["InitialState"];
 const origin = (state: State) =>
   state.provenance === "manual"
     ? "Ajuste manual"
-    : state.provenance === "original"
-      ? "Medición original"
-      : "Sin dato";
+    : state.provenance === "excel"
+      ? "Variante Excel"
+      : state.provenance === "original"
+        ? "Medición original"
+        : "Sin dato";
 const value = (v: number | null | undefined, unit: string) =>
   v == null ? "Sin dato" : `${v} ${unit}`;
 

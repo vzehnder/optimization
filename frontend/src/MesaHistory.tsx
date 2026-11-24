@@ -138,11 +138,9 @@ export function MesaHistory({
                           <br />
                           {run.model_contract}
                           <br />
-                          {run.source_scenario_version_id
-                            ? `Versión fuente #${run.source_scenario_version_id}`
-                            : !run.production_history &&
-                              `Variante #${run.variant_id}`}
-                          {run.production_history && (
+                          {run.source_scenario_version_id &&
+                            `Versión fuente #${run.source_scenario_version_id}`}
+                          {run.variant_id && (
                             <p>
                               Variante #{run.variant_id} ·{" "}
                               {run.variant_revision_id

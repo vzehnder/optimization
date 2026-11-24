@@ -1,20 +1,100 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { requestDownload, requestJson } from "./api/client";
+import { getCsrfToken, requestDownload, requestJson } from "./api/client";
 import type { components } from "./api/schema";
 
 type TemplateContext = components["schemas"]["VariantTemplateContext"];
 
+function ImportVariantForm({
+  scenarioId,
+  onImported,
+}: {
+  scenarioId: number;
+  onImported: (variantId: number) => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const key = useRef<string | null>(null);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function upload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const body = new FormData(event.currentTarget);
+    const controller = new AbortController();
+    request.current = controller;
+    key.current ??= crypto.randomUUID();
+    setPending(true);
+    setError("");
+    try {
+      const result = await requestJson<
+        components["schemas"]["VariantImportResult"]
+      >(`/api/scenarios/${scenarioId}/case/variants/import-excel`, {
+        method: "POST",
+        body,
+        signal: controller.signal,
+        headers: {
+          "Idempotency-Key": key.current,
+          "X-CSRF-Token": await getCsrfToken(),
+        },
+      });
+      if (!controller.signal.aborted) onImported(result.variant_id);
+    } catch (cause) {
+      if (!controller.signal.aborted)
+        setError(cause instanceof Error ? cause.message : "Error de conexión.");
+    } finally {
+      if (!controller.signal.aborted) setPending(false);
+    }
+  }
+
+  return (
+    <form
+      aria-label="Importar variante de análisis"
+      onSubmit={upload}
+      onChange={() => {
+        key.current = null;
+        setError("");
+      }}
+    >
+      <fieldset disabled={pending}>
+        <legend>Importar variante de análisis</legend>
+        <div className="field-row">
+          <label>
+            Nombre de la variante{" "}
+            <input name="display_name" required maxLength={160} />
+          </label>
+          <label>
+            Archivo Excel{" "}
+            <input name="file" type="file" accept=".xlsx" required />
+          </label>
+          <button type="submit">
+            {pending ? "Importando…" : "Crear variante de análisis"}
+          </button>
+        </div>
+      </fieldset>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}
+
 export function MesaVariantTemplate({
   scenarioId,
   variantId,
+  variants,
   onRevision,
+  onImported,
 }: {
   scenarioId: number;
   variantId: number;
+  variants: { id: number; display_name: string }[];
   onRevision: (revisionId: number) => void;
+  onImported: (variantId: number) => void;
 }) {
-  const path = `/api/scenarios/${scenarioId}/case/variants/${variantId}/excel-template`;
+  const [copy, setCopy] = useState(false);
+  const [origin, setOrigin] = useState(variantId);
+  const referenceId = copy ? origin : variantId;
+  const path = `/api/scenarios/${scenarioId}/case/variants/${referenceId}/excel-template`;
   const [open, setOpen] = useState(false);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -27,7 +107,7 @@ export function MesaVariantTemplate({
     queryKey: [path],
     queryFn: async ({ signal }) => {
       const data = await requestJson<TemplateContext>(path, { signal });
-      onRevision(data.revision_id);
+      if (referenceId === variantId) onRevision(data.revision_id);
       return data;
     },
     enabled: open,
@@ -49,6 +129,7 @@ export function MesaVariantTemplate({
         end_date: end,
         resolution_minutes: minutes,
       });
+      if (copy) query.set("prefill", "true");
       const file = await requestDownload(`${path}/download?${query}`, {
         signal: controller.signal,
       });
@@ -89,10 +170,33 @@ export function MesaVariantTemplate({
           <div className="field-row">
             <label>
               Tipo de plantilla{" "}
-              <select>
-                <option>Plantilla limpia</option>
+              <select
+                value={copy ? "copy" : "clean"}
+                onChange={(event) => setCopy(event.target.value === "copy")}
+                disabled={pending}
+              >
+                <option value="clean">Plantilla limpia</option>
+                <option value="copy">
+                  Copiar desde una variante del escenario
+                </option>
               </select>
             </label>
+            {copy && (
+              <label>
+                Variante de origen{" "}
+                <select
+                  value={origin}
+                  onChange={(event) => setOrigin(Number(event.target.value))}
+                  disabled={pending}
+                >
+                  {variants.map((variant) => (
+                    <option key={variant.id} value={variant.id}>
+                      {variant.display_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label>
               Fecha de inicio{" "}
               <input
@@ -139,6 +243,9 @@ export function MesaVariantTemplate({
           )}
           {error && <p role="alert">{error}</p>}
         </form>
+      )}
+      {open && (
+        <ImportVariantForm scenarioId={scenarioId} onImported={onImported} />
       )}
     </div>
   );
