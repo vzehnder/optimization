@@ -5,6 +5,7 @@ import { HydraulicReachBehavior } from "./HydraulicReachBehavior";
 import { HydraulicTravelTime } from "./HydraulicTravelTime";
 import { HydraulicConnectionHandle } from "./HydraulicConnectionHandle";
 import { HydraulicSimulationForm } from "./hydro/HydraulicSimulationForm";
+import { MesaVariantTemplate } from "./MesaVariantTemplate";
 import { RunProgressPanel } from "./RunProgress";
 import { CancelRunButton } from "./CancelRunButton";
 import {
@@ -9715,6 +9716,15 @@ function CaseInputVariantPanel({
           </button>
         </div>
       </details>
+      <MesaVariantTemplate
+        key={`excel-${activeVariant.id}`}
+        scenarioId={scenarioId}
+        variantId={activeVariant.id}
+        onRevision={(revisionId) => {
+          if (activeVariant.current_revision_id !== revisionId)
+            void variantQuery.refetch();
+        }}
+      />
       <CaseInputVariantBindingEditor
         key={activeVariant.id}
         scenarioId={scenarioId}
