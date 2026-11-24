@@ -80,9 +80,12 @@ class MesaContext(BaseModel):
     production: ProductionConfiguration | None = None
 
 
-class MesaPoint(BaseModel):
+class MesaInterval(BaseModel):
     start: str
     end: str
+
+
+class MesaPoint(MesaInterval):
     value: float
 
 
@@ -111,6 +114,7 @@ class MesaSeries(BaseModel):
     scenario_version_id: int | None = None
     source: str | None = None
     points: list[MesaPoint] = Field(default_factory=list)
+    missing_intervals: list[MesaInterval] | None = None
 
 
 class MesaParameter(BaseModel):
@@ -329,6 +333,14 @@ def _hydraulic_input(store, item, project_id, range_start, range_end, *, obj, bi
             range_end or (catalog["periods"][-1]["timestamp_end"] if catalog["periods"] else None))
     if not source or not allow_diagram:
         return series
+    diagram = diagram_flow_series(store, project_id, source)
+    if range_start and not diagram["timezone"] and any(datetime.fromisoformat(p["start"]).tzinfo is None
+                                                        for p in diagram["points"]):
+        return {**series, "status": "unavailable", "message": "La fuente no registra zona horaria para consultar por instantes."}
+    return _cover_series({**series, **diagram}, range_start, range_end)
+
+
+def diagram_flow_series(store, project_id, source):
     kind = source["origin"]["kind"]
     catalog = (store.get_hydraulic_time_series_set(project_id, source["time_series_set_id"])
                if kind == "hydraulic_legacy" else store.get_time_series_set(project_id, source["time_series_set_id"]))
@@ -338,14 +350,12 @@ def _hydraulic_input(store, item, project_id, range_start, range_end, *, obj, bi
         start = datetime.fromisoformat(row["timestamp"])
         if start.tzinfo is None and zone:
             start = start.replace(tzinfo=ZoneInfo(zone))
-        if start.tzinfo is None and range_start:
-            return {**series, "status": "unavailable", "message": "La fuente no registra zona horaria para consultar por instantes."}
         duration = timedelta(hours=row["duration_hours"])
         end = ((start.astimezone(timezone.utc) + duration).astimezone(start.tzinfo) if start.tzinfo else start + duration)
         points.append({"start": start.isoformat(), "end": end.isoformat(), "value": row["value_m3s"]})
-    return _cover_series({**series, "status": "available", "message": "", "points": points,
-                          "timezone": zone, "source": kind, "time_series_set_id": source["time_series_set_id"],
-                          "revision_number": source["version_number"], "content_hash": catalog.get("content_hash")}, range_start, range_end)
+    return {"status": "available", "message": "", "points": points,
+            "timezone": zone, "source": kind, "time_series_set_id": source["time_series_set_id"],
+            "revision_number": source["version_number"], "content_hash": catalog.get("content_hash")}
 
 
 def _hydraulic_output(series, *, item, column, selected, snapshot, table, range_start, range_end):
@@ -531,11 +541,19 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
         start, end = datetime.fromisoformat(range_start), datetime.fromisoformat(range_end)
         if start.tzinfo is None or end.tzinfo is None or start >= end:
             raise ValueError("El período debe tener inicio anterior al fin e incluir zona horaria.")
-    preparation = store.read_input_variant_preparation(scenario_id=scenario_id, variant_id=variant_id)
     hydraulic_items = store.read_hydraulic_case_inventory(scenario_id)
     config = variant_revision["configuration"]
-    if config["base_scenario_version_id"]:
-        effective = model_for_revision(store, variant_revision)
+    excel_inputs = config.get("excel_inputs")
+    effective = model_for_revision(store, variant_revision) if config.get("base_model") or config["base_scenario_version_id"] else None
+    if excel_inputs:
+        preparation = {"binding_mode": "excel", "model_contract": effective["schema_version"],
+                       "model_components": effective.get("nodes", []), "required_signals": [
+                           {**column, "linkable_object_id": column["object_id"]} for column in excel_inputs["columns"]]}
+        if effective["schema_version"] != "bess_system_dispatch.v3":
+            hydraulic_items = []
+    else:
+        preparation = store.read_input_variant_preparation(scenario_id=scenario_id, variant_id=variant_id)
+    if config["base_scenario_version_id"] or excel_inputs:
         if effective.get("schema_version") == "bess_system_dispatch.v3":
             from app.variant_preparation import hydraulic_inventory
             hydraulic_items = hydraulic_inventory(store, scenario_id, variant_revision, hydraulic_items)
@@ -686,9 +704,7 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
         for series in [component["series"], *component.get("additional_series", [])]:
             series["editable"] = bool(series.get("role", "input") == "input" and series.get("revision_id")
                                       and series.get("binding_state") == "valid_current" and series["status"] == "available")
-    config = variant_revision["configuration"]
-    if config.get("base_model") or config.get("base_scenario_version_id"):
-        effective = model_for_revision(store, variant_revision)
+    if effective:
         parameters_by_entity = {n["id"]: n for n in effective.get("nodes", [])}
         parameters_by_entity.update({n["id"]: n.get("reservoir", n) for n in effective.get("hydraulic_network", {}).get("nodes", [])})
         for component in components:
@@ -722,6 +738,9 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
     from app.mesa_real_layers import project_layers
     project_layers(store, components, scenario_id=scenario_id, case_id=case_id,
                    variant_id=variant_id, revision=variant_revision, range_start=range_start, range_end=range_end)
+    if excel_inputs and not selected:
+        from app.mesa_variant_template import project_excel_inputs
+        project_excel_inputs(store, components, excel_inputs, range_start, range_end)
     return {
         "context": {"project_id": project["id"], "project_name": project["name"],
                     "scenario_id": scenario_id, "scenario_name": scenario["name"],

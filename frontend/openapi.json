@@ -23,6 +23,26 @@
         "title": "AuthSessionResponse",
         "type": "object"
       },
+      "Body_import_excel_api_scenarios__scenario_id__case_variants_import_excel_post": {
+        "properties": {
+          "display_name": {
+            "maxLength": 160,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "display_name"
+        ],
+        "title": "Body_import_excel_api_scenarios__scenario_id__case_variants_import_excel_post",
+        "type": "object"
+      },
       "Body_import_prices_api_scenarios__scenario_id__hydraulic_simulation_prices_post": {
         "properties": {
           "data_kind": {
@@ -4936,6 +4956,24 @@
         "title": "MesaHydraulicSources",
         "type": "object"
       },
+      "MesaInterval": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "MesaInterval",
+        "type": "object"
+      },
       "MesaManualBinding": {
         "additionalProperties": false,
         "properties": {
@@ -5716,6 +5754,20 @@
             "default": "",
             "title": "Message",
             "type": "string"
+          },
+          "missing_intervals": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MesaInterval"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Intervals"
           },
           "name": {
             "default": "Demanda",
@@ -9928,6 +9980,24 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VariantImportResult": {
+        "properties": {
+          "revision_id": {
+            "title": "Revision Id",
+            "type": "integer"
+          },
+          "variant_id": {
+            "title": "Variant Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "variant_id",
+          "revision_id"
+        ],
+        "title": "VariantImportResult",
         "type": "object"
       },
       "VariantSaveRequest": {
@@ -17886,6 +17956,66 @@
         "summary": "Create Case Input Variant"
       }
     },
+    "/api/scenarios/{scenario_id}/case/variants/import-excel": {
+      "post": {
+        "operationId": "import_excel_api_scenarios__scenario_id__case_variants_import_excel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 160,
+              "minLength": 1,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_excel_api_scenarios__scenario_id__case_variants_import_excel_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariantImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Excel"
+      }
+    },
     "/api/scenarios/{scenario_id}/case/variants/{variant_id}": {
       "patch": {
         "operationId": "update_case_input_variant_api_scenarios__scenario_id__case_variants__variant_id__patch",
@@ -18161,6 +18291,16 @@
               "exclusiveMinimum": 0,
               "title": "Resolution Minutes",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "prefill",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Prefill",
+              "type": "boolean"
             }
           }
         ],

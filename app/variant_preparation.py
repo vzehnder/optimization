@@ -4,6 +4,7 @@ from datetime import timedelta
 import math
 
 from app.hydraulic_simulation import _instant, _resample
+from app.mesa_excel_inputs import ExcelInputs, SHEET_NAMES, configured_hydraulic_flows
 from app.input_variants import canonical_variant_periods, materialize_variant_time_series, resolve_bound_signal_series
 from app.required_signals import discover_required_signals, evaluate_variant_completeness, MissingRequiredSignalsError
 from app.variant_revisions import VariantRevisionConflict, model_for_revision, fingerprint
@@ -46,10 +47,45 @@ def source_for_reference(store, scenario_id, variant_id, ref):
     return source, provenance
 
 
+def electrical_excel_periods(excel, document, start, end, zone, resolution):
+    if zone != excel.zone.key:
+        raise ValueError(f"La zona de las entradas del Excel es {excel.zone.key}.")
+    lower, upper = _instant(start), _instant(end)
+    if (resolution != excel.step.total_seconds() / 3600 or (lower - excel.start) % excel.step
+            or (upper - lower) % excel.step):
+        raise ValueError("El período y la resolución deben coincidir con los intervalos de la plantilla.")
+    resolved, provenance = {}, []
+    # Electrical v1/v2 use one market price per direction across all grid connections.
+    first_grid = {}
+    separate = any(kind == "grid" and signal in {"import_price_usd_per_mwh", "export_price_usd_per_mwh"}
+                   for kind, _, signal in excel.columns)
+    for req in discover_required_signals(document, separate_grid_prices=separate):
+        kind, entity, signal = req.entity_type, req.entity_id, req.signal_key
+        rows = excel.rows(kind, entity, signal, lower, upper)
+        provenance.append(excel.lineage(kind, entity, signal))
+        if kind == "grid" and signal in first_grid:
+            other = first_grid[signal]
+            for row, saved in zip(rows, resolved[(signal, kind, other)], strict=True):
+                if row["value"] != saved[signal]:
+                    at = _instant(row["timestamp"]).astimezone(excel.zone).isoformat()
+                    raise ValueError(f"{SHEET_NAMES[signal]} difiere entre {other} y {entity} en {at} "
+                                     f"({zone}). El modelo eléctrico requiere un precio común por intervalo.")
+            continue
+        if kind == "grid":
+            first_grid[signal] = entity
+        resolved[(signal, kind, entity)] = [
+            {"timestamp": row["timestamp"], "duration_hours": resolution, signal: row["value"]} for row in rows]
+    return materialize_variant_time_series(resolved), provenance
+
+
 def electrical_document(store, scenario_id, variant_id, revision, start, end, zone, resolution):
     from app.mesa_modes import operating_mode
     production = operating_mode(store, store.get_case_input_variant(variant_id)["case_id"], variant_id) == "production"
     document = model_for_revision(store, revision)
+    if dataset := revision["configuration"].get("excel_inputs"):
+        document["time_series"], provenance = electrical_excel_periods(
+            ExcelInputs(store, dataset), document, start, end, zone, resolution)
+        return document, provenance
     refs = revision["configuration"]["series_references"]
     required = discover_required_signals(document, separate_grid_prices=any(r["mode"] == "canonical" for r in refs))
     missing = [status for status in evaluate_variant_completeness(required, refs) if not status.bound]
@@ -90,10 +126,21 @@ def hydraulic_document(store, scenario_id, variant_id, revision, payload):
     provenance, seen = [], set()
     plants = {p["id"] for p in document["hydraulic_network"].get("plants", [])
               if not p.get("non_modeled", False) and p.get("units")}
-    price_refs = [r for r in revision["configuration"]["series_references"]
-                  if r["signal_key"] in {"price_usd_per_mwh", "export_price_usd_per_mwh"}]
+    required = {(field, entity) for field in ("natural_inflow_m3s", "minimum_flow_m3s")
+        for p in document["time_series"] for entity in p.get(field, {})}
+    references = revision["configuration"]["series_references"]
+    dataset = revision["configuration"].get("excel_inputs")
+    if dataset:
+        excel = ExcelInputs(store, dataset)
+        targets = {(r.entity_type, r.entity_id, r.signal_key) for r in discover_required_signals(document)}
+        targets.update(configured_hydraulic_flows(document, dataset["columns"]))
+        for field, entity in required:
+            targets.add(("hydraulic_node" if field == "natural_inflow_m3s" else "hydraulic_reach", entity, field))
+        references = [{"mode": "excel", "entity_type": kind, "entity_id": entity, "signal_key": signal}
+                      for kind, entity, signal in sorted(targets)]
+    price_refs = [r for r in references if r["signal_key"] in {"price_usd_per_mwh", "export_price_usd_per_mwh"}]
     scoped_prices = not price_refs or any(r.get("entity_type") == "hydraulic_plant" for r in price_refs)
-    for ref in revision["configuration"]["series_references"]:
+    for ref in references:
         key, entity = ref["signal_key"], ref.get("entity_id")
         if key in {"price_usd_per_mwh", "export_price_usd_per_mwh"}:
             if objective != "market_value":
@@ -117,7 +164,10 @@ def hydraulic_document(store, scenario_id, variant_id, revision, payload):
         if identity in seen:
             raise ValueError(f"Entrada {entity or 'sistema'} / {key}: hay más de un vínculo para la señal.")
         seen.add(identity)
-        if ref["mode"] == "inherit":
+        if ref["mode"] == "excel":
+            rows = excel.rows(ref["entity_type"], entity, key, start, end)
+            lineage = excel.lineage(ref["entity_type"], entity, key)
+        elif ref["mode"] == "inherit":
             try:
                 rows = [{**p, "value": inherited_value(p, field, entity)} for p in document["time_series"]]
             except KeyError as error:
@@ -148,8 +198,6 @@ def hydraulic_document(store, scenario_id, variant_id, revision, payload):
             else:
                 period.setdefault(field, {})[entity] = value
         provenance.append({**lineage, "validated_range": {"start": start.isoformat(), "end": end.isoformat()}})
-    required = {(field, entity) for field in ("natural_inflow_m3s", "minimum_flow_m3s")
-        for p in document["time_series"] for entity in p.get(field, {})}
     if objective == "market_value":
         if scoped_prices:
             required.update(("plant_price_usd_per_mwh", plant) for plant in plants)

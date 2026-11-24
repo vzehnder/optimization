@@ -1,36 +1,40 @@
 """Editable Excel templates for the saved input variant selected in Datos."""
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from io import BytesIO
-from zoneinfo import ZoneInfo
+from itertools import chain
+import hashlib
+import math
+from xml.etree.ElementTree import ParseError
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zipfile import BadZipFile
 
-from fastapi import HTTPException, Query, Response
-from openpyxl import Workbook
+from fastapi import File, Form, Header, HTTPException, Query, Request, Response, UploadFile
+from openpyxl import Workbook, load_workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.utils import get_column_letter
 from pydantic import BaseModel
 
+from app.mesa_excel_inputs import ExcelInputs, SHEET_NAMES, configured_hydraulic_flows
+from app.input_variants import canonical_variant_periods
+from app.mesa_initial_states import state_source
 from app.mesa_modes import production_for_case
+from app.mesa_operational_comparison import measurement
+from app.mesa_input_sources import resolve_input
+from app.mesa_real_layers import identity, is_layered_reference
+from app.optimization_mesa import _instant, diagram_flow_series
 from app.required_signals import discover_required_signals
+from app.rule_applications import snapshot_transaction
 from app.time_series_catalog import TIME_SERIES_SIGNAL_CATALOG
 from app.time_series_ingestion import XLSX_MEDIA_TYPE
-from app.variant_revisions import ensure_revision, model_for_revision
+from app.variant_preparation import inherited_value, plant_price_reference, source_for_reference
+from app.variant_revisions import create_excel_variant, ensure_revision, fingerprint, lock_execution, model_for_revision, revision_by_id
 
 
-SHEET_NAMES = {
-    "price_usd_per_mwh": "Precio",
-    "import_price_usd_per_mwh": "Precio de compra",
-    "export_price_usd_per_mwh": "Precio de venta",
-    "load_demand_mw": "Demanda",
-    "renewable_available_power_mw": "Potencia disponible",
-    "hydro_inflow_m3s": "Aporte hidro",
-    "natural_inflow_m3s": "Aporte natural",
-    "minimum_flow_m3s": "Caudal mínimo",
-    "reservoir_volume_hm3": "Volumen de embalse",
-    "hydro_reservoir_elevation_masl": "Cota de embalse",
-    "battery_energy_mwh": "Energía almacenada",
-}
+REFERENCE_KEYS = ("scenario_id", "scenario_name", "variant_id", "variant_name", "revision_id", "timezone",
+                  "start_date", "end_date", "resolution_minutes")
+COLUMN_FIELDS = ("hoja", "columna", "tipo_objeto", "objeto", "serie", "unidad", "linkable_object_id")
 
 
 class VariantTemplateContext(BaseModel):
@@ -40,6 +44,11 @@ class VariantTemplateContext(BaseModel):
     variant_name: str
     revision_id: int
     timezone: str
+
+
+class VariantImportResult(BaseModel):
+    variant_id: int
+    revision_id: int
 
 
 @dataclass(frozen=True)
@@ -59,6 +68,8 @@ def template_context(store, scenario_id, variant_id):
         zones = set()
         if production:
             zones.add(production["timezone"])
+        elif "excel_inputs" in revision["configuration"]:
+            zones.add(revision["configuration"]["excel_inputs"]["timezone"])
         else:
             for ref in revision["configuration"]["series_references"]:
                 if ref["mode"] == "legacy":
@@ -82,6 +93,13 @@ def template_columns(store, scenario_id, revision):
     refs = revision["configuration"]["series_references"]
     separate_prices = (any(r["mode"] == "canonical" for r in refs)
                        or (not refs and store.read_time_series_c6_state()["cutover_active"]))
+    imported = revision["configuration"].get("excel_inputs")
+    if imported:
+        refs = refs + [{"entity_type": c["entity_type"], "entity_id": c["entity_id"],
+                        "linkable_object_id": c["object_id"], "signal_key": c["signal_key"]}
+                       for c in imported["columns"]]
+        grid_signals = {c["signal_key"] for c in imported["columns"] if c["entity_type"] == "grid"}
+        separate_prices = {"import_price_usd_per_mwh", "export_price_usd_per_mwh"} <= grid_signals
     requirements = discover_required_signals(document, separate_grid_prices=separate_prices)
     objects = store.list_linkable_objects(project_id=store.get_scenario(scenario_id)["project_id"], include_archived=True)
     by_key = {(o["object_type_key"], o["object_key"]): o for o in objects}
@@ -93,7 +111,7 @@ def template_columns(store, scenario_id, revision):
     def add(signal, kind, entity, unit):
         scope = (None, None) if kind == "grid" else (kind, entity)
         object_key = ("global:system", "system") if kind == "grid" else (kind, entity)
-        linked_id = bound_ids.get((*scope, signal))
+        linked_id = bound_ids.get((kind, entity, signal), bound_ids.get((*scope, signal)))
         obj = by_id.get(linked_id, {}) if linked_id is not None else by_key.get(object_key, {})
         columns[signal].append(TemplateColumn(kind, entity, obj.get("display_name") or entity,
                                                unit, linked_id or obj.get("id")))
@@ -106,17 +124,8 @@ def template_columns(store, scenario_id, revision):
                        and r.get("entity_id") in (None, req.entity_id)] or signals
         for signal in signals:
             inputs[(signal, req.entity_type, req.entity_id)] = None
-    network = document.get("hydraulic_network", {})
-    flow_targets = {
-        "natural_inflow_m3s": ("hydraulic_node", {n["id"] for n in network.get("nodes", [])}),
-        "minimum_flow_m3s": ("hydraulic_reach", {r["id"] for r in network.get("reaches", [])}),
-    }
-    for ref in refs:
-        signal = ref["signal_key"]
-        if signal in flow_targets:
-            kind, entities = flow_targets[signal]
-            if ref["entity_id"] in entities:
-                inputs[(signal, kind, ref["entity_id"])] = None
+    for kind, entity, signal in configured_hydraulic_flows(document, refs):
+        inputs[(signal, kind, entity)] = None
     for signal, kind, entity in inputs:
         add(signal, kind, entity, TIME_SERIES_SIGNAL_CATALOG[signal].unit)
     for node in document.get("nodes", []):
@@ -143,10 +152,10 @@ def append_labels(sheet, values):
     sheet.append(cells)
 
 
-def clean_workbook(context, columns, start_date, end_date, resolution_minutes):
+def template_grid(start_date, end_date, resolution_minutes, timezone_name):
     if end_date < start_date:
         raise ValueError("La fecha de término debe ser igual o posterior a la fecha de inicio.")
-    zone = ZoneInfo(context["timezone"])
+    zone = ZoneInfo(timezone_name)
     try:
         start = datetime.combine(start_date, time.min, zone).astimezone(timezone.utc)
         end = datetime.combine(end_date + timedelta(days=1), time.min, zone).astimezone(timezone.utc)
@@ -157,16 +166,151 @@ def clean_workbook(context, columns, start_date, end_date, resolution_minutes):
         raise ValueError("El rango debe contener pasos completos de la resolución elegida.")
     if count > 1048575:
         raise ValueError("El período supera el límite de filas de Excel. Acorta el rango o aumenta la resolución.")
+    return start, timedelta(minutes=resolution_minutes), count
+
+
+def matching_intervals(rows, grid, signal):
+    start, step, count = grid
+    stop = start + count * step
+    cells = {}
+    for left, right, value in rows:
+        if left.tzinfo is None or right.tzinfo is None:
+            raise ValueError(f"La fuente de {SHEET_NAMES[signal]} requiere zona horaria para copiar sus intervalos.")
+        if right <= start or left >= stop or value is None:
+            continue
+        index, remainder = divmod(left - start, step)
+        if remainder or right - left != step:
+            raise ValueError(f"La grilla de {SHEET_NAMES[signal]} no coincide con la solicitada. "
+                             "Elige la resolución de origen para copiar sus valores.")
+        cells[index] = value
+    return cells
+
+
+def bound_cells(store, scenario_id, revision, ref, grid):
+    signal = ref["signal_key"]
+    if is_layered_reference(store, ref, revision):
+        start, step, count = grid
+        selection = resolve_input(store, scenario_id=scenario_id, case_id=store.get_case_input_variant(revision["variant_id"])["case_id"],
+            variant_id=revision["variant_id"], object_id=ref["linkable_object_id"], signal_key=signal,
+            range_start=start.isoformat(), range_end=(start + count * step).isoformat(), include_empty_intervals=False)
+        rows = ((_instant(p["start"], selection["timezone"]), _instant(p["end"], selection["timezone"]), p["effective"])
+                for p in selection["rows"])
+        return matching_intervals(rows, grid, signal)
+    source, _ = source_for_reference(store, scenario_id, revision["variant_id"], ref)
+    values = {v["period_index"]: v["value_numeric"] for v in source["values"] if v["signal_key"] == signal}
+    rows = ((_instant(p["timestamp_start"], source["timezone"]), _instant(p["timestamp_end"], source["timezone"]),
+             values.get(p["period_index"])) for p in source["periods"])
+    return matching_intervals(rows, grid, signal)
+
+
+def inherited_intervals(periods, ref):
+    field = "plant_price_usd_per_mwh" if ref.get("entity_type") == "hydraulic_plant" else ref["signal_key"]
+    for period in periods:
+        try:
+            value = inherited_value(period, field, ref.get("entity_id"))
+        except KeyError:
+            continue
+        start = _instant(period["timestamp"], "UTC")
+        yield start, start + timedelta(hours=period["duration_hours"]), value
+
+
+def imported_cells(store, dataset, grid):
+    excel = ExcelInputs(store, dataset)
+    start, step, count = grid
+    first, remainder = divmod(start - excel.start, excel.step)
+    if step != excel.step or remainder:
+        raise ValueError(f"Para copiar esta variante, elige su grilla de {dataset['resolution_minutes']} minutos.")
+    return {key: {i - first: values[i] for i in range(max(0, first), min(len(values), first + count))
+                  if values[i] is not None}
+            for key, (_, values) in excel.columns.items()}
+
+
+def reference_cells(store, scenario_id, revision, columns, grid):
+    result = {}
+    refs = revision["configuration"]["series_references"]
+    document = model_for_revision(store, revision)
+    bindings = {(r.get("entity_type"), r.get("entity_id"), r["signal_key"]): r for r in refs}
+    destinations = defaultdict(list)
+    for signal, entries in columns.items():
+        for column in entries:
+            key = (column.entity_type, column.entity_id, signal)
+            ref = bindings.get(key)
+            if column.entity_type == "hydraulic_plant" and signal == "price_usd_per_mwh":
+                ref = plant_price_reference(refs, column.entity_id)
+            elif column.entity_type == "grid" and not ref:
+                ref = bindings.get((None, None, signal))
+            if ref:
+                destinations[(ref.get("entity_type"), ref.get("entity_id"), ref["signal_key"])].append(key)
+    for ref_key, targets in destinations.items():
+        ref = bindings[ref_key]
+        if ref["mode"] == "inherit":
+            cells = matching_intervals(inherited_intervals(document["time_series"], ref), grid, ref["signal_key"])
+        else:
+            cells = bound_cells(store, scenario_id, revision, ref, grid)
+        result.update(dict.fromkeys(targets, cells))
+    if (document.get("hydraulic_network") and not revision["configuration"]["base_scenario_version_id"]
+            and store.get_case_input_variant(revision["variant_id"])["is_default"]
+            and not any(r["mode"] == "canonical" for r in refs) and not store.read_time_series_c6_state()["cutover_active"]):
+        # Before promotion the default variant reads the flows attached to the diagram.
+        inventory = {(item["entity_type"], item["technical_key"]): item for item in store.read_hydraulic_case_inventory(scenario_id)}
+        project_id = store.get_scenario(scenario_id)["project_id"]
+        for signal, field in (("natural_inflow_m3s", "natural_inflow_series"), ("minimum_flow_m3s", "minimum_flow_series")):
+            for column in columns.get(signal, []):
+                key = (column.entity_type, column.entity_id, signal)
+                item = inventory.get(key[:2], {})
+                if key not in result and item.get("is_active") and item.get(field):
+                    series = diagram_flow_series(store, project_id, item[field])
+                    rows = ((_instant(p["start"], series["timezone"]), _instant(p["end"], series["timezone"]), p["value"])
+                            for p in series["points"])
+                    result[key] = matching_intervals(rows, grid, signal)
+    return result
+
+
+def prefilled_values(store, scenario_id, revision, columns, grid):
+    config = revision["configuration"]
+    dataset = config.get("excel_inputs")
+    result = (imported_cells(store, dataset, grid) if dataset
+              else reference_cells(store, scenario_id, revision, columns, grid))
+    start, step, count = grid
+    for signal in ("battery_energy_mwh", "reservoir_volume_hm3", "hydro_reservoir_elevation_masl"):
+        for column in columns.get(signal, []):
+            key = identity(column.object_id, signal)
+            target = (column.entity_type, column.entity_id, signal)
+            elevation = signal == "hydro_reservoir_elevation_masl"
+            selected = config.get("operational_measurements" if elevation else "initial_state_sources", {}).get(key)
+            samples = ()
+            if selected:
+                descriptor = {"object_id": column.object_id, "signal_key": signal}
+                if elevation:
+                    source, observed = measurement(store, scenario_id, descriptor, selected["signal_id"], selected=selected)
+                else:
+                    source, observed = state_source(store, scenario_id, descriptor,
+                                                    selected["signal_id"], selected["timestamp_convention"])
+                boundary = "timestamp_start" if source["timestamp_convention"] == "period_start" else "timestamp_end"
+                samples = ((p[boundary], value) for p, value in zip(canonical_variant_periods(observed),
+                           observed["values"][source["source_signal_key"]], strict=True))
+                result[target] = {}
+            # Manual readings override the selected measurement or imported value at that instant.
+            corrections = config.get("real_adjustments", {}).get(key, {}).get("points", {})
+            for at, value in chain(samples, corrections.items()):
+                index, remainder = divmod(_instant(at, "UTC") - start, step)
+                if 0 <= index < count and not remainder and value is not None:
+                    result.setdefault(target, {})[index] = value
+    return result
+
+
+def template_workbook(context, columns, start_date, end_date, resolution_minutes, grid, values):
+    zone = ZoneInfo(context["timezone"])
+    start, step, count = grid
     if any(len(entries) > 16383 for entries in columns.values()):
         raise ValueError("Los componentes superan el límite de columnas por hoja de Excel.")
-    step = timedelta(minutes=resolution_minutes)
     workbook = Workbook(write_only=True)
     manifest = workbook.create_sheet("Referencia")
     manifest.sheet_state = "hidden"
     for key, value in {**context, "start_date": start_date.isoformat(), "end_date": end_date.isoformat(),
                        "resolution_minutes": resolution_minutes}.items():
         append_labels(manifest, [key, value])
-    manifest.append(["hoja", "columna", "tipo_objeto", "objeto", "serie", "unidad", "linkable_object_id"])
+    manifest.append(COLUMN_FIELDS)
     for signal, entries in columns.items():
         sheet = workbook.create_sheet(SHEET_NAMES[signal])
         sheet.freeze_panes = "B2"
@@ -180,15 +324,185 @@ def clean_workbook(context, columns, start_date, end_date, resolution_minutes):
             append_labels(manifest, [sheet.title, column, entry.entity_type, entry.entity_id,
                                      signal, entry.unit, entry.object_id])
         append_labels(sheet, headers)
+        samples = [values.get((e.entity_type, e.entity_id, signal), {}) for e in entries] if values else []
         for i in range(count):
-            sheet.append([(start + i * step).astimezone(zone).isoformat()])
+            sheet.append([(start + i * step).astimezone(zone).isoformat(), *(column.get(i) for column in samples)])
     output = BytesIO()
     workbook.save(output)
     return output.getvalue()
 
 
+def read_manifest(book, scenario_id):
+    if "Referencia" not in book.sheetnames:
+        raise ValueError("Falta la hoja Referencia. Usa una plantilla descargada del escenario.")
+    sheet = book["Referencia"]
+    sheet.reset_dimensions()
+    rows = iter(sheet.values)
+    meta = {}
+    for i, key in enumerate(REFERENCE_KEYS, 1):
+        row = next(rows, ())
+        if len(row) < 2 or row[0] != key or row[1] is None:
+            raise ValueError(f"Referencia!A{i}: restaura el campo {key} de la plantilla.")
+        meta[key] = row[1]
+    if type(meta["scenario_id"]) is not int or meta["scenario_id"] != scenario_id:
+        raise ValueError("Referencia!B1: el libro pertenece a otro escenario. Descarga la plantilla de este escenario.")
+    for cell, key in (("B3", "variant_id"), ("B5", "revision_id"), ("B9", "resolution_minutes")):
+        if type(meta[key]) is not int or meta[key] <= 0:
+            raise ValueError(f"Referencia!{cell}: restaura el valor de {key}.")
+    if tuple(next(rows, ()))[:len(COLUMN_FIELDS)] != COLUMN_FIELDS:
+        raise ValueError("Referencia!A10: restaura las cabeceras de la plantilla.")
+    return meta, rows
+
+
+def read_inputs(book, meta, manifest_rows, columns):
+    try:
+        zone = ZoneInfo(meta["timezone"])
+        start, step, count = template_grid(date.fromisoformat(meta["start_date"]), date.fromisoformat(meta["end_date"]),
+                                          meta["resolution_minutes"], meta["timezone"])
+    except (TypeError, ValueError, OverflowError, ZoneInfoNotFoundError) as exc:
+        raise ValueError("Referencia!B6:B9: revisa la zona horaria, las fechas y la resolución de la plantilla.") from exc
+    definitions, values = [], []
+    manifest_idx = 10
+    for signal, entries in columns.items():
+        title = SHEET_NAMES[signal]
+        if title not in book.sheetnames:
+            raise ValueError(f"Falta la hoja {title}. Restáurala desde la plantilla descargada.")
+        sheet = book[title]
+        sheet.reset_dimensions()
+        rows = iter(sheet.values)
+        header = next(rows, ())
+        if not header or header[0] != "Inicio del intervalo":
+            raise ValueError(f"{title}!A1: restaura la columna de inicio del intervalo.")
+        for j, entry in enumerate(entries, 1):
+            letter = get_column_letter(j + 1)
+            manifest_idx += 1
+            mapping = tuple(next(manifest_rows, ()))
+            expected = (title, letter, entry.entity_type, entry.entity_id, signal, entry.unit, entry.object_id)
+            if (mapping + (None,) * len(expected))[:len(expected)] != expected:
+                raise ValueError(f"Referencia!A{manifest_idx}: restaura el destino de {title}!{letter}1.")
+            if j >= len(header) or not str(header[j]).endswith(f" [{entry.entity_id}] ({entry.unit})"):
+                raise ValueError(f"{title}!{letter}1: restaura la columna de {entry.entity_id} ({entry.unit}).")
+        width = len(entries) + 1
+        if any(value is not None for value in header[width:]):
+            raise ValueError(f"{title}!{get_column_letter(width+1)}1: elimina las columnas ajenas a la plantilla.")
+        series = [[] for _ in entries]
+        for i in range(count):
+            row = next(rows, ())
+            expected_time = (start + i * step).astimezone(zone).isoformat()
+            if not row or row[0] != expected_time:
+                raise ValueError(f"{title}!A{i+2}: restaura el inicio del intervalo {expected_time}.")
+            if any(value is not None for value in row[width:]):
+                raise ValueError(f"{title}!{get_column_letter(width+1)}{i+2}: hay datos fuera de la plantilla.")
+            for j, samples in enumerate(series, 1):
+                value = row[j] if j < len(row) else None
+                if value is not None and (type(value) not in (int, float) or not math.isfinite(value)):
+                    raise ValueError(f"{title}!{get_column_letter(j+1)}{i+2}: escribe un número o deja la celda vacía.")
+                samples.append(value)
+        for idx, extra in enumerate(rows, count + 2):
+            if any(value is not None for value in extra):
+                raise ValueError(f"{title}!A{idx}: elimina la fila fuera del período de la plantilla.")
+        values.extend(series)
+        definitions.extend({**asdict(entry), "signal_key": signal} for entry in entries)
+    if any(any(v is not None for v in row) for row in manifest_rows):
+        raise ValueError(f"Referencia!A{manifest_idx+1}: hay destinos ajenos a la plantilla.")
+    extra_sheets = set(book.sheetnames) - {"Referencia", *(SHEET_NAMES[key] for key in columns)}
+    if extra_sheets:
+        raise ValueError(f"Hoja inesperada {sorted(extra_sheets)[0]}. Usa las hojas de la plantilla descargada.")
+    grid = {"start": start.isoformat(), "count": count, "resolution_minutes": meta["resolution_minutes"],
+            "timezone": meta["timezone"]}
+    return grid, definitions, values
+
+
+def project_excel_inputs(store, components, dataset, range_start, range_end):
+    excel = ExcelInputs(store, dataset)
+    zone, start, step = excel.zone, excel.start, excel.step
+    lower = datetime.fromisoformat(range_start) if range_start else start
+    upper = datetime.fromisoformat(range_end) if range_end else start + dataset["count"] * step
+    intervals = []
+    for i in range(max(0, (lower - start) // step), dataset["count"]):
+        instant = start + i * step
+        if instant >= upper:
+            break
+        intervals.append((i, {"start": instant.astimezone(zone).isoformat(),
+                              "end": (instant + step).astimezone(zone).isoformat()}))
+    by_entity = {(c["entity_type"], c["entity_id"]): c for c in components}
+    inputs = defaultdict(list)
+    for column, samples in excel.columns.values():
+        entity = (column["entity_type"], column["entity_id"])
+        if entity not in by_entity:
+            component = {"entity_type": entity[0], "entity_id": entity[1],
+                         "linkable_object_id": column["object_id"], "name": column["name"]}
+            by_entity[entity] = component
+            components.append(component)
+        signal = column["signal_key"]
+        inputs[entity].append({"signal_key": signal, "name": SHEET_NAMES[signal], "unit": column["unit"],
+            "role": "input", "source": "excel", "timezone": dataset["timezone"], "status": "available",
+            "points": [{**interval, "value": samples[i]} for i, interval in intervals if samples[i] is not None],
+            "missing_intervals": [interval for i, interval in intervals if samples[i] is None]})
+    for entity, component in by_entity.items():
+        imported = inputs[entity]
+        keys = {s["signal_key"] for s in imported}
+        previous = [component.get("series", {}), *component.get("additional_series", [])]
+        series = imported + [s for s in previous if s.get("role") in ("output", "support") and s["signal_key"] not in keys]
+        if series:
+            component["series"], component["additional_series"] = series[0], series[1:]
+        else:
+            components.remove(component)
+
+
+def import_receipt(store, scope, digest):
+    row = store.connection.execute("""SELECT r.variant_id, t.revision_id, t.request_hash
+        FROM mesa_excel_import_receipts t JOIN case_input_variant_revisions r ON r.id = t.revision_id
+        WHERE t.scenario_id = ? AND t.actor_key = ? AND t.request_key = ?""", scope).fetchone()
+    if row:
+        if row["request_hash"] != digest:
+            raise HTTPException(409, "La clave de carga ya se usó con otro nombre o archivo.")
+        return {"variant_id": row["variant_id"], "revision_id": row["revision_id"]}
+
+
 def register_routes(app, store):
     path = "/api/scenarios/{scenario_id}/case/variants/{variant_id}/excel-template"
+
+    @app.post("/api/scenarios/{scenario_id}/case/variants/import-excel", status_code=201, response_model=VariantImportResult)
+    def import_excel(scenario_id: int, request: Request, file: UploadFile = File(), display_name: str = Form(max_length=160),
+                     request_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=160)):
+        user = getattr(request.state, "current_user", None) or {}
+        actor = user.get("email", "internal_analyst")
+        scope = (scenario_id, str(user.get("id") or actor), request_key)
+        name = display_name.strip()
+        if not name:
+            raise HTTPException(400, "Indica un nombre para la nueva variante.")
+        digest = fingerprint([name, hashlib.file_digest(file.file, "sha256").hexdigest()])
+        file.file.seek(0)
+        try:
+            with store._lock:
+                receipt = import_receipt(store, scope, digest)
+                if receipt:
+                    return receipt
+            book = load_workbook(file.file, read_only=True, keep_links=False)
+            try:
+                meta, manifest_rows = read_manifest(book, scenario_id)
+                with store._lock:
+                    case = store._get_case_for_schedule(scenario_id=scenario_id, case_input_variant_id=meta["variant_id"])
+                    source = revision_by_id(store, meta["variant_id"], meta["revision_id"])
+                    columns = template_columns(store, scenario_id, source)
+                grid, definitions, values = read_inputs(book, meta, manifest_rows, columns)
+                with store._lock, store._run_materialization_transaction():
+                    lock_execution(store, scenario_id)
+                    receipt = import_receipt(store, scope, digest)
+                    if receipt:
+                        return receipt
+                    result = create_excel_variant(store, case["id"], name, source, actor, grid, definitions, values)
+                    store.connection.execute("""INSERT INTO mesa_excel_import_receipts
+                        (scenario_id, actor_key, request_key, request_hash, revision_id) VALUES (?, ?, ?, ?, ?)""",
+                        (*scope, digest, result["id"]))
+                return {"variant_id": result["variant_id"], "revision_id": result["id"]}
+            finally:
+                book.close()
+        except (KeyError, BadZipFile, OSError, ParseError) as exc:
+            raise HTTPException(400, "Usa una plantilla Excel válida descargada de este escenario.") from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     @app.get(path, response_model=VariantTemplateContext)
     def context(scenario_id: int, variant_id: int):
@@ -198,14 +512,16 @@ def register_routes(app, store):
     @app.get(path + "/download", response_class=Response, responses={
         200: {"content": {XLSX_MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}}}})
     def download(scenario_id: int, variant_id: int, revision_id: int, start_date: date, end_date: date,
-                 resolution_minutes: int = Query(gt=0)):
+                 resolution_minutes: int = Query(gt=0), prefill: bool = False):
         try:
-            with store._lock:
+            with store._lock, snapshot_transaction(store):
                 context, revision = template_context(store, scenario_id, variant_id)
                 if revision["id"] != revision_id:
                     raise HTTPException(409, "La variante cambió. Vuelve a abrir la sección para actualizar la revisión.")
                 columns = template_columns(store, scenario_id, revision)
-            content = clean_workbook(context, columns, start_date, end_date, resolution_minutes)
+                grid = template_grid(start_date, end_date, resolution_minutes, context["timezone"])
+                values = prefilled_values(store, scenario_id, revision, columns, grid) if prefill else {}
+            content = template_workbook(context, columns, start_date, end_date, resolution_minutes, grid, values)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         filename = f"plantilla-escenario-{scenario_id}-variante-{variant_id}.xlsx"

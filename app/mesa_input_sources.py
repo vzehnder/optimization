@@ -67,15 +67,19 @@ def list_inputs(store, scenario_id, case_id, variant_id):
             if ref["mode"] == "canonical" and ref.get("revision_mode") == "current" and ref["signal_key"] in names]
 
 
-def resolve_input(store, *, scenario_id, case_id, variant_id, object_id, signal_key, range_start=None, range_end=None):
+def resolve_input(store, *, scenario_id, case_id, variant_id, object_id, signal_key, range_start=None, range_end=None,
+                  include_empty_intervals=True):
     from app.mesa_real_layers import read_layers, instant, interval, regular_grid
     revision, ref, _ = input_context(store, scenario_id, case_id, variant_id, object_id, signal_key)
     selected = selected_sources(store, revision, ref)
+    if (range_start is None) != (range_end is None):
+        raise ValueError("Indica inicio y fin exclusivo del rango.")
     layers = {}
     for key, kind in (("real", "real"), ("projected", "forecast")):
         if selected[key]:
             layers[key] = read_layers(store, scenario_id=scenario_id, case_id=case_id, variant_id=variant_id,
-                object_id=object_id, signal_key=signal_key, data_class=kind)
+                object_id=object_id, signal_key=signal_key, data_class=kind, range_start=range_start, range_end=range_end,
+                include_empty_intervals=include_empty_intervals)
     if not layers:
         raise ValueError(f"Entrada {ref.get('entity_id') or object_id} / {signal_key}: selecciona una fuente real o proyectada.")
     if len(layers) == 2:
@@ -84,14 +88,13 @@ def resolve_input(store, *, scenario_id, case_id, variant_id, object_id, signal_
         if real["timezone"] != projected["timezone"] or (all(grids) and
                 (grids[0][1] != grids[1][1] or (grids[0][0] - grids[1][0]) % grids[0][1] != grids[0][1] * 0)):
             raise ValueError("Las fuentes real y proyectada deben compartir zona y grilla; no se remuestrean silenciosamente.")
-    start = range_start or min((r["start"] for layer in layers.values() for r in layer["rows"]), key=instant)
-    end = range_end or max((r["end"] for layer in layers.values() for r in layer["rows"]), key=instant)
-    if (range_start is None) != (range_end is None):
-        raise ValueError("Indica inicio y fin exclusivo del rango.")
-    for key in layers:
-        layers[key] = read_layers(store, scenario_id=scenario_id, case_id=case_id, variant_id=variant_id,
-            object_id=object_id, signal_key=signal_key, data_class="real" if key == "real" else "forecast",
-            range_start=start, range_end=end)
+    if range_start is None and len(layers) == 2 and include_empty_intervals:
+        start = min((r["start"] for layer in layers.values() for r in layer["rows"]), key=instant)
+        end = max((r["end"] for layer in layers.values() for r in layer["rows"]), key=instant)
+        for key in layers:
+            layers[key] = read_layers(store, scenario_id=scenario_id, case_id=case_id, variant_id=variant_id,
+                object_id=object_id, signal_key=signal_key, data_class="real" if key == "real" else "forecast",
+                range_start=start, range_end=end)
     indexed = {key: {interval(r["start"], r["end"]): r for r in layer["rows"]} for key, layer in layers.items()}
     intervals = sorted(set().union(*(set(rows) for rows in indexed.values())))
     previous_end = None

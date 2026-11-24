@@ -2214,6 +2214,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scenarios/{scenario_id}/case/variants/import-excel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Excel */
+        post: operations["import_excel_api_scenarios__scenario_id__case_variants_import_excel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scenarios/{scenario_id}/case/variants/{variant_id}": {
         parameters: {
             query?: never;
@@ -3799,6 +3816,13 @@ export interface components {
              */
             ts_next_canonical_read: boolean;
             user: components["schemas"]["CurrentUser"];
+        };
+        /** Body_import_excel_api_scenarios__scenario_id__case_variants_import_excel_post */
+        Body_import_excel_api_scenarios__scenario_id__case_variants_import_excel_post: {
+            /** Display Name */
+            display_name: string;
+            /** File */
+            file: string;
         };
         /** Body_import_prices_api_scenarios__scenario_id__hydraulic_simulation_prices_post */
         Body_import_prices_api_scenarios__scenario_id__hydraulic_simulation_prices_post: {
@@ -5480,6 +5504,13 @@ export interface components {
             /** Sources */
             sources: components["schemas"]["MesaHydraulicSource"][];
         };
+        /** MesaInterval */
+        MesaInterval: {
+            /** End */
+            end: string;
+            /** Start */
+            start: string;
+        };
         /** MesaManualBinding */
         MesaManualBinding: {
             /** Binding Role Key */
@@ -5750,6 +5781,8 @@ export interface components {
              * @default
              */
             message: string;
+            /** Missing Intervals */
+            missing_intervals?: components["schemas"]["MesaInterval"][] | null;
             /**
              * Name
              * @default Demanda
@@ -7167,6 +7200,13 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VariantImportResult */
+        VariantImportResult: {
+            /** Revision Id */
+            revision_id: number;
+            /** Variant Id */
+            variant_id: number;
         };
         /** VariantSaveRequest */
         VariantSaveRequest: {
@@ -12304,6 +12344,43 @@ export interface operations {
             };
         };
     };
+    import_excel_api_scenarios__scenario_id__case_variants_import_excel_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_excel_api_scenarios__scenario_id__case_variants_import_excel_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantImportResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_case_input_variant_api_scenarios__scenario_id__case_variants__variant_id__patch: {
         parameters: {
             query?: never;
@@ -12451,6 +12528,7 @@ export interface operations {
                 start_date: string;
                 end_date: string;
                 resolution_minutes: number;
+                prefill?: boolean;
             };
             header?: never;
             path: {

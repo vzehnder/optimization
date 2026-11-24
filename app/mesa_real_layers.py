@@ -157,7 +157,8 @@ def resolve_original(store, scenario_id, variant_id, ref, binding=None):
     return original
 
 
-def read_layers(store, *, scenario_id, case_id, variant_id, object_id, signal_key, range_start=None, range_end=None, data_class="real"):
+def read_layers(store, *, scenario_id, case_id, variant_id, object_id, signal_key, range_start=None, range_end=None,
+                data_class="real", include_empty_intervals=True):
     revision, ref, binding, original = reference(store, scenario_id, case_id, variant_id, object_id, signal_key, data_class)
     adjustments_key = "real_adjustments" if data_class == "real" else "projected_adjustments"
     key = identity(object_id, signal_key)
@@ -170,13 +171,11 @@ def read_layers(store, *, scenario_id, case_id, variant_id, object_id, signal_ke
         start, end = period["timestamp_start"], period["timestamp_end"]
         originals[interval(start, end)] = value
     intervals = set(originals) | set(points)
-    starts = [instant(key.split("/")[0]) for key in intervals]
-    ends = [instant(key.split("/")[1]) for key in intervals]
-    cursor = instant(range_start) if range_start else min(starts)
-    stop = instant(range_end) if range_end else max(ends)
+    cursor = instant(range_start) if range_start else min(instant(key.split("/")[0]) for key in intervals)
+    stop = instant(range_end) if range_end else max(instant(key.split("/")[1]) for key in intervals)
     if (range_start is None) != (range_end is None) or stop <= cursor:
         raise ValueError("Indica inicio y fin exclusivo con zona horaria.")
-    grid = regular_grid(original)
+    grid = regular_grid(original) if include_empty_intervals else None
     if grid:
         anchor, step = grid
         if (cursor - anchor) % step != step * 0 or (stop - anchor) % step != step * 0:

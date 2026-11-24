@@ -9,6 +9,7 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.mesa_real_layers import instant, identity
+from app.mesa_excel_inputs import ExcelInputs, SHEET_NAMES
 from app.mesa_measurements import measurement_detail, local_measurement_ids
 from app.input_variants import canonical_variant_periods
 from app.variant_revisions import ensure_revision, model_for_revision, fingerprint, VariantRevisionConflict, revisions, _record
@@ -81,7 +82,7 @@ def state_targets(store, scenario_id, document):
         obj = objects.get((kind, node["id"]))
         if obj is None:
             raise ValueError(f"El activo {node['id']} no tiene identidad vinculable en el caso.")
-        result.append(({"object_id": obj["id"], "entity_id": node["id"],
+        result.append(({"object_id": obj["id"], "entity_id": node["id"], "entity_type": kind,
             "name": node.get("display_name", node.get("name", obj["display_name"])),
             "signal_key": signal_key, "unit": unit,
             "minimum": parameters[f"{prefix}_min_{'mwh' if prefix == 'energy' else 'hm3'}"],
@@ -154,14 +155,18 @@ def read_states(store, scenario_id, case_id, variant_id, at, *, include_candidat
     store.get_case_input_variant_for_case(case_id, variant_id)
     revision = ensure_revision(store, scenario_id, variant_id)
     timestamp = instant(at).isoformat()
+    dataset = revision["configuration"].get("excel_inputs")
+    excel = ExcelInputs(store, dataset) if dataset else None
     items = []
     for target, _, _ in state_targets(store, scenario_id, document if document is not None else model_for_revision(store, revision)):
+        kind = target.pop("entity_type")
         key = identity(target["object_id"], target["signal_key"])
         manual = revision["configuration"].get("real_adjustments", {}).get(key, {})
         points = manual.get("points", {})
         value = points.get(timestamp)
         source, original, source_error = None, None, ""
         selected = revision["configuration"].get("initial_state_sources", {}).get(key)
+        origin = "original"
         if selected:
             try:
                 source, observed = state_source(store, scenario_id, target, selected["signal_id"], selected["timestamp_convention"])
@@ -174,7 +179,14 @@ def read_states(store, scenario_id, case_id, variant_id, at, *, include_candidat
             except (ValueError, KeyError) as error:
                 source_error = f"{target['entity_id']} / {target['signal_key']}: {error}"
                 source = {**selected, "error": source_error}
+        elif excel:
+            original = excel.sample_at(kind, target["entity_id"], target["signal_key"], instant(at))
+            origin = "excel"
         effective = value if value is not None else original
+        missing = f"Falta estado inicial real: {target['entity_id']} / {target['signal_key']} en {timestamp}."
+        if excel and not selected:
+            local = instant(at).astimezone(excel.zone).isoformat()
+            missing = f"Falta {SHEET_NAMES[target['signal_key']]} de {target['entity_id']} al inicio {local} ({excel.zone.key})."
         history, seen = [], set()
         for item in revisions(store, variant_id):
             change = item["configuration"].get("real_adjustments", {}).get(key)
@@ -183,8 +195,8 @@ def read_states(store, scenario_id, case_id, variant_id, at, *, include_candidat
                 history.append({"revision_id": f"{variant_id}:{change['token']}",
                     **{k: change[k] for k in ("created_at", "created_by", "reason", "changes")}})
         items.append({**target, "at": timestamp, "original": original, "manual": value, "effective": effective,
-            "provenance": "manual" if value is not None else "original" if original is not None else "missing",
-            "error": source_error or limit_error(target, effective) or ("" if effective is not None else f"Falta estado inicial real: {target['entity_id']} / {target['signal_key']} en {timestamp}."),
+            "provenance": "manual" if value is not None else origin if original is not None else "missing",
+            "error": source_error or limit_error(target, effective) or ("" if effective is not None else missing),
             "manual_revision_id": f"{variant_id}:{manual['token']}" if manual else None,
             "manual_content_hash": fingerprint(points), "history": history, "source": source})
     expected = fingerprint({"revision": revision["id"], "items": items})

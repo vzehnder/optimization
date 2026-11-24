@@ -68,6 +68,18 @@ def initialize(store):
             variant_id INTEGER PRIMARY KEY REFERENCES case_input_variants(id) ON DELETE CASCADE,
             revision_id INTEGER NOT NULL REFERENCES case_input_variant_revisions(id)
         );
+        CREATE TABLE IF NOT EXISTS mesa_excel_values (
+            variant_id INTEGER PRIMARY KEY REFERENCES case_input_variants(id) ON DELETE CASCADE,
+            values_json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS mesa_excel_import_receipts (
+            scenario_id INTEGER NOT NULL REFERENCES scenarios(id) ON DELETE CASCADE,
+            actor_key TEXT NOT NULL,
+            request_key TEXT NOT NULL,
+            request_hash TEXT NOT NULL,
+            revision_id INTEGER NOT NULL UNIQUE REFERENCES case_input_variant_revisions(id) ON DELETE CASCADE,
+            PRIMARY KEY (scenario_id, actor_key, request_key)
+        );
         CREATE TABLE IF NOT EXISTS mesa_executable_versions (
             scenario_id INTEGER NOT NULL REFERENCES scenarios(id) ON DELETE CASCADE,
             case_id INTEGER NOT NULL REFERENCES optimization_cases(id) ON DELETE CASCADE,
@@ -128,6 +140,26 @@ def current(store, variant_id):
     row = store.connection.execute("""SELECT r.* FROM case_input_variant_revisions r
         JOIN case_input_variant_heads h ON h.revision_id = r.id WHERE h.variant_id = ?""", (variant_id,)).fetchone()
     return _decode(row) if row else None
+
+
+def revision_by_id(store, variant_id, revision_id):
+    row = store.connection.execute(
+        "SELECT * FROM case_input_variant_revisions WHERE variant_id = ? AND id = ?",
+        (variant_id, revision_id)).fetchone()
+    if not row:
+        raise ValueError("La revisión de Referencia no pertenece a la variante indicada.")
+    return _decode(row)
+
+
+def create_excel_variant(store, case_id, name, source, actor, grid, columns, values):
+    variant = store.create_case_input_variant(case_id=case_id, display_name=name, created_by=actor, commit=False)
+    origin = source["configuration"]
+    config = {key: origin[key] for key in ("base_model", "base_scenario_version_id", "parameters")}
+    config.update(series_references=[], copy_origin={"variant_id": source["variant_id"], "revision_id": source["id"]})
+    config["excel_inputs"] = {**grid, "columns": columns, "dataset_variant_id": variant["id"]}
+    store.connection.execute("INSERT INTO mesa_excel_values (variant_id, values_json) VALUES (?, ?)",
+                             (variant["id"], json.dumps(values, allow_nan=False, separators=(",", ":"))))
+    return _record(store, variant["id"], config, actor)
 
 
 def revisions(store, variant_id):

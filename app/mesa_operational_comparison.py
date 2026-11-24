@@ -103,7 +103,7 @@ class OperationalManualRequest(BaseModel):
     confirm: bool = False
 
 
-def measurement(store, scenario_id, target, signal_id, production, selected=None):
+def measurement(store, scenario_id, target, signal_id, production=None, selected=None):
     detail = measurement_detail(store, scenario_id, target["object_id"], signal_id)
     source_set = store.read_canonical_set(detail["set"]["id"])
     project_id = store.get_scenario(scenario_id)["project_id"]
@@ -129,11 +129,12 @@ def measurement(store, scenario_id, target, signal_id, production, selected=None
         "timezone": revision["timezone"], "timestamp_convention": revision["timestamp_convention"]}
     if selected and any(source[k] != selected[k] for k in ("timezone", "timestamp_convention")):
         raise VariantRevisionConflict("La medición cambió de zona o convención temporal; revisa la asociación.")
-    step, anchor = timedelta(hours=production["resolution_hours"]), instant(production["grid_anchor"])
-    for period in canonical_variant_periods(revision) if aggregation == "mean" else []:
-        start, end = instant(period["timestamp_start"]), instant(period["timestamp_end"])
-        if end - start != step or (start - anchor) % step:
-            raise ValueError("La medición no coincide con los intervalos de producción; no se remuestrea ni interpola.")
+    if aggregation == "mean":
+        step, anchor = timedelta(hours=production["resolution_hours"]), instant(production["grid_anchor"])
+        for period in canonical_variant_periods(revision):
+            start, end = instant(period["timestamp_start"]), instant(period["timestamp_end"])
+            if end - start != step or (start - anchor) % step:
+                raise ValueError("La medición no coincide con los intervalos de producción; no se remuestrea ni interpola.")
     return source, revision
 
 

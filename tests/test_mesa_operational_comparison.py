@@ -2,6 +2,9 @@
 import os
 import unittest
 import uuid
+from io import BytesIO
+
+from openpyxl import load_workbook
 
 from app.persistence import AnalystStore
 from tests import test_mesa_production_outputs as outputs
@@ -361,6 +364,15 @@ class HydraulicOperationalComparisonTests(unittest.TestCase):
                 self.assertEqual(observed["rows"][0]["optimal_origin"]["run_id"], run["id"])
                 self.assertEqual(self.adjust(0).status_code, 201)
                 self.assertEqual(self.read()["rows"][0]["effective"], 0)
+
+        path = f"/api/scenarios/{self.fixture['scenario']['id']}/case/variants/{production['variant_id']}/excel-template"
+        revision = self.client.get(path).json()["revision_id"]
+        response = self.client.get(path + "/download", params={"revision_id": revision, "start_date": "2026-10-20",
+            "end_date": "2026-10-20", "resolution_minutes": 60, "prefill": True})
+        self.assertEqual(response.status_code, 200, response.text if response.status_code != 200 else "")
+        book = load_workbook(BytesIO(response.content))
+        self.addCleanup(book.close)
+        self.assertEqual([r[1] for r in list(book["Cota de embalse"].values)[1:5]], [None, 0, 701, None])
 
 
 @unittest.skipUnless(os.environ.get("MESA_POSTGRES_TEST_URL"), "MESA_POSTGRES_TEST_URL is not configured")
