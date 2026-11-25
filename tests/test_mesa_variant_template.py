@@ -90,6 +90,34 @@ class VariantTemplateTests(unittest.TestCase):
         self.assertEqual([r[1] for r in list(copy["Precio de compra"].values)[1:4]], [-7, None, None])
         self.assertTrue(all(row[1] is None for row in list(copy["Demanda"].values)[1:]))
 
+    def test_two_hour_template_averages_the_effective_electrical_inputs(self):
+        f = seed_executable_mesa(self.store)
+        book = self.open_download(self.download(f, minutes=120, prefill=True))
+        for sheet, expected in (("Demanda", 11), ("Potencia disponible", 4),
+                                ("Precio de compra", 75), ("Precio de venta", 75)):
+            with self.subTest(sheet=sheet):
+                self.assertEqual([r[1] for r in list(book[sheet].values)[1:3]], [expected, None])
+
+    def test_demand_in_a_workbook_with_a_battery_reading_spans_both_occurrences_of_the_repeated_hour(self):
+        f = seed_executable_mesa(self.store, initial_states=False)
+        day = "2026-04-04"
+        source = self.open_download(self.download(f, day, minutes=30))
+        source["Energía almacenada"]["B2"] = 3
+        demand = source["Demanda"]
+        self.assertEqual([demand[f"A{i}"].value for i in range(48, 52)], [
+            f"{day}T23:00:00-03:00", f"{day}T23:30:00-03:00",
+            f"{day}T23:00:00-04:00", f"{day}T23:30:00-04:00"])
+        for i, value in enumerate([60, 0, 20, 40], start=48):
+            demand[f"B{i}"] = value
+        response = self.upload(f, source)
+        self.assertEqual(response.status_code, 201, response.text)
+        variant = {**f, "variant": {"id": response.json()["variant_id"]}}
+        book = self.open_download(self.download(variant, day, minutes=100, prefill=True))
+        # The final 100 minutes comprise 10 minutes at 60 MW and three complete half-hours.
+        self.assertEqual(list(book["Demanda"].values)[-1], (f"{day}T23:20:00-03:00", 24))
+        self.assertIsNone(book["Demanda"]["B15"].value)
+        self.assertEqual(book["Energía almacenada"]["B2"].value, 3)
+
     def test_download_of_one_day_only_needs_the_matching_intervals_of_a_long_source(self):
         f = seed_mesa_case(self.store)
         context = self.client.get(self.template_path(f)).json()
@@ -107,9 +135,10 @@ class VariantTemplateTests(unittest.TestCase):
         f = seed_hydraulic_mesa(self.store)
         scenario, variant = f["scenario"]["id"], f["variant"]["id"]
         document = self.store.generate_hydraulic_v3_preview(scenario)
-        for period, prices in zip(document["time_series"], [(-4, 16), (0, 7)], strict=True):
+        for period, prices, minimum in zip(document["time_series"], [(-4, 16), (0, 7)], [5, 8], strict=True):
             period["plant_price_usd_per_mwh"] = dict(zip(("plant_1", "plant_2"), prices))
-            period["minimum_flow_m3s"] = {"reach": 5}
+            period["minimum_flow_m3s"] = {"reach": minimum}
+        document["time_series"].reverse()
         base = self.store.create_scenario_version(scenario_id=scenario, system_case_json=document,
             validation_payload={"status": "ok"}, generation_metadata={"kind": "hydraulic_diagram_v3"})
         save_variant(self.store, scenario, variant, VariantSaveRequest(case_id=f["case"]["id"],
@@ -118,7 +147,11 @@ class VariantTemplateTests(unittest.TestCase):
         book = self.open_download(self.download(f, prefill=True))
         self.assertEqual([r[1:] for r in list(book["Precio"].values)[1:4]], [(-4, 16), (0, 7), (None, None)])
         self.assertEqual([r[1] for r in list(book["Aporte natural"].values)[1:4]], [2, 4, None])
-        self.assertEqual([r[1] for r in list(book["Caudal mínimo"].values)[1:4]], [5, 5, None])
+        self.assertEqual([r[1] for r in list(book["Caudal mínimo"].values)[1:4]], [5, 8, None])
+        crossed = self.open_download(self.download(f, minutes=40, prefill=True))
+        self.assertEqual(list(crossed["Precio"].values)[2][1:], (-2, 11.5))
+        self.assertEqual(crossed["Aporte natural"]["B3"].value, 3)
+        self.assertEqual(crossed["Caudal mínimo"]["B3"].value, 8)
 
     def test_prefilled_plant_price_uses_the_common_market_source_selected_in_the_variant(self):
         f = seed_executable_hydraulic_mesa(self.store)
@@ -129,6 +162,22 @@ class VariantTemplateTests(unittest.TestCase):
             parameters={"objective": "market_value", "price_time_series_set_id": f["prices"]["id"]}), "analyst")
         book = self.open_download(self.download(f, prefill=True))
         self.assertEqual([r[1] for r in list(book["Precio"].values)[1:4]], [10, 90, None])
+
+    def test_overlapping_inherited_flows_cannot_supply_the_missing_quarter_of_an_hour(self):
+        f = seed_hydraulic_mesa(self.store)
+        scenario, variant = f["scenario"]["id"], f["variant"]["id"]
+        document = self.store.generate_hydraulic_v3_preview(scenario)
+        for period, at in zip(document["time_series"], ["08:00", "08:15"], strict=True):
+            period.update(timestamp=f"2026-10-20T{at}:00+00:00", duration_hours=0.5)
+        base = self.store.create_scenario_version(scenario_id=scenario, system_case_json=document,
+            validation_payload={"status": "ok"}, generation_metadata={"kind": "hydraulic_diagram_v3"})
+        save_variant(self.store, scenario, variant, VariantSaveRequest(case_id=f["case"]["id"],
+            expected_revision_id=ensure_revision(self.store, scenario, variant)["id"],
+            base_scenario_version_id=base["id"]), "analyst")
+        response = self.download(f, prefill=True)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Aporte natural", response.json()["detail"])
+        self.assertIn("superpuestos", response.json()["detail"])
 
     def test_prefilled_states_use_the_selected_measurement_instant_and_manual_override(self):
         f = seed_executable_mesa(self.store, initial_states=False)
@@ -153,6 +202,55 @@ class VariantTemplateTests(unittest.TestCase):
         self.assertEqual(saved.status_code, 201, saved.text)
         book = self.open_download(self.download({**f, "variant": {"id": imported["variant_id"]}}, prefill=True))
         self.assertEqual([r[1] for r in list(book["Energía almacenada"].values)[1:5]], [None, 0, 6, None])
+
+    def test_imported_reservoir_volume_interpolates_to_the_corrected_reading(self):
+        f = seed_hydraulic_mesa(self.store)
+        book = self.open_download(self.download(f))
+        volume = book["Volumen de embalse"]
+        volume["B2"], volume["B3"], volume["B5"] = 12, 18, 6
+        created = self.upload(f, book)
+        self.assertEqual(created.status_code, 201, created.text)
+        variant_id = created.json()["variant_id"]
+        path = f"/api/scenarios/{f['scenario']['id']}/mesa/initial-states"
+        params = {"case_id": f["case"]["id"], "variant_id": variant_id, "at": "2026-10-20T01:00:00Z"}
+        states = self.client.get(path, params=params).json()
+        target = states["items"][0]
+        saved = post_json_with_csrf(self.client, f"{path}/{target['object_id']}/reservoir_volume_hm3/manual",
+            {**params, "expected": states["expected"], "value": 0, "unit": "hm³",
+             "reason": "Lectura corregida del embalse", "confirm": True})
+        self.assertEqual(saved.status_code, 201, saved.text)
+        copy = self.open_download(self.download({**f, "variant": {"id": variant_id}}, minutes=15, prefill=True))
+        self.assertEqual([r[1] for r in list(copy["Volumen de embalse"].values)[1:15]],
+                         [12, 9, 6, 3, 0, None, None, None, None, None, None, None, 6, None])
+
+    def test_reservoir_measurements_interpolate_only_across_contiguous_source_periods(self):
+        f = seed_hydraulic_mesa(self.store)
+        context = self.client.get(self.template_path(f))
+        self.assertEqual(context.status_code, 200, context.text)
+        path = f"/api/scenarios/{f['scenario']['id']}/mesa/initial-states"
+        params = {"case_id": f["case"]["id"], "variant_id": f["variant"]["id"], "at": "2026-10-20T01:00:00Z"}
+        for convention, expected in (
+            ("period_start", [12, 15, 18, None, None, None, 6, 3, 0, None, None, None]),
+            ("period_end", [None, None, 12, 18, None, None, None, None, 6, 3, 0, None]),
+        ):
+            with self.subTest(convention=convention):
+                source = self.store.publish_canonical_set_revision(project_id=f["project"]["id"],
+                    name=f"Volúmenes {convention}", data_class_key="real", timezone="UTC", timestamp_convention=convention,
+                    signals=[{"series_key": "volume", "display_name": "Volumen observado", "semantic_type_key": "reservoir_volume",
+                              "unit_key": "hm3", "signal_role": "input", "aggregation": "last"}],
+                    periods=[{"timestamp_start": f"2026-10-20T{start}:00Z", "timestamp_end": f"2026-10-20T{end}:00Z",
+                              "duration_hours": hours} for start, end, hours in
+                             [("00:00", "01:00", 1), ("01:00", "01:30", 0.5), ("03:00", "04:00", 1), ("04:00", "05:00", 1)]],
+                    values={"volume": [12, 18, 6, 0]}, actor="medición")
+                response = self.client.get(path, params=params)
+                self.assertEqual(response.status_code, 200, response.text)
+                states = response.json()
+                target = f"{path}/{states['items'][0]['object_id']}/reservoir_volume_hm3/source"
+                saved = post_json_with_csrf(self.client, target, {**params, "expected": states["expected"],
+                    "signal_id": source["signal_ids"]["volume"], "timestamp_convention": convention, "confirm": True})
+                self.assertEqual(saved.status_code, 201, saved.text)
+                book = self.open_download(self.download(f, minutes=30, prefill=True))
+                self.assertEqual([r[1] for r in list(book["Volumen de embalse"].values)[1:13]], expected)
 
     def test_blank_workbook_creates_an_analysis_variant_from_the_downloaded_revision(self):
         f = seed_mesa_case(self.store)

@@ -368,11 +368,14 @@ class HydraulicOperationalComparisonTests(unittest.TestCase):
         path = f"/api/scenarios/{self.fixture['scenario']['id']}/case/variants/{production['variant_id']}/excel-template"
         revision = self.client.get(path).json()["revision_id"]
         response = self.client.get(path + "/download", params={"revision_id": revision, "start_date": "2026-10-20",
-            "end_date": "2026-10-20", "resolution_minutes": 60, "prefill": True})
+            "end_date": "2026-10-20", "resolution_minutes": 30, "prefill": True})
         self.assertEqual(response.status_code, 200, response.text if response.status_code != 200 else "")
         book = load_workbook(BytesIO(response.content))
         self.addCleanup(book.close)
-        self.assertEqual([r[1] for r in list(book["Cota de embalse"].values)[1:5]], [None, 0, 701, None])
+        self.assertEqual([r[1] for r in list(book["Cota de embalse"].values)[1:8]],
+                         [None, None, 0, 350.5, 701, None, None])
+        self.assertEqual([r[1] for r in list(book["Volumen de embalse"].values)[1:8]],
+                         [10, 5, 0, 4, 8, None, None])
 
 
 @unittest.skipUnless(os.environ.get("MESA_POSTGRES_TEST_URL"), "MESA_POSTGRES_TEST_URL is not configured")

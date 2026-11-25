@@ -1,6 +1,213 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import * as XLSX from "xlsx";
+
+async function openHydraulicTemplate(page: Page) {
+  const csrf = await (await page.request.get("/api/auth/csrf")).json();
+  await page.request.post("/api/auth/login", {
+    data: { email: "mesa@example.local", password: "mesa test pass" },
+    headers: { "X-CSRF-Token": csrf.csrf_token },
+  });
+  const fixture = await (
+    await page.request.get(
+      "/api/auth/mesa-fixture?hydraulic=true&case_name=Caudales",
+    )
+  ).json();
+  const { revision, nodes, reaches } = fixture.diagram;
+  reaches[0].minimum_flow_series = {
+    version_label: "v1",
+    points: [0, 1].map((hour) => ({
+      timestamp: `2026-10-20T0${hour}:00:00Z`,
+      duration_hours: 1,
+      value_m3s: 5,
+    })),
+  };
+  const token = await (await page.request.get("/api/auth/csrf")).json();
+  const saved = await page.request.put(
+    `/api/scenarios/${fixture.scenario.id}/hydraulic-diagram`,
+    {
+      data: { revision, nodes, reaches },
+      headers: { "X-CSRF-Token": token.csrf_token },
+    },
+  );
+  expect(saved.ok(), await saved.text()).toBeTruthy();
+  await page.goto(`/react/scenarios/${fixture.scenario.id}?section=data`);
+  const excel = page.getByRole("button", { name: "Variantes por Excel" });
+  await excel.click();
+  const form = page.getByRole("form", { name: "Plantilla de variante" });
+  async function download(minutes: number) {
+    await form.getByLabel("Fecha de inicio").fill("2026-10-20");
+    await form.getByLabel("Fecha de término").fill("2026-10-20");
+    await form.getByLabel("Resolución (minutos)").fill(String(minutes));
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      page
+        .waitForResponse((r) => r.url().includes("/excel-template/download?"))
+        .then(async (r) => {
+          expect(r.status(), r.ok() ? undefined : await r.text()).toBe(200);
+        }),
+      form.getByRole("button", { name: "Descargar plantilla" }).click(),
+    ]);
+    return XLSX.read(await readFile((await file.path())!));
+  }
+  async function importAndSelect(source: XLSX.WorkBook, name: string) {
+    const upload = page.getByRole("form", {
+      name: "Importar variante de análisis",
+    });
+    await upload.getByLabel("Nombre de la variante").fill(name);
+    await upload.getByLabel("Archivo Excel").setInputFiles({
+      name: "aportes.xlsx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: XLSX.write(source, { type: "buffer", bookType: "xlsx" }),
+    });
+    await upload
+      .getByRole("button", { name: "Crear variante de análisis" })
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        name: `Variante de entrada: ${name}`,
+      }),
+    ).toBeVisible();
+    await page.reload();
+    await excel.click();
+    await form
+      .getByLabel("Tipo de plantilla")
+      .selectOption({ label: "Copiar desde una variante del escenario" });
+    await form.getByLabel("Variante de origen").selectOption({ label: name });
+  }
+  return { fixture, form, download, importAndSelect };
+}
+
+test("convierte los caudales y estados de una variante de 20 minutos desde Datos", async ({
+  page,
+}) => {
+  const { fixture, form, download, importAndSelect } =
+    await openHydraulicTemplate(page);
+  const source = await download(20);
+  const sheet = "Aporte natural";
+  expect(source.Sheets[sheet].A26.v).toContain("T08:00:");
+  const flows = [10, 40, 70, 0, null, 0, 30, 0, 0];
+  const volume = "Volumen de embalse";
+  const minimum = "Caudal mínimo";
+  XLSX.utils.sheet_add_aoa(source.Sheets[volume], [[0], [12], [18], [], [9]], {
+    origin: "B26",
+  });
+  XLSX.utils.sheet_add_aoa(
+    source.Sheets[minimum],
+    [[5], [8], [5], [0], [0], [], [0], [0], [11]],
+    { origin: "B26" },
+  );
+  XLSX.utils.sheet_add_aoa(
+    source.Sheets[sheet],
+    flows.map((v) => [v]),
+    { origin: "B26" },
+  );
+  await importAndSelect(source, "Aportes cada 20 minutos");
+
+  function morningFlows(book: XLSX.WorkBook, name = sheet) {
+    const ws = book.Sheets[name];
+    expect(ws.B1.v).toContain("(m3/s)");
+    return XLSX.utils
+      .sheet_to_json<[string, number | null]>(ws, { header: 1, defval: null })
+      .filter(([at]) => /T(08|09|10):/.test(at))
+      .map(([, value]) => value);
+  }
+  const grouped = await download(30);
+  expect(grouped.Sheets[volume].B1.v).toContain("(hm³)");
+  expect(grouped.Sheets[volume].B18).toMatchObject({ t: "n", v: 0 });
+  expect(grouped.Sheets[volume].B19).toMatchObject({ t: "n", v: 15 });
+  expect(grouped.Sheets[volume].B20).toBeUndefined();
+  expect(grouped.Sheets[volume].B21).toBeUndefined();
+  expect(morningFlows(grouped)).toEqual([20, 60, null, null, 20, 0]);
+  expect(morningFlows(grouped, minimum)).toEqual([8, 8, 0, null, 0, 11]);
+  expect(grouped.Sheets[sheet].B18.t).toBe("n");
+  expect(grouped.Sheets[sheet].B18.f).toBeUndefined();
+  const quarters = await download(15);
+  expect(morningFlows(quarters, minimum)).toEqual([
+    5,
+    8,
+    8,
+    5,
+    0,
+    0,
+    null,
+    null,
+    0,
+    0,
+    11,
+    11,
+  ]);
+  expect(morningFlows(quarters)).toEqual([
+    10,
+    30,
+    50,
+    70,
+    0,
+    null,
+    null,
+    0,
+    30,
+    10,
+    0,
+    0,
+  ]);
+  expect(morningFlows(await download(20))).toEqual(flows);
+  const sourceId = await form.getByLabel("Variante de origen").inputValue();
+  const saved = await page.request.get(
+    `/api/scenarios/${fixture.scenario.id}/mesa/variants/${sourceId}`,
+    {
+      params: { case_id: fixture.case.id },
+    },
+  );
+  expect(
+    (await saved.json()).revision.configuration.excel_inputs.resolution_minutes,
+  ).toBe(20);
+});
+
+test("interpola la cota horaria y conserva el mínimo más alto de los cuatro cuartos", async ({
+  page,
+}) => {
+  const { download, importAndSelect } = await openHydraulicTemplate(page);
+  const hourly = await download(60);
+  const elevation = "Cota de embalse";
+  const minimum = "Caudal mínimo";
+  expect(hourly.Sheets[elevation].A10.v).toContain("T08:00:");
+  XLSX.utils.sheet_add_aoa(
+    hourly.Sheets[elevation],
+    [[100], [102], [], [108]],
+    { origin: "B10" },
+  );
+  await importAndSelect(hourly, "Cotas horarias");
+  const quarters = await download(15);
+  const levels = quarters.Sheets[elevation];
+  expect(levels.B1.v).toContain("(m)");
+  expect(levels.A34.v).toContain("T08:00:");
+  expect([
+    levels.B34.v,
+    levels.B35.v,
+    levels.B36.v,
+    levels.B37.v,
+    levels.B38.v,
+  ]).toEqual([100, 100.5, 101, 101.5, 102]);
+  expect(levels.B35.t).toBe("n");
+  expect(levels.B35.f).toBeUndefined();
+  expect(levels.B33).toBeUndefined();
+  expect(levels.B39).toBeUndefined();
+  expect(levels.B45).toBeUndefined();
+  expect(levels.B46.v).toBe(108);
+  expect(levels.B47).toBeUndefined();
+  XLSX.utils.sheet_add_aoa(
+    quarters.Sheets[minimum],
+    [[5], [5], [8], [5], [11], [5], [5], [5]],
+    { origin: "B34" },
+  );
+  await importAndSelect(quarters, "Mínimos por cuarto de hora");
+  const grouped = await download(60);
+  expect(grouped.Sheets[elevation].B10).toMatchObject({ t: "n", v: 100 });
+  expect(grouped.Sheets[minimum].B10).toMatchObject({ t: "n", v: 8 });
+  expect(grouped.Sheets[minimum].B11).toMatchObject({ t: "n", v: 11 });
+});
 
 test("precarga enero desde otra variante sin cambiar la variante activa", async ({
   page,

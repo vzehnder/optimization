@@ -17,7 +17,6 @@ from openpyxl.utils import get_column_letter
 from pydantic import BaseModel
 
 from app.mesa_excel_inputs import ExcelInputs, SHEET_NAMES, configured_hydraulic_flows
-from app.input_variants import canonical_variant_periods
 from app.mesa_initial_states import state_source
 from app.mesa_modes import production_for_case
 from app.mesa_operational_comparison import measurement
@@ -35,6 +34,8 @@ from app.variant_revisions import create_excel_variant, ensure_revision, fingerp
 REFERENCE_KEYS = ("scenario_id", "scenario_name", "variant_id", "variant_name", "revision_id", "timezone",
                   "start_date", "end_date", "resolution_minutes")
 COLUMN_FIELDS = ("hoja", "columna", "tipo_objeto", "objeto", "serie", "unidad", "linkable_object_id")
+RESERVOIR_STATES = ("reservoir_volume_hm3", "hydro_reservoir_elevation_masl")
+STATE_SIGNALS = ("battery_energy_mwh", *RESERVOIR_STATES)
 
 
 class VariantTemplateContext(BaseModel):
@@ -169,20 +170,44 @@ def template_grid(start_date, end_date, resolution_minutes, timezone_name):
     return start, timedelta(minutes=resolution_minutes), count
 
 
-def matching_intervals(rows, grid, signal):
-    start, step, count = grid
-    stop = start + count * step
-    cells = {}
+def clipped_intervals(rows, start, stop, signal):
     for left, right, value in rows:
         if left.tzinfo is None or right.tzinfo is None:
             raise ValueError(f"La fuente de {SHEET_NAMES[signal]} requiere zona horaria para copiar sus intervalos.")
-        if right <= start or left >= stop or value is None:
-            continue
-        index, remainder = divmod(left - start, step)
-        if remainder or right - left != step:
-            raise ValueError(f"La grilla de {SHEET_NAMES[signal]} no coincide con la solicitada. "
-                             "Elige la resolución de origen para copiar sus valores.")
-        cells[index] = value
+        if left < stop and right > start and value is not None:
+            yield max(left, start), min(right, stop), value
+
+
+def interval_cells(rows, grid, signal, *, ordered=False):
+    """Integrate source intervals into fully covered spreadsheet cells."""
+    start, step, count = grid
+    intervals = clipped_intervals(rows, start, start + count * step, signal)
+    if not ordered:
+        intervals = sorted(intervals, key=lambda row: row[0])
+    cells = {}
+    maximum = signal == "minimum_flow_m3s"
+    previous_end = start
+    partial_index = -1
+    for cursor, end, value in intervals:
+        if cursor < previous_end:
+            raise ValueError(f"La fuente de {SHEET_NAMES[signal]} contiene intervalos superpuestos en {cursor.isoformat()}.")
+        previous_end = end
+        index = (cursor - start) // step
+        while cursor < end:
+            boundary = min(end, start + (index + 1) * step)
+            overlap = boundary - cursor
+            if overlap == step:
+                cells[index] = value
+            else:
+                if index != partial_index:
+                    partial_index, covered = index, timedelta()
+                    aggregate = value if maximum else 0.0
+                covered += overlap
+                aggregate = max(aggregate, value) if maximum else aggregate + value * (overlap / step)
+                if covered == step:
+                    cells[index] = aggregate
+            cursor = boundary
+            index += 1
     return cells
 
 
@@ -195,12 +220,12 @@ def bound_cells(store, scenario_id, revision, ref, grid):
             range_start=start.isoformat(), range_end=(start + count * step).isoformat(), include_empty_intervals=False)
         rows = ((_instant(p["start"], selection["timezone"]), _instant(p["end"], selection["timezone"]), p["effective"])
                 for p in selection["rows"])
-        return matching_intervals(rows, grid, signal)
+        return interval_cells(rows, grid, signal, ordered=True)
     source, _ = source_for_reference(store, scenario_id, revision["variant_id"], ref)
     values = {v["period_index"]: v["value_numeric"] for v in source["values"] if v["signal_key"] == signal}
     rows = ((_instant(p["timestamp_start"], source["timezone"]), _instant(p["timestamp_end"], source["timezone"]),
              values.get(p["period_index"])) for p in source["periods"])
-    return matching_intervals(rows, grid, signal)
+    return interval_cells(rows, grid, signal)
 
 
 def inherited_intervals(periods, ref):
@@ -214,15 +239,80 @@ def inherited_intervals(periods, ref):
         yield start, start + timedelta(hours=period["duration_hours"]), value
 
 
-def imported_cells(store, dataset, grid):
-    excel = ExcelInputs(store, dataset)
+def sample_cells(samples, grid):
+    start, step, count = grid
+    cells = {}
+    for at, value in samples:
+        index, remainder = divmod(at - start, step)
+        if 0 <= index < count and not remainder and value is not None:
+            cells[index] = value
+    return cells
+
+
+def reservoir_cells(samples, grid):
+    """Read the state at each row start between consecutive, ordered samples."""
+    start, step, count = grid
+    samples = iter(samples)
+    left = None
+    right = next(samples, None)
+    cells = {}
+    for index in range(count):
+        at = start + index * step
+        while right is not None and right[0] < at:
+            left, right = right, next(samples, None)
+        if right is None:
+            break
+        if right[1] is None:
+            continue
+        if at == right[0]:
+            cells[index] = right[1]
+        elif left is not None and left[1] is not None:
+            fraction = (at - left[0]) / (right[0] - left[0])
+            cells[index] = (1 - fraction) * left[1] + fraction * right[1]
+    return cells
+
+
+def imported_interval_cells(excel, grid):
     start, step, count = grid
     first, remainder = divmod(start - excel.start, excel.step)
-    if step != excel.step or remainder:
-        raise ValueError(f"Para copiar esta variante, elige su grilla de {dataset['resolution_minutes']} minutos.")
-    return {key: {i - first: values[i] for i in range(max(0, first), min(len(values), first + count))
-                  if values[i] is not None}
-            for key, (_, values) in excel.columns.items()}
+    aligned = step == excel.step and not remainder
+    stop = start + count * step
+    last, remainder = divmod(stop - excel.start, excel.step)
+    result = {}
+    for key, (column, values) in excel.columns.items():
+        if column["signal_key"] in STATE_SIGNALS:
+            continue
+        indices = range(max(0, first), min(len(values), last + bool(remainder)))
+        if aligned:
+            result[key] = {i - first: values[i] for i in indices if values[i] is not None}
+        else:
+            rows = ((excel.start + i * excel.step, excel.start + (i + 1) * excel.step, values[i]) for i in indices)
+            result[key] = interval_cells(rows, grid, column["signal_key"], ordered=True)
+    return result
+
+
+def imported_state_samples(excel, target, grid):
+    start, step, count = grid
+    _, values = excel.columns[target]
+    first = (start - excel.start) // excel.step
+    last, remainder = divmod(start + (count - 1) * step - excel.start, excel.step)
+    for i in range(max(0, first), min(len(values), last + bool(remainder) + 1)):
+        yield excel.start + i * excel.step, values[i]
+
+
+def measured_state_samples(source, observed):
+    at_start = source["timestamp_convention"] == "period_start"
+    values = observed["values"][source["source_signal_key"]]
+    # Canonical timestamps without an offset are stored in UTC.
+    periods = ((_instant(p["timestamp_start"], "UTC"), _instant(p["timestamp_end"], "UTC"), value)
+               for p, value in zip(observed["periods"], values, strict=True))
+    previous_end = None
+    for start, end, value in sorted(periods, key=lambda row: row[0]):
+        if previous_end is not None and previous_end < start:
+            # The omitted period has no reading at its start (or end).
+            yield (previous_end if at_start else start), None
+        yield (start if at_start else end), value
+        previous_end = end
 
 
 def reference_cells(store, scenario_id, revision, columns, grid):
@@ -244,7 +334,7 @@ def reference_cells(store, scenario_id, revision, columns, grid):
     for ref_key, targets in destinations.items():
         ref = bindings[ref_key]
         if ref["mode"] == "inherit":
-            cells = matching_intervals(inherited_intervals(document["time_series"], ref), grid, ref["signal_key"])
+            cells = interval_cells(inherited_intervals(document["time_series"], ref), grid, ref["signal_key"])
         else:
             cells = bound_cells(store, scenario_id, revision, ref, grid)
         result.update(dict.fromkeys(targets, cells))
@@ -262,17 +352,17 @@ def reference_cells(store, scenario_id, revision, columns, grid):
                     series = diagram_flow_series(store, project_id, item[field])
                     rows = ((_instant(p["start"], series["timezone"]), _instant(p["end"], series["timezone"]), p["value"])
                             for p in series["points"])
-                    result[key] = matching_intervals(rows, grid, signal)
+                    result[key] = interval_cells(rows, grid, signal)
     return result
 
 
 def prefilled_values(store, scenario_id, revision, columns, grid):
     config = revision["configuration"]
     dataset = config.get("excel_inputs")
-    result = (imported_cells(store, dataset, grid) if dataset
+    excel = ExcelInputs(store, dataset) if dataset else None
+    result = (imported_interval_cells(excel, grid) if excel
               else reference_cells(store, scenario_id, revision, columns, grid))
-    start, step, count = grid
-    for signal in ("battery_energy_mwh", "reservoir_volume_hm3", "hydro_reservoir_elevation_masl"):
+    for signal in STATE_SIGNALS:
         for column in columns.get(signal, []):
             key = identity(column.object_id, signal)
             target = (column.entity_type, column.entity_id, signal)
@@ -286,16 +376,18 @@ def prefilled_values(store, scenario_id, revision, columns, grid):
                 else:
                     source, observed = state_source(store, scenario_id, descriptor,
                                                     selected["signal_id"], selected["timestamp_convention"])
-                boundary = "timestamp_start" if source["timestamp_convention"] == "period_start" else "timestamp_end"
-                samples = ((p[boundary], value) for p, value in zip(canonical_variant_periods(observed),
-                           observed["values"][source["source_signal_key"]], strict=True))
-                result[target] = {}
+                samples = measured_state_samples(source, observed)
+            elif excel and target in excel.columns:
+                samples = imported_state_samples(excel, target, grid)
             # Manual readings override the selected measurement or imported value at that instant.
             corrections = config.get("real_adjustments", {}).get(key, {}).get("points", {})
-            for at, value in chain(samples, corrections.items()):
-                index, remainder = divmod(_instant(at, "UTC") - start, step)
-                if 0 <= index < count and not remainder and value is not None:
-                    result.setdefault(target, {})[index] = value
+            adjustments = ((_instant(at, "UTC"), value) for at, value in corrections.items())
+            if signal in RESERVOIR_STATES:
+                if corrections:
+                    samples = sorted(dict(chain(samples, adjustments)).items())
+                result[target] = reservoir_cells(samples, grid)
+            else:
+                result[target] = sample_cells(chain(samples, adjustments), grid)
     return result
 
 
