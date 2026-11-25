@@ -1,6 +1,6 @@
 # Variantes de análisis con plantillas Excel
 
-Desglose aprobado el 24 de noviembre de 2026. MESA-XLSX-001 a MESA-XLSX-004 están completados (`Done`). El siguiente issue es MESA-XLSX-005, convertir precios, potencias y caudales medios al descargar. MESA-XLSX-005 y MESA-XLSX-006 son de tipo `AFK` y llevan el triage `ready-for-agent`.
+Desglose aprobado el 24 de noviembre de 2026. Los seis issues, de MESA-XLSX-001 a MESA-XLSX-006, están completados (`Done`).
 
 Desde **Datos** del escenario, el analista elige fechas, resolución y una de dos plantillas. La limpia trae las series de entrada que corresponden al modelo, con sus unidades, componentes y fechas. La precargada trae además los valores de la variante de origen elegida, convertidos a la resolución solicitada según la variable. Al subir el libro con un nombre, se crea una variante de análisis independiente, limitada a las fechas de la planilla. Una celda borrada, una fila de valores vacíos y una columna vacía conservan su ausencia al guardar y preparar la variante.
 
