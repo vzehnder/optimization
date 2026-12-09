@@ -851,10 +851,10 @@ describe("application shell", () => {
     await user.click(screen.getByText("Identificación técnica de la batería"));
     await user.clear(screen.getByLabelText("ID de la batería"));
     await user.type(screen.getByLabelText("ID de la batería"), "battery_alpha");
-    await user.click(screen.getByRole("button", { name: "Agregar Hidro" }));
-    await user.click(screen.getByText("Identificación técnica de hidro"));
-    await user.clear(screen.getByLabelText("ID de hidro"));
-    await user.type(screen.getByLabelText("ID de hidro"), "hydro_north");
+    await user.click(screen.getByRole("button", { name: "Agregar Demanda" }));
+    await user.click(screen.getByText("Identificación técnica de demanda"));
+    await user.clear(screen.getByLabelText("ID de la demanda"));
+    await user.type(screen.getByLabelText("ID de la demanda"), "load_north");
     expect(screen.getByText("Cambios sin guardar")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Guardar modelo" }));
@@ -887,7 +887,7 @@ describe("application shell", () => {
       "PMGD verano",
     );
     expect(screen.queryByLabelText("ID de la batería")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("ID de hidro")).toHaveValue("hydro_north");
+    expect(screen.getByLabelText("ID de la demanda")).toHaveValue("load_north");
   });
 
   it("binds a price series to the default input variant and runs it from the scenario page", async () => {
@@ -2824,7 +2824,7 @@ describe("application shell", () => {
     ).toBeEnabled();
   });
 
-  it("saves the draft and opens the hydraulic diagram when editing a hydro component", async () => {
+  it.each([false, true])("opens diagram (draft %s)", async (createDraft) => {
     window.history.replaceState({}, "", "/react/scenarios/10/draft");
     const scenario = {
       id: 10,
@@ -2840,7 +2840,8 @@ describe("application shell", () => {
       created_at: "2026-06-30T12:00:00Z",
     };
     let draft: unknown = null;
-    let savedHydroAsset = false;
+    let draftWrites = 0;
+    let diagramWrites = 0;
     const diagram = {
       scenario_id: 10,
       optimization_case: {
@@ -2945,11 +2946,7 @@ describe("application shell", () => {
         }
         if (path === "/api/scenarios/10/draft" && method === "PUT") {
           const body = JSON.parse(String(init?.body));
-          savedHydroAsset = Boolean(
-            body.document?.assets?.some(
-              (asset: { type?: string }) => asset.type === "hydro",
-            ),
-          );
+          draftWrites++;
           draft = {
             ...(draft as object),
             updated_at: "2026-06-30T12:12:00Z",
@@ -2961,8 +2958,17 @@ describe("application shell", () => {
         }
         if (
           path === "/api/scenarios/10/hydraulic-diagram" &&
+          method === "GET"
+        ) {
+          return diagramWrites
+            ? Response.json({ diagram })
+            : Response.json({ detail: "not found" }, { status: 404 });
+        }
+        if (
+          path === "/api/scenarios/10/hydraulic-diagram?reactivate=true" &&
           method === "POST"
         ) {
+          diagramWrites++;
           return new Response(JSON.stringify({ diagram }), {
             status: 201,
             headers: { "Content-Type": "application/json" },
@@ -2985,20 +2991,31 @@ describe("application shell", () => {
     expect(
       await screen.findByRole("heading", { name: "Modelo en edición" }),
     ).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Crear draft" }));
-    expect(await screen.findByText("Guardado")).toBeVisible();
-
-    await user.click(screen.getByRole("button", { name: "Agregar Hidro" }));
+    if (createDraft) {
+      await user.click(screen.getByRole("button", { name: "Crear draft" }));
+      expect(await screen.findByText("Guardado")).toBeVisible();
+    }
+    expect(
+      screen.queryByRole("region", { name: "Hidro" }),
+    ).not.toBeInTheDocument();
     await user.click(
-      screen.getByRole("button", {
-        name: "Guardar y abrir diagrama hidráulico",
-      }),
+      await screen.findByRole("button", { name: "Agregar Hidro" }),
+    );
+    const hydro = await screen.findByRole("region", { name: "Hidro" });
+    expect(window.location.pathname).toBe("/react/scenarios/10/draft");
+    expect(
+      screen.queryByRole("button", { name: "Agregar Hidro" }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      within(hydro).getByRole("button", { name: "Abrir diagrama hidráulico" }),
     );
 
     expect(
       await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
     ).toBeVisible();
-    expect(savedHydroAsset).toBe(true);
+    expect(draftWrites).toBe(0);
+    expect(diagramWrites).toBe(1);
+    expect(Boolean(draft)).toBe(createDraft);
   });
 
   it("opens a persisted hydraulic diagram, saves visible nodes, recovers from save failure, and reloads server data", async () => {
@@ -5264,32 +5281,37 @@ describe("application shell", () => {
 
     expect(screen.getByTestId("hydraulic-reservoir-reservoir_1")).toBeVisible();
     await user.clear(
-      screen.getByLabelText("Almacenamiento minimo reservoir_1"),
+      screen.getByLabelText("Almacenamiento mínimo (hm³) reservoir_1"),
     );
     await user.type(
-      screen.getByLabelText("Almacenamiento minimo reservoir_1"),
+      screen.getByLabelText("Almacenamiento mínimo (hm³) reservoir_1"),
       "5",
     );
     await user.clear(
-      screen.getByLabelText("Almacenamiento maximo reservoir_1"),
+      screen.getByLabelText("Almacenamiento máximo (hm³) reservoir_1"),
     );
     await user.type(
-      screen.getByLabelText("Almacenamiento maximo reservoir_1"),
+      screen.getByLabelText("Almacenamiento máximo (hm³) reservoir_1"),
       "50",
     );
     await user.clear(
-      screen.getByLabelText("Almacenamiento inicial reservoir_1"),
+      screen.getByLabelText("Almacenamiento inicial (hm³) reservoir_1"),
     );
     await user.type(
-      screen.getByLabelText("Almacenamiento inicial reservoir_1"),
+      screen.getByLabelText("Almacenamiento inicial (hm³) reservoir_1"),
       "20",
     );
     await user.selectOptions(
       screen.getByLabelText("Condicion terminal reservoir_1"),
       "min_terminal",
     );
+    expect(
+      screen.getByRole("spinbutton", {
+        name: "Valor terminal del agua (USD/hm³) reservoir_1",
+      }),
+    ).toBeVisible();
     await user.type(
-      screen.getByLabelText("Almacenamiento terminal minimo reservoir_1"),
+      screen.getByLabelText("Almacenamiento terminal mínimo (hm³) reservoir_1"),
       "10",
     );
 
@@ -5299,20 +5321,26 @@ describe("application shell", () => {
       }),
     );
     await user.type(
-      screen.getByLabelText("Almacenamiento punto 1 reservoir_1"),
+      screen.getByLabelText("Almacenamiento punto 1 (hm³) reservoir_1"),
       "5",
     );
-    await user.type(screen.getByLabelText("Cota punto 1 reservoir_1"), "700");
+    await user.type(
+      screen.getByLabelText("Cota punto 1 (m s. n. m.) reservoir_1"),
+      "700",
+    );
     await user.click(
       screen.getByRole("button", {
         name: "Agregar punto de curva reservoir_1",
       }),
     );
     await user.type(
-      screen.getByLabelText("Almacenamiento punto 2 reservoir_1"),
+      screen.getByLabelText("Almacenamiento punto 2 (hm³) reservoir_1"),
       "50",
     );
-    await user.type(screen.getByLabelText("Cota punto 2 reservoir_1"), "760");
+    await user.type(
+      screen.getByLabelText("Cota punto 2 (m s. n. m.) reservoir_1"),
+      "760",
+    );
 
     await user.click(screen.getByRole("button", { name: "Guardar diagrama" }));
     expect(await screen.findByText("Estado: saved")).toBeVisible();
@@ -5366,6 +5394,8 @@ describe("application shell", () => {
       min_flow_m3s: number | null;
       max_flow_m3s: number | null;
       flow_power_curve?: (CurveSummary | { points: CurvePoint[] }) | null;
+      flow_power_mode?: "linear" | "piecewise_linear";
+      power_per_flow_mw_per_m3s?: number | null;
       available_curves?: CurveSummary[];
     };
     type DiagramNode = {
@@ -5659,9 +5689,11 @@ describe("application shell", () => {
     selectDiagramNode("plant_1");
 
     expect(screen.getByTestId("hydraulic-plant-plant_1")).toBeVisible();
-    await user.clear(screen.getByLabelText("Potencia maxima central plant_1"));
+    await user.clear(
+      screen.getByLabelText("Potencia máxima central (MW) plant_1"),
+    );
     await user.type(
-      screen.getByLabelText("Potencia maxima central plant_1"),
+      screen.getByLabelText("Potencia máxima central (MW) plant_1"),
       "60",
     );
 
@@ -5676,21 +5708,43 @@ describe("application shell", () => {
       screen.getByLabelText("Nodo de descarga unit_1"),
       "junction_2",
     );
-    await user.clear(screen.getByLabelText("Potencia maxima unit_1"));
-    await user.type(screen.getByLabelText("Potencia maxima unit_1"), "30");
-    await user.clear(screen.getByLabelText("Caudal maximo unit_1"));
-    await user.type(screen.getByLabelText("Caudal maximo unit_1"), "40");
+    await user.clear(screen.getByLabelText("Potencia máxima (MW) unit_1"));
+    await user.type(screen.getByLabelText("Potencia máxima (MW) unit_1"), "30");
+    await user.clear(screen.getByLabelText("Caudal máximo (m³/s) unit_1"));
+    await user.type(screen.getByLabelText("Caudal máximo (m³/s) unit_1"), "40");
 
     await user.click(
       screen.getByRole("button", { name: "Agregar punto de curva unit_1" }),
     );
-    await user.type(screen.getByLabelText("Caudal punto 1 unit_1"), "0");
-    await user.type(screen.getByLabelText("Potencia punto 1 unit_1"), "0");
+    await user.type(screen.getByLabelText("Caudal punto 1 (m³/s) unit_1"), "0");
+    await user.type(screen.getByLabelText("Potencia punto 1 (MW) unit_1"), "0");
     await user.click(
       screen.getByRole("button", { name: "Agregar punto de curva unit_1" }),
     );
-    await user.type(screen.getByLabelText("Caudal punto 2 unit_1"), "40");
-    await user.type(screen.getByLabelText("Potencia punto 2 unit_1"), "30");
+    await user.type(
+      screen.getByLabelText("Caudal punto 2 (m³/s) unit_1"),
+      "40",
+    );
+    await user.type(
+      screen.getByLabelText("Potencia punto 2 (MW) unit_1"),
+      "30",
+    );
+
+    const mode = screen.getByRole("checkbox", {
+      name: "Usar curva lineal por partes",
+    });
+    const coefficientLabel = "Coeficiente lineal (MW por m³/s) unit_1";
+    expect(mode).toBeChecked();
+    await user.click(mode);
+    expect(screen.queryByLabelText("Caudal punto 2 (m³/s) unit_1")).toBeNull();
+    await user.type(screen.getByLabelText(coefficientLabel), "0.5");
+    await user.click(mode);
+    expect(screen.queryByLabelText(coefficientLabel)).toBeNull();
+    expect(screen.getByLabelText("Caudal punto 2 (m³/s) unit_1")).toHaveValue(
+      40,
+    );
+    await user.click(mode);
+    expect(screen.getByLabelText(coefficientLabel)).toHaveValue(0.5);
 
     await user.click(screen.getByRole("button", { name: "Guardar diagrama" }));
     expect(await screen.findByText("Estado: saved")).toBeVisible();
@@ -5707,6 +5761,8 @@ describe("application shell", () => {
     expect(savedUnit.discharge_node_key).toBe("junction_2");
     expect(savedUnit.max_power_mw).toBe(30);
     expect(savedUnit.max_flow_m3s).toBe(40);
+    expect(savedUnit.flow_power_mode).toBe("linear");
+    expect(savedUnit.power_per_flow_mw_per_m3s).toBe(0.5);
     expect(savedUnit.flow_power_curve?.points).toEqual([
       { x_value: 0, y_value: 0 },
       { x_value: 40, y_value: 30 },
@@ -5714,7 +5770,13 @@ describe("application shell", () => {
 
     // Saved curve is now selectable as an existing version.
     selectDiagramNode("plant_1");
+    expect(screen.getByLabelText(coefficientLabel)).toHaveValue(0.5);
+    await user.click(
+      screen.getByRole("checkbox", { name: "Usar curva lineal por partes" }),
+    );
     expect(screen.getByLabelText("Version de curva unit_1")).toHaveValue("910");
+    await user.click(screen.getByRole("button", { name: "Guardar diagrama" }));
+    expect(await screen.findByText("Estado: saved")).toBeVisible();
 
     await user.click(
       screen.getByRole("button", { name: "Generar preview v3" }),

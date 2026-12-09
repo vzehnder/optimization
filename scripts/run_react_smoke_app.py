@@ -17,7 +17,7 @@ from app.validation import ValidationResult
 
 
 class SmokeValidationService:
-    def validate_text(self, candidate_text):
+    def validate_text(self, candidate_text, *, allow_deferred_inflows=False):
         return ValidationResult(
             ok=True,
             phase="julia",

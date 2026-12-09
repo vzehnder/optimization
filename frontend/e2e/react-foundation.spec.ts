@@ -315,9 +315,13 @@ test("React hydraulic diagram persists reservoir parameters curves junction and 
     },
   );
   expect(scenarioResponse.status()).toBe(201);
-  const scenario = (await scenarioResponse.json()) as { id: number };
+  const scenario = (await scenarioResponse.json()) as {
+    id: number;
+    name: string;
+  };
 
-  await page.goto(`/react/scenarios/${scenario.id}/hydraulic-diagram`);
+  const diagramUrl = `/react/scenarios/${scenario.id}/hydraulic-diagram?section=summary`;
+  await page.goto(diagramUrl);
   await expect(
     page.getByRole("heading", { name: "Diagrama hidraulico" }),
   ).toBeVisible();
@@ -371,52 +375,104 @@ test("React hydraulic diagram persists reservoir parameters curves junction and 
   await page.locator('[data-testid="hydraulic-canvas-node-plant_1"]').click();
   await page.getByLabel("Etiqueta plant_1").fill("Plant Laja");
 
+  const minPower = page.getByLabel("Potencia mínima central (MW) plant_1");
+  const maxPower = page.getByLabel("Potencia máxima central (MW) plant_1");
+  const fieldTop = (element: Element) => element.getBoundingClientRect().top;
+  expect(await minPower.evaluate(fieldTop)).toBe(
+    await maxPower.evaluate(fieldTop),
+  );
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await maxPower.evaluate(fieldTop)).toBeGreaterThan(
+    await minPower.evaluate(fieldTop),
+  );
+  await page.setViewportSize(desktop);
+
   // Add a generation unit with intake/discharge nodes and a flow-power curve.
   await page.getByRole("button", { name: "Agregar unidad plant_1" }).click();
   await page.getByLabel("Nodo de toma unit_1").selectOption("reservoir_1");
   await page.getByLabel("Nodo de descarga unit_1").selectOption("junction_1");
-  await page.getByLabel("Potencia maxima unit_1").fill("30");
-  await page.getByLabel("Caudal maximo unit_1").fill("40");
+  await page.getByLabel("Potencia máxima (MW) unit_1").fill("30");
+  await page.getByLabel("Caudal máximo (m³/s) unit_1").fill("40");
   await page
     .getByRole("button", { name: "Agregar punto de curva unit_1" })
     .click();
-  await page.getByLabel("Caudal punto 1 unit_1").fill("0");
-  await page.getByLabel("Potencia punto 1 unit_1").fill("0");
+  await page.getByLabel("Caudal punto 1 (m³/s) unit_1").fill("0");
+  await page.getByLabel("Potencia punto 1 (MW) unit_1").fill("0");
   await page
     .getByRole("button", { name: "Agregar punto de curva unit_1" })
     .click();
-  await page.getByLabel("Caudal punto 2 unit_1").fill("40");
-  await page.getByLabel("Potencia punto 2 unit_1").fill("30");
+  await page.getByLabel("Caudal punto 2 (m³/s) unit_1").fill("40");
+  await page.getByLabel("Potencia punto 2 (MW) unit_1").fill("30");
+  const useCurve = page.getByRole("checkbox", {
+    name: "Usar curva lineal por partes",
+  });
+  const coefficient = page.getByLabel(
+    "Coeficiente lineal (MW por m³/s) unit_1",
+  );
+  await useCurve.uncheck();
+  await coefficient.fill("0.625");
 
-  // Select the reservoir to edit storage, curve, and natural inflow.
+  // Define storage and the curve, leaving the inflow for the variant.
   await page
     .locator('[data-testid="hydraulic-canvas-node-reservoir_1"]')
     .click();
-  await page.getByLabel("Almacenamiento minimo reservoir_1").fill("5");
-  await page.getByLabel("Almacenamiento maximo reservoir_1").fill("50");
-  await page.getByLabel("Almacenamiento inicial reservoir_1").fill("20");
+  await page.getByLabel("Almacenamiento mínimo (hm³) reservoir_1").fill("5");
+  await page.getByLabel("Almacenamiento máximo (hm³) reservoir_1").fill("50");
+  await page.getByLabel("Almacenamiento inicial (hm³) reservoir_1").fill("20");
   await page
     .getByRole("button", { name: "Agregar punto de curva reservoir_1" })
     .click();
-  await page.getByLabel("Almacenamiento punto 1 reservoir_1").fill("5");
-  await page.getByLabel("Cota punto 1 reservoir_1").fill("700");
+  await page.getByLabel("Almacenamiento punto 1 (hm³) reservoir_1").fill("5");
+  await page.getByLabel("Cota punto 1 (m s. n. m.) reservoir_1").fill("700");
   await page
     .getByRole("button", { name: "Agregar punto de curva reservoir_1" })
     .click();
-  await page.getByLabel("Almacenamiento punto 2 reservoir_1").fill("50");
-  await page.getByLabel("Cota punto 2 reservoir_1").fill("760");
+  await page.getByLabel("Almacenamiento punto 2 (hm³) reservoir_1").fill("50");
+  await page.getByLabel("Cota punto 2 (m s. n. m.) reservoir_1").fill("760");
 
   await expect(page.getByText("Estado: dirty")).toBeVisible();
   await page.getByRole("button", { name: "Guardar diagrama" }).click();
   await expect(page.getByText("Estado: saved")).toBeVisible();
   await page.getByRole("button", { name: "Validar topologia" }).click();
   await expect(
-    page.getByRole("heading", { name: "Hydraulic topology has errors" }),
+    page.getByRole("heading", { name: "Hydraulic topology valid" }),
   ).toBeVisible();
-  await expect(
-    page.getByText(/requires a natural_inflow_m3s series binding/),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Generar preview v3" }).click();
+  await page.getByRole("button", { name: "Promover version v3" }).click();
+  await expect(page.getByRole("link", { name: "Vincular series en Datos" })).toHaveAttribute(
+    "href", `/react/scenarios/${scenario.id}?section=data`,
+  );
 
+  await page
+    .getByRole("navigation", { name: "Ruta", exact: true })
+    .getByRole("link", { name: scenario.name, exact: true })
+    .click();
+  await page.getByRole("link", { name: "Vincular series de tiempo" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Datos y período" }),
+  ).toBeVisible();
+  await page.goBack();
+  await page.getByRole("link", { name: "Editar sistema" }).click();
+  await expect(page).toHaveURL(`/react/scenarios/${scenario.id}/draft?section=summary`);
+  const hydro = page.getByRole("region", { name: "Hidro", exact: true });
+  await expect(
+    hydro.getByRole("button", { name: "Abrir diagrama hidráulico" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Crear draft" }).click();
+  await page.getByRole("button", { name: "Agregar Batería" }).click();
+  await hydro
+    .getByRole("button", { name: "Guardar y abrir diagrama hidráulico" })
+    .click();
+  await expect(page).toHaveURL(diagramUrl);
+  await page
+    .getByRole("navigation", { name: "Ruta", exact: true })
+    .getByRole("link", { name: "Sistema", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Editar Batería · battery_1" }),
+  ).toBeVisible();
+  await hydro.getByRole("button", { name: "Abrir diagrama hidráulico" }).click();
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Diagrama hidraulico" }),
@@ -429,9 +485,11 @@ test("React hydraulic diagram persists reservoir parameters curves junction and 
     "Reservoir 1",
   );
   await expect(
-    page.getByLabel("Almacenamiento maximo reservoir_1"),
+    page.getByLabel("Almacenamiento máximo (hm³) reservoir_1"),
   ).toHaveValue("50");
-  await expect(page.getByLabel("Cota punto 2 reservoir_1")).toHaveValue("760");
+  await expect(
+    page.getByLabel("Cota punto 2 (m s. n. m.) reservoir_1"),
+  ).toHaveValue("760");
   await expect(page.getByLabel("Version de curva reservoir_1")).not.toHaveValue(
     "",
   );
@@ -450,8 +508,15 @@ test("React hydraulic diagram persists reservoir parameters curves junction and 
   await expect(page.getByLabel("Nodo de descarga unit_1")).toHaveValue(
     "junction_1",
   );
-  await expect(page.getByLabel("Caudal maximo unit_1")).toHaveValue("40");
-  await expect(page.getByLabel("Potencia punto 2 unit_1")).toHaveValue("30");
+  await expect(page.getByLabel("Caudal máximo (m³/s) unit_1")).toHaveValue(
+    "40",
+  );
+  await expect(useCurve).not.toBeChecked();
+  await expect(coefficient).toHaveValue("0.625");
+  await useCurve.check();
+  await expect(page.getByLabel("Potencia punto 2 (MW) unit_1")).toHaveValue(
+    "30",
+  );
   await expect(page.getByLabel("Version de curva unit_1")).not.toHaveValue("");
 
   // Selecting the reach link opens its properties in the panel.
@@ -1116,7 +1181,7 @@ test("UX-001 keeps task context and pending model edits through navigation and r
   ).toBeVisible();
   await page.getByRole("link", { name: "Resumen", exact: true }).click();
   await page
-    .getByRole("link", { name: "Continuar preparación", exact: true })
+    .getByRole("link", { name: "Editar sistema", exact: true })
     .click();
   await page.reload();
   await expect(page.getByLabel("Nombre del caso")).toHaveValue(
@@ -1132,7 +1197,7 @@ test("UX-001 keeps task context and pending model edits through navigation and r
     await page.setViewportSize({ width, height: width === 1280 ? 720 : 900 });
     await page.goto(`${scenarioPath}?section=summary`);
     await expect(
-      page.getByRole("link", { name: "Continuar preparación" }),
+      page.getByRole("link", { name: "Editar sistema" }),
     ).toBeVisible();
     await page.screenshot({
       path: test.info().outputPath(`escenario-${width}.png`),
@@ -1454,24 +1519,9 @@ test("UX-002 protects pending model edits through browser back and forward", asy
   await page.evaluate(() => {
     document.documentElement.style.zoom = "1";
   });
-  await page
-    .getByRole("button", { name: "Agregar Hidro", exact: true })
-    .click();
-  await page.getByText("Curvas hidráulicas", { exact: true }).click();
-  await page
-    .getByRole("textbox", { name: "Curva del embalse (JSON)" })
-    .fill("invalid");
-  await page.getByText("Curvas hidráulicas", { exact: true }).click();
-  await page
-    .getByRole("button", { name: "Editar Batería · battery_1" })
-    .click();
-  await page
-    .getByRole("button", { name: "Guardar modelo", exact: true })
-    .click();
   await expect(
-    page.getByRole("textbox", { name: "Curva del embalse (JSON)" }),
-  ).toBeFocused();
-  await page.screenshot({ path: testInfo.outputPath("error-hidro.png") });
+    page.getByRole("button", { name: "Agregar Hidro" }),
+  ).toBeVisible();
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(
     accessibility.violations.filter((item) =>
@@ -1536,11 +1586,6 @@ test("React structured draft editor saves multi-asset edits, recovers from one f
     .getByText("Identificación técnica de renovable", { exact: true })
     .click();
   await page.getByLabel("ID de la renovable").fill("solar_north");
-  await page.getByRole("button", { name: "Agregar Hidro" }).click();
-  await page
-    .getByText("Identificación técnica de hidro", { exact: true })
-    .click();
-  await page.getByLabel("ID de hidro").fill("hydro_north");
   await expect(page.getByText("Cambios sin guardar")).toBeVisible();
 
   await page.getByRole("button", { name: "Guardar modelo" }).click();
@@ -1570,11 +1615,34 @@ test("React structured draft editor saves multi-asset edits, recovers from one f
   await expect(page.getByLabel("ID de la batería")).toHaveValue(
     "battery_alpha",
   );
-  await page
-    .getByRole("button", { name: "Editar Hidro · hydro_north" })
-    .click();
-  await expect(page.getByLabel("ID de hidro")).toHaveValue("hydro_north");
   await expect(page.getByLabel("ID de la renovable")).toHaveCount(0);
+  const hydro = page.getByRole("region", { name: "Hidro", exact: true });
+  await expect(hydro).toHaveCount(0);
+  await page.getByRole("button", { name: "Agregar Hidro" }).click();
+  await expect(page).toHaveURL(draftUrl);
+  await expect(hydro.getByRole("heading", { name: "Hidro" })).toBeVisible();
+  await hydro.getByRole("button", { name: "Quitar Hidro" }).click();
+  await hydro.getByRole("button", { name: "Mantener" }).click();
+  await expect(hydro).toBeVisible();
+  await hydro.getByRole("button", { name: "Quitar Hidro" }).click();
+  await hydro.getByRole("button", { name: "Confirmar quitar Hidro" }).click();
+  await expect(hydro).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Agregar Hidro" }).click();
+  await expect(hydro).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Agregar Hidro" })).toHaveCount(
+    0,
+  );
+  await hydro
+    .getByRole("button", { name: "Abrir diagrama hidráulico" })
+    .click();
+  await expect(page).toHaveURL(
+    draftUrl.replace(/\/draft$/, "/hydraulic-diagram"),
+  );
+  await expect(
+    page.getByRole("heading", { name: "Diagrama hidraulico" }),
+  ).toBeVisible();
 });
 
 test("React draft editor uploads, maps, edits, and validates time-series sources", async ({
@@ -1602,7 +1670,6 @@ test("React draft editor uploads, maps, edits, and validates time-series sources
   await expect(page.getByText("Guardado", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Agregar Demanda" }).click();
   await page.getByRole("button", { name: "Agregar Renovable" }).click();
-  await page.getByRole("button", { name: "Agregar Hidro" }).click();
   await page.getByRole("button", { name: "Guardar modelo" }).click();
   await expect(page.getByText("Guardado", { exact: true })).toBeVisible();
 

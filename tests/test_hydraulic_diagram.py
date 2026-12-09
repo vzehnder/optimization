@@ -18,7 +18,7 @@ class StubValidationService:
         self.validated_texts = []
         self.file_validation_count = 0
 
-    def validate_text(self, candidate_text):
+    def validate_text(self, candidate_text, *, allow_deferred_inflows=False):
         self.validated_texts.append(candidate_text)
         document = json.loads(candidate_text)
         return ValidationResult(
@@ -149,6 +149,30 @@ class HydraulicDiagramApiTests(unittest.TestCase):
             f"/api/projects/{project['id']}/scenarios",
             json={"name": "Hydraulic base case"},
         ).json()
+
+    def test_remove_and_restore_a_scenarios_hydraulic_component(self):
+        path = f"/api/scenarios/{self.scenario['id']}/hydraulic-diagram"
+        initial = self.client.post(path).json()["diagram"]
+        nodes = [{"component_type": "reservoir", "technical_key": "laguna", "display_name": "Laguna", "x": 10, "y": 20}]
+        saved = self.client.put(path, json={"revision": initial["revision"], "nodes": nodes}).json()["diagram"]
+        project_id = self.scenario["project_id"]
+        other = self.client.post(f"/api/projects/{project_id}/scenarios", json={"name": "Otro caso"}).json()
+        other_path = f"/api/scenarios/{other['id']}/hydraulic-diagram"
+        other_diagram = self.client.post(other_path).json()["diagram"]
+        self.assertEqual(self.client.delete(path, params={"revision": initial["revision"]}).status_code, 409)
+        for _ in range(2):
+            self.assertEqual(self.client.delete(path, params={"revision": saved["revision"]}).status_code, 204)
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(self.client.post(path).status_code, 404)
+        self.assertEqual(self.client.put(path, json={"revision": saved["revision"], "nodes": []}).status_code, 404)
+        self.assertEqual(self.client.get(other_path).json()["diagram"], other_diagram)
+
+        restored = self.client.post(path, params={"reactivate": True}).json()["diagram"]
+        self.assertEqual(restored["layout"]["id"], saved["layout"]["id"])
+        self.assertEqual(restored["nodes"], saved["nodes"])
+        self.assertNotEqual(restored["revision"], saved["revision"])
+        self.assertEqual(self.client.put(path, json={"revision": saved["revision"], "nodes": []}).status_code, 409)
+        self.assertEqual(self.client.delete(path, params={"revision": saved["revision"]}).status_code, 409)
 
     def test_minimal_hydraulic_diagram_can_be_saved_reloaded_and_rejects_stale_revision(self):
         create_response = self.client.post(
@@ -642,6 +666,15 @@ class HydraulicDiagramApiTests(unittest.TestCase):
             [7.0, 9.0],
         )
 
+    def test_deferred_inflow_preserves_the_horizon_of_a_bound_reach(self):
+        self._save_complete_v3_diagram(defer_inflow=True,
+            reach_overrides={"minimum_flow_series": self._min_flow_series(7.0, 9.0)})
+        path = f"/api/scenarios/{self.scenario['id']}/hydraulic-diagram/v3-preview"
+        periods = self.client.post(path).json()["validation"]["system_case"]["time_series"]
+        self.assertEqual([p["minimum_flow_m3s"] for p in periods],
+                         [{"reach_reservoir_intake": 7.0}, {"reach_reservoir_intake": 9.0}])
+        self.assertEqual([p["natural_inflow_m3s"] for p in periods], [{}, {}])
+
     def test_validation_rejects_negative_minimum_flow_and_spill_penalty(self):
         save = self._save_reach_with_controls(
             reach_type="spillway",
@@ -870,6 +903,42 @@ class HydraulicDiagramApiTests(unittest.TestCase):
             }:
                 self.assertEqual(error["entity_type"], "case_hydraulic_node")
                 self.assertEqual(error["technical_key"], "reservoir_alpha")
+
+    def test_saving_curve_refreshes_topology_errors_on_save_and_reload(self):
+        path = f"/api/scenarios/{self.scenario['id']}/hydraulic-diagram"
+        initial = self._create_diagram()
+        incomplete = self._save(initial["revision"]).json()["diagram"]
+        validation = self.client.post(path + "/validate").json()["validation"]
+        self.assertIn(
+            "missing_storage_elevation_curve", {error["code"] for error in validation["errors"]}
+        )
+
+        saved = self._save_reservoir_with_inflow(incomplete["revision"], None).json()["diagram"]
+        self.assertEqual(self._reservoir_node(saved)["storage_elevation_curve"]["version_label"], "v1")
+        for diagram in (saved, self.client.get(path).json()["diagram"]):
+            self.assertEqual(diagram["validation"]["revision"], saved["revision"])
+            self.assertTrue(diagram["validation"]["ok"], diagram["validation"])
+            self.assertEqual(diagram["validation"]["errors"], [])
+
+        # Reports saved before validation tracked revisions can still be present on first load.
+        legacy_report = {key: validation[key] for key in ("ok", "errors", "warnings", "summary")}
+        connection = self.client.app.state.analyst_store.connection
+        connection.execute(
+            "UPDATE optimization_cases SET validation_payload_json = ? WHERE id = ?",
+            (json.dumps(legacy_report), saved["optimization_case"]["id"]),
+        )
+        connection.commit()
+        self.assertEqual(self.client.get(path).json()["diagram"]["validation"], saved["validation"])
+
+        # Current-revision reports from the former inline-inflow rule also need a refresh.
+        legacy_report.update(kind="hydraulic_topology", revision=saved["revision"],
+                             errors=[{"code": "missing_natural_inflow_series"}])
+        connection.execute(
+            "UPDATE optimization_cases SET validation_payload_json = ? WHERE id = ?",
+            (json.dumps(legacy_report), saved["optimization_case"]["id"]),
+        )
+        connection.commit()
+        self.assertEqual(self.client.get(path).json()["diagram"]["validation"], saved["validation"])
 
     def test_validation_rejects_bad_curve_and_terminal_settings(self):
         created = self._create_diagram()
@@ -1148,6 +1217,46 @@ class HydraulicDiagramApiTests(unittest.TestCase):
         codes = {error["code"] for error in validation["errors"]}
         self.assertIn("invalid_flow_power_curve", codes)
 
+    def test_flow_power_selection_round_trips_and_only_exports_the_active_relation(self):
+        self._save_complete_v3_diagram(unit_overrides={"power_per_flow_mw_per_m3s": 0.5})
+        path = f"/api/scenarios/{self.scenario['id']}/hydraulic-diagram"
+        for mode in ("linear", "piecewise_linear", "linear"):
+            diagram = self.client.get(path).json()["diagram"]
+            unit = self._plant_node(diagram)["units"][0]
+            unit["flow_power_mode"] = mode
+            response = self.client.put(path, json={
+                "revision": diagram["revision"], "nodes": diagram["nodes"], "reaches": diagram["reaches"],
+            })
+            self.assertEqual(response.status_code, 200, response.text)
+            stored = self._plant_node(self.client.get(path).json()["diagram"])["units"][0]
+            self.assertEqual(stored["flow_power_mode"], mode)
+            self.assertEqual(stored["power_per_flow_mw_per_m3s"], 0.5)
+            self.assertEqual(stored["flow_power_curve"]["points"], self._valid_unit()["flow_power_curve"]["points"])
+            result = self.client.post(f"{path}/v3-preview")
+            self.assertEqual(result.status_code, 200, result.text)
+            network = result.json()["validation"]["system_case"]["hydraulic_network"]
+            active = network["units"][0]
+            has_curve = mode == "piecewise_linear"
+            self.assertEqual("flow_power" in active["curves"], has_curve)
+            self.assertEqual(any(c["curve_role"] == "flow_power" for c in network["curves"]), has_curve)
+            if has_curve:
+                self.assertNotIn("power_per_flow_mw_per_m3s", active)
+            else:
+                self.assertEqual(active["power_per_flow_mw_per_m3s"], 0.5)
+
+    def test_linear_validation_checks_the_coefficient_and_allows_an_incomplete_inactive_curve(self):
+        revision = self._create_diagram()["revision"]
+        path = f"/api/scenarios/{self.scenario['id']}/hydraulic-diagram"
+        for coefficient in (None, -1, 0, 0.25):
+            unit = self._valid_unit(flow_power_mode="linear", power_per_flow_mw_per_m3s=coefficient,
+                                    flow_power_curve={"points": [{"x_value": 0, "y_value": 0}]})
+            saved = self._save_plant(revision, units=[unit], extra_nodes=self._intake_discharge_nodes())
+            self.assertEqual(saved.status_code, 200, saved.text)
+            revision = saved.json()["diagram"]["revision"]
+            errors = self.client.post(f"{path}/validate").json()["validation"]["errors"]
+            expected = ["invalid_power_per_flow"] if coefficient is None or coefficient < 0 else []
+            self.assertEqual([error["code"] for error in errors], expected)
+
     def test_validation_passes_for_complete_plant_with_unit(self):
         created = self._create_diagram()
         save = self._save_plant(
@@ -1225,37 +1334,22 @@ class HydraulicDiagramApiTests(unittest.TestCase):
             [2.0, 3.0],
         )
 
-    def test_validation_requires_inflow_binding_on_reservoir(self):
-        created = self._create_diagram()
-        reservoir = {
-            "storage_min_hm3": 5.0,
-            "storage_max_hm3": 50.0,
-            "initial_storage_hm3": 20.0,
-            "terminal_condition": "none",
-            "terminal_water_value_usd_per_hm3": 0.0,
-        }
-        curve = {
-            "version_label": "v1",
-            "points": [
-                {"x_value": 5.0, "y_value": 700.0},
-                {"x_value": 50.0, "y_value": 760.0},
-            ],
-        }
-        save_response = self._save(created["revision"], reservoir=reservoir, curve=curve)
-        self.assertEqual(save_response.status_code, 200)
-
-        validation = self.client.post(
-            f"/api/scenarios/{self.scenario['id']}/hydraulic-diagram/validate"
-        ).json()["validation"]
-        self.assertFalse(validation["ok"])
-        missing = [
-            error
-            for error in validation["errors"]
-            if error["code"] == "missing_natural_inflow_series"
-        ]
-        self.assertEqual(len(missing), 1)
-        self.assertEqual(missing[0]["entity_type"], "case_hydraulic_node")
-        self.assertEqual(missing[0]["technical_key"], "reservoir_alpha")
+    def test_promote_network_before_assigning_the_reservoir_inflow(self):
+        self._save_complete_v3_diagram(defer_inflow=True)
+        path = f"/api/scenarios/{self.scenario['id']}/hydraulic-diagram"
+        validation = self.client.post(path + "/validate").json()["validation"]
+        self.assertTrue(validation["ok"], validation)
+        preview = self.client.post(path + "/v3-preview").json()["validation"]["system_case"]
+        self.assertEqual(preview["time_series"], [])
+        self.assertEqual(preview["hydraulic_network"]["required_time_series"], [{
+            "entity_type": "hydraulic_node", "entity_id": "reservoir_alpha",
+            "signal_key": "natural_inflow_m3s", "binding_status": "required",
+        }])
+        promoted = self.client.post(path + "/promote")
+        self.assertEqual(promoted.status_code, 201, promoted.text)
+        run = self.client.post(f"/api/scenario-versions/{promoted.json()['id']}/runs")
+        self.assertEqual(run.status_code, 400)
+        self.assertIn("afluente natural de reservoir_alpha", run.json()["detail"])
 
     def test_validation_rejects_negative_inflow_values(self):
         created = self._create_diagram()
@@ -2031,6 +2125,7 @@ class HydraulicDiagramApiTests(unittest.TestCase):
         extra_reaches=None,
         extra_nodes=None,
         unit_overrides=None,
+        defer_inflow=False,
     ):
         reach = {
             "technical_key": "reach_reservoir_intake",
@@ -2123,6 +2218,8 @@ class HydraulicDiagramApiTests(unittest.TestCase):
                         ],
                     },
                 ]
+        if defer_inflow:
+            del nodes[0]["natural_inflow_series"]
         if unit_overrides:
             plant_node = next(
                 node for node in nodes if node["component_type"] == "plant"

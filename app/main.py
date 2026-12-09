@@ -63,7 +63,7 @@ from app.mesa_hydraulic_execution import register_mesa_hydraulic_execution_route
 from app.mesa_preferences import MesaPreferencesConflict, MesaPreferencesRequest, MesaPreferencesResponse, read_preferences, save_preferences
 from app.hydraulic_simulation import register_hydraulic_simulation_routes
 from app.legacy_series_extraction import LegacyDraftExtractionError
-from app.required_signals import MissingRequiredSignalsError
+from app.required_signals import MissingRequiredSignalsError, deferred_inflow_nodes
 from app.variant_staleness import VariantStaleError
 from app.persistence import (
     AnalystStore,
@@ -775,6 +775,8 @@ class HydraulicUnitRequest(BaseModel):
     is_active: bool = True
     operation_mode: str = "generation"
     generation_mode: str = "flow_power_curve"
+    flow_power_mode: Literal["linear", "piecewise_linear"] = "piecewise_linear"
+    power_per_flow_mw_per_m3s: float | None = Field(default=None, allow_inf_nan=False)
     intake_node_key: str | None = None
     discharge_node_key: str | None = None
     min_power_mw: float | None = None
@@ -1437,7 +1439,10 @@ def create_app(
         generation_metadata: dict[str, Any] | None = None,
         created_by: str = "internal_analyst",
     ) -> tuple[dict | None, ValidationResult | None]:
-        result = service.validate_text(candidate_text)
+        if (generation_metadata or {}).get("deferred_natural_inflows"):
+            result = service.validate_text(candidate_text, allow_deferred_inflows=True)
+        else:
+            result = service.validate_text(candidate_text)
         if not result.ok:
             return None, result
 
@@ -4050,12 +4055,24 @@ def create_app(
         return {"scenario": scenario}
 
     @app.post("/api/scenarios/{scenario_id}/hydraulic-diagram", status_code=201)
-    async def create_hydraulic_diagram(scenario_id: int):
+    async def create_hydraulic_diagram(scenario_id: int, request: Request, reactivate: bool = False):
         try:
-            diagram = analyst_store.get_or_create_hydraulic_diagram(scenario_id)
+            actor = (request.state.current_user or {}).get("email", "internal_analyst")
+            diagram = analyst_store.get_or_create_hydraulic_diagram(scenario_id, reactivate=reactivate, actor=actor)
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         return {"diagram": diagram}
+
+    @app.delete("/api/scenarios/{scenario_id}/hydraulic-diagram", status_code=204, response_class=Response)
+    async def remove_hydraulic_diagram(scenario_id: int, revision: str, request: Request):
+        try:
+            actor = (request.state.current_user or {}).get("email", "internal_analyst")
+            analyst_store.remove_hydraulic_diagram(scenario_id, revision, actor)
+        except KeyError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        return Response(status_code=204)
 
     @app.get("/api/scenarios/{scenario_id}/hydraulic-diagram")
     async def get_hydraulic_diagram(scenario_id: int):
@@ -4104,7 +4121,11 @@ def create_app(
                 }
                 return {"validation": validation}
             system_case = analyst_store.generate_hydraulic_v3_preview(scenario_id)
-            result = service.validate_text(json.dumps(system_case, sort_keys=True))
+            candidate_text = json.dumps(system_case, sort_keys=True)
+            if deferred_inflow_nodes(system_case):
+                result = service.validate_text(candidate_text, allow_deferred_inflows=True)
+            else:
+                result = service.validate_text(candidate_text)
             if not result.ok:
                 validation = {
                     "kind": "hydraulic_v3_preview",
@@ -4171,6 +4192,7 @@ def create_app(
                 json.dumps(system_case, sort_keys=True),
                 {
                     "kind": "hydraulic_diagram_v3",
+                    "deferred_natural_inflows": deferred_inflow_nodes(system_case),
                     "source_case_id": diagram["optimization_case"]["id"],
                     "validation_hash": validation.get("validation_hash"),
                     "generated_at": utc_now_iso(),
@@ -4230,10 +4252,18 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(error)) from error
         return {"draft": draft}
 
+    def draft_for_generation(scenario_id: int):
+        draft = analyst_store.get_scenario_draft(scenario_id)
+        assets = draft["document"].get("assets")
+        if (isinstance(assets, list) and any(isinstance(asset, dict) and asset.get("type") == "hydro" for asset in assets)
+                and analyst_store.has_populated_hydraulic_diagram(scenario_id)):
+            raise HTTPException(409, "Genera, valida y promueve la red desde el diagrama hidráulico del escenario.")
+        return draft
+
     @app.get("/api/scenarios/{scenario_id}/draft/generated-system-case")
     async def get_generated_system_case_preview(scenario_id: int):
         try:
-            draft = analyst_store.get_scenario_draft(scenario_id)
+            draft = draft_for_generation(scenario_id)
             system_case = generate_system_case_from_draft(draft["document"])
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
@@ -4251,7 +4281,7 @@ def create_app(
     @app.post("/api/scenarios/{scenario_id}/draft/generated-system-case/validate")
     async def validate_generated_system_case(scenario_id: int):
         try:
-            draft = analyst_store.get_scenario_draft(scenario_id)
+            draft = draft_for_generation(scenario_id)
             system_case = generate_system_case_from_draft(draft["document"])
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
@@ -4285,7 +4315,7 @@ def create_app(
     @app.post("/api/scenarios/{scenario_id}/draft/generated-system-case/promote", status_code=201)
     async def promote_generated_system_case(scenario_id: int):
         try:
-            draft = analyst_store.get_scenario_draft(scenario_id)
+            draft = draft_for_generation(scenario_id)
             system_case = validated_generated_system_case_from_draft(draft["document"])
             scenario_version, error = save_validated_scenario_version(
                 scenario_id,

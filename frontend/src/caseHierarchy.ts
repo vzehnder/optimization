@@ -22,6 +22,7 @@ export interface CaseHierarchyProvenance {
   date_range?: { start: string; end: string };
   source_scenario_version_id?: number;
   source_version_number?: number;
+  deferred_natural_inflows?: string[];
   hydraulic_simulation?: {
     objective: "market_value" | "energy";
     resolution_hours: number;

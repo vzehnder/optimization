@@ -3,7 +3,7 @@ import { useState } from "react";
 export interface HourlyBound {
   period: number;
   minimum: number;
-  maximum: number;
+  maximum: number | null;
   unit: string;
 }
 export interface NumericOutput {
@@ -59,7 +59,11 @@ export function RuleHourlyPreview({
         {
           name: "Máximo efectivo",
           unit: "m3_per_s",
-          values: new Map(bounds.map((r) => [r.period, r.maximum])),
+          values: new Map(
+            bounds.flatMap((r) =>
+              r.maximum === null ? [] : [[r.period, r.maximum] as const],
+            ),
+          ),
         },
       ]
     : [];

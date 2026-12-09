@@ -42,6 +42,7 @@ from app.required_signals import (
     MissingRequiredSignalsError,
     discover_required_signals,
     evaluate_variant_completeness,
+    require_version_inflows,
     required_signal_status_to_dict,
 )
 from app.variant_staleness import (
@@ -651,6 +652,8 @@ class AnalystStore:
                 max_power_mw REAL,
                 min_flow_m3s REAL,
                 max_flow_m3s REAL,
+                flow_power_mode TEXT NOT NULL DEFAULT 'piecewise_linear',
+                power_per_flow_mw_per_m3s REAL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 created_by TEXT NOT NULL,
@@ -1541,6 +1544,8 @@ class AnalystStore:
         self._ensure_column("case_hydraulic_reaches", "flow_behavior_json", "TEXT")
         self._ensure_column("case_hydraulic_plants", "min_power_mw", "REAL")
         self._ensure_column("case_hydraulic_plants", "max_power_mw", "REAL")
+        self._ensure_column("case_hydraulic_units", "flow_power_mode", "TEXT NOT NULL DEFAULT 'piecewise_linear'")
+        self._ensure_column("case_hydraulic_units", "power_per_flow_mw_per_m3s", "REAL")
         self._ensure_column(
             "hydraulic_units", "operation_mode", "TEXT NOT NULL DEFAULT 'generation'"
         )
@@ -26399,15 +26404,51 @@ class AnalystStore:
         ).fetchone()
         return self._time_series_source_public_dict(source_row)
 
-    def get_or_create_hydraulic_diagram(self, scenario_id: int) -> dict[str, Any]:
-        with self._lock:
+    @contextlib.contextmanager
+    def _hydraulic_diagram_write(self, scenario_id: int):
+        with self._lock, self._run_materialization_transaction():
+            if self.database_backend == "postgresql":
+                self.connection.execute("SELECT id FROM scenarios WHERE id = ? FOR UPDATE", (scenario_id,)).fetchone()
+            yield
+
+    def get_or_create_hydraulic_diagram(
+        self, scenario_id: int, *, reactivate: bool = False, actor: str = "internal_analyst"
+    ) -> dict[str, Any]:
+        with self._hydraulic_diagram_write(scenario_id):
             scenario = self.get_scenario(scenario_id)
             case = self._get_or_create_optimization_case(scenario)
             system = self._get_or_create_hydraulic_system(scenario)
-            self._get_or_create_case_hydraulic_system(case["id"], system["id"])
+            membership = self._get_or_create_case_hydraulic_system(case["id"], system["id"])
+            if not membership["is_active"]:
+                if not reactivate:
+                    raise KeyError("Hidro está desactivado. Usa Agregar Hidro en el modelo del escenario.")
+                self.connection.execute(
+                    "UPDATE case_hydraulic_systems SET is_active = 1, updated_at = ?, updated_by = ? WHERE id = ?",
+                    (utc_now_iso(), actor, membership["id"]),
+                )
             self._get_or_create_hydraulic_layout(case["id"])
-            self.connection.commit()
             return self.get_hydraulic_diagram(scenario_id)
+
+    def remove_hydraulic_diagram(self, scenario_id: int, revision: str, actor: str) -> None:
+        with self._hydraulic_diagram_write(scenario_id):
+            self.get_scenario(scenario_id)
+            context = self._get_hydraulic_diagram_context(scenario_id)
+            if context is None:
+                return
+            layout = context["layout"]
+            if str(layout["layout_version"]) != revision:
+                raise ValueError("El diagrama cambió. Revisa la versión actual antes de quitar Hidro.")
+            now = utc_now_iso()
+            self.connection.execute(
+                """UPDATE case_hydraulic_systems SET is_active = 0, updated_at = ?, updated_by = ?
+                   WHERE case_id = ? AND hydraulic_system_id = ?""",
+                (now, actor, layout["case_id"], context["hydraulic_system"]["id"]),
+            )
+            self.connection.execute(
+                """UPDATE case_hydraulic_diagram_layouts SET layout_version = layout_version + 1,
+                   updated_at = ?, updated_by = ? WHERE id = ?""",
+                (now, actor, layout["id"]),
+            )
 
     def get_hydraulic_diagram(self, scenario_id: int) -> dict[str, Any]:
         self.get_scenario(scenario_id)
@@ -26426,7 +26467,7 @@ class AnalystStore:
         viewport: dict[str, Any] | None = None,
         updated_by: str = "internal_analyst",
     ) -> dict[str, Any]:
-        with self._lock:
+        with self._hydraulic_diagram_write(scenario_id):
             self.get_or_create_hydraulic_diagram(scenario_id)
             context = self._get_hydraulic_diagram_context(scenario_id)
             if context is None:
@@ -26436,9 +26477,6 @@ class AnalystStore:
             if str(revision) != current_revision:
                 raise ValueError("stale hydraulic diagram revision")
 
-            previous_validation = hydraulic_validation_public_dict(
-                context["optimization_case"].get("validation_payload_json")
-            )
             normalized_nodes = normalize_hydraulic_diagram_nodes(nodes)
             normalized_reaches = normalize_hydraulic_diagram_reaches(reaches or [])
             resolved_viewport = {
@@ -26732,36 +26770,22 @@ class AnalystStore:
                     layout_id,
                 ),
             )
-            stale_validation = self._stale_validation_after_hydraulic_edit(
-                previous_validation,
-                scenario_id=scenario_id,
-                updated_at=now,
-            )
-            if stale_validation is not None:
-                self.connection.execute(
-                    """
-                    UPDATE optimization_cases
-                    SET validation_payload_json = ?,
-                        updated_at = ?,
-                        updated_by = ?
-                    WHERE id = ?
-                    """,
-                    (
-                        json.dumps(stale_validation, sort_keys=True),
-                        now,
-                        updated_by,
-                        case_id,
-                    ),
-                )
-            self.connection.commit()
             self._register_project_hydraulic_objects(
                 project_id=int(context["hydraulic_system"]["project_id"]), actor=updated_by
             )
-            self.connection.commit()
             updated_context = self._get_hydraulic_diagram_context(scenario_id)
             if updated_context is None:
                 raise KeyError(f"hydraulic diagram for scenario {scenario_id} not found")
-            return self._hydraulic_diagram_response(updated_context)
+            diagram = self._hydraulic_diagram_response(updated_context)
+            validation = diagram["validation"]
+            if validation.get("kind") != "hydraulic_topology":
+                validation = self._stale_validation_after_hydraulic_edit(
+                    validation, scenario_id=scenario_id, updated_at=now
+                )
+            if validation is not None:
+                diagram["validation"] = validation
+                self._store_hydraulic_diagram_validation(diagram, updated_by=updated_by, updated_at=now)
+            return diagram
 
     def read_hydraulic_case_inventory(self, scenario_id: int) -> list[dict[str, Any]]:
         """Project the diagram's case/base identities without creating a diagram."""
@@ -26804,7 +26828,7 @@ class AnalystStore:
         units: list[dict[str, Any]] = []
         curves: list[dict[str, Any]] = []
         required_time_series: list[dict[str, Any]] = []
-        inflow_series_by_key: dict[str, list[dict[str, float]]] = {}
+        inflow_series_by_key: dict[str, list[dict[str, Any]]] = {}
 
         for node in diagram["nodes"]:
             component_type = str(node["component_type"])
@@ -26824,29 +26848,30 @@ class AnalystStore:
                 for unit in node.get("units", []):
                     if not unit.get("is_active", True):
                         continue
-                    flow_power = hydraulic_flow_power_curve_points(unit.get("flow_power_curve"))
-                    units.append(
-                        {
-                            "id": unit["technical_key"],
-                            "display_name": unit["display_name"],
-                            "plant_id": node["technical_key"],
-                            "intake_node": unit.get("intake_node_key"),
-                            "discharge_node": unit.get("discharge_node_key"),
-                            "min_power_mw": unit.get("min_power_mw"),
-                            "max_power_mw": unit.get("max_power_mw"),
-                            "min_flow_m3s": unit.get("min_flow_m3s"),
-                            "max_flow_m3s": unit.get("max_flow_m3s"),
-                            "curves": {FLOW_POWER_CURVE_KEY: flow_power},
-                        }
-                    )
-                    curves.append(
-                        {
+                    model_unit = {
+                        "id": unit["technical_key"],
+                        "display_name": unit["display_name"],
+                        "plant_id": node["technical_key"],
+                        "intake_node": unit.get("intake_node_key"),
+                        "discharge_node": unit.get("discharge_node_key"),
+                        "min_power_mw": unit.get("min_power_mw"),
+                        "max_power_mw": unit.get("max_power_mw"),
+                        "min_flow_m3s": unit.get("min_flow_m3s"),
+                        "max_flow_m3s": unit.get("max_flow_m3s"),
+                        "curves": {},
+                    }
+                    if unit["flow_power_mode"] == "linear":
+                        model_unit["power_per_flow_mw_per_m3s"] = unit["power_per_flow_mw_per_m3s"]
+                    else:
+                        flow_power = hydraulic_flow_power_curve_points(unit.get("flow_power_curve"))
+                        model_unit["curves"][FLOW_POWER_CURVE_KEY] = flow_power
+                        curves.append({
                             "entity_type": "hydraulic_unit",
                             "entity_id": unit["technical_key"],
                             "curve_role": FLOW_POWER_CURVE_KEY,
                             "points": flow_power,
-                        }
-                    )
+                        })
+                    units.append(model_unit)
                 continue
 
             network_node = {
@@ -26892,7 +26917,7 @@ class AnalystStore:
                 )
             network_nodes.append(network_node)
 
-        minimum_flow_series_by_key: dict[str, list[dict[str, float]]] = {}
+        minimum_flow_series_by_key: dict[str, list[dict[str, Any]]] = {}
         for reach in diagram["reaches"]:
             if reach.get("flow_behavior") is not None:
                 curves.append(
@@ -26928,10 +26953,7 @@ class AnalystStore:
             )
 
         compile_plant_transit(network_nodes, reaches, units, diagram["nodes"])
-        time_series = hydraulic_v3_time_series_from_inflows(
-            required_time_series, inflow_series_by_key
-        )
-        hydraulic_v3_apply_minimum_flow_series(time_series, minimum_flow_series_by_key)
+        time_series = hydraulic_v3_flow_periods(inflow_series_by_key, minimum_flow_series_by_key)
 
         return {
             "schema_version": "bess_system_dispatch.v3",
@@ -27028,11 +27050,37 @@ class AnalystStore:
         return stale
 
     def validate_hydraulic_diagram(self, scenario_id: int) -> dict[str, Any]:
-        self.get_scenario(scenario_id)
-        context = self._get_hydraulic_diagram_context(scenario_id)
-        if context is None:
-            raise KeyError(f"hydraulic diagram for scenario {scenario_id} not found")
-        case_id = int(context["optimization_case"]["id"])
+        with self._hydraulic_diagram_write(scenario_id):
+            self.get_scenario(scenario_id)
+            context = self._get_hydraulic_diagram_context(scenario_id)
+            if context is None:
+                raise KeyError(f"hydraulic diagram for scenario {scenario_id} not found")
+            diagram = self._hydraulic_diagram_response(context, validate_topology=True)
+            self._store_hydraulic_diagram_validation(
+                diagram, updated_by="hydraulic_diagram_validator", updated_at=utc_now_iso()
+            )
+            return diagram["validation"]
+
+    def _store_hydraulic_diagram_validation(
+        self, diagram: dict[str, Any], *, updated_by: str, updated_at: str
+    ) -> None:
+        self.connection.execute(
+            """
+            UPDATE optimization_cases
+            SET validation_payload_json = ?, updated_at = ?, updated_by = ?
+            WHERE id = ?
+            """,
+            (
+                json.dumps(diagram["validation"], sort_keys=True),
+                updated_at,
+                updated_by,
+                diagram["optimization_case"]["id"],
+            ),
+        )
+        diagram["optimization_case"]["updated_at"] = updated_at
+
+    def _hydraulic_topology_validation(self, diagram: dict[str, Any]) -> dict[str, Any]:
+        case_id = int(diagram["optimization_case"]["id"])
         active_node_ids = {
             int(row["hydraulic_node_id"])
             for row in self.connection.execute(
@@ -27092,27 +27140,18 @@ class AnalystStore:
         errors.extend(self._validate_active_plants_and_units(case_id, active_node_ids))
         errors.extend(self._validate_node_inflow_series(case_id))
         errors.extend(self._validate_reach_controls(case_id))
-        errors.extend(validate_flow_behaviors(self.get_hydraulic_diagram(scenario_id)))
+        errors.extend(validate_flow_behaviors(diagram))
         errors.extend(self._validate_unsupported_topology(case_id, active_node_ids))
 
-        validation = {
+        return {
+            "kind": "hydraulic_topology",
+            "revision": diagram["revision"],
+            "stale": False,
             "ok": not errors,
             "errors": errors,
             "warnings": [],
             "summary": "Hydraulic topology valid" if not errors else "Hydraulic topology has errors",
         }
-        self.connection.execute(
-            """
-            UPDATE optimization_cases
-            SET validation_payload_json = ?,
-                updated_at = ?,
-                updated_by = 'hydraulic_diagram_validator'
-            WHERE id = ?
-            """,
-            (json.dumps(validation, sort_keys=True), utc_now_iso(), case_id),
-        )
-        self.connection.commit()
-        return validation
 
     def create_scenario_version(
         self,
@@ -27446,6 +27485,7 @@ class AnalystStore:
             version = self.get_scenario_version(scenario_version_id)
             from app.mesa_modes import run_lineage
             if replica_of is None:
+                require_version_inflows(version)
                 guard_version_run(self, version, trigger_type)
                 materialized_lineage = run_lineage(self, version, materialized_lineage)
             else:
@@ -31909,7 +31949,18 @@ class AnalystStore:
         system_case["time_series"] = []
         return system_case
 
+    def has_populated_hydraulic_diagram(self, scenario_id: int) -> bool:
+        return self.connection.execute("""
+            SELECT 1 FROM optimization_cases c
+            JOIN case_hydraulic_systems s ON s.case_id = c.id AND s.is_active = 1
+            JOIN case_hydraulic_diagram_layouts l ON l.case_id = c.id AND l.layout_key = 'default'
+            JOIN case_hydraulic_diagram_items i ON i.diagram_layout_id = l.id
+            WHERE c.scenario_id = ? LIMIT 1
+        """, (scenario_id,)).fetchone() is not None
+
     def _generate_base_system_case_for_variant(self, scenario_id: int) -> dict[str, Any]:
+        if self.has_populated_hydraulic_diagram(scenario_id):
+            return self._generate_base_system_case_from_hydraulic_diagram(scenario_id)
         try:
             return self._generate_base_system_case_from_draft(scenario_id)
         except (KeyError, DraftGenerationError):
@@ -32619,7 +32670,9 @@ class AnalystStore:
             "layout": row_to_dict(layout_row),
         }
 
-    def _hydraulic_diagram_response(self, context: dict[str, Any]) -> dict[str, Any]:
+    def _hydraulic_diagram_response(
+        self, context: dict[str, Any], *, validate_topology: bool = False
+    ) -> dict[str, Any]:
         layout = context["layout"]
         layout_id = int(layout["id"])
         node_rows = self.connection.execute(
@@ -32720,7 +32773,7 @@ class AnalystStore:
                 project_id=project_id,
                 base_reach_id=int(row["base_reach_id"]),
             )
-        return {
+        diagram = {
             "scenario_id": context["scenario_id"],
             "optimization_case": optimization_case_public_dict(context["optimization_case"]),
             "hydraulic_system": hydraulic_system_public_dict(context["hydraulic_system"]),
@@ -32732,6 +32785,17 @@ class AnalystStore:
             "nodes": nodes,
             "reaches": reaches,
         }
+        validation = diagram["validation"]
+        # Revalidate older reports, including those that required an inline inflow.
+        if validate_topology or (
+            validation.get("kind") in (None, "hydraulic_topology")
+            and (
+                validation.get("revision") != diagram["revision"]
+                or any(issue.get("code") == "missing_natural_inflow_series" for issue in validation["errors"])
+            )
+        ):
+            diagram["validation"] = self._hydraulic_topology_validation(diagram)
+        return diagram
 
     def _validate_active_reservoirs(self, case_id: int) -> list[dict[str, Any]]:
         reservoir_rows = self.connection.execute(
@@ -32858,12 +32922,14 @@ class AnalystStore:
     ) -> tuple[tuple[Any, ...], ...] | None:
         binding_row = self.connection.execute(
             """
-            SELECT hydraulic_time_series_set_id, time_series_set_id
-            FROM case_hydraulic_time_series_bindings
-            WHERE case_id = ?
-              AND entity_type = 'case_hydraulic_node'
-              AND signal_key = ?
-            ORDER BY entity_id
+            SELECT binding.hydraulic_time_series_set_id, binding.time_series_set_id
+            FROM case_hydraulic_time_series_bindings AS binding
+            JOIN case_hydraulic_nodes AS node
+              ON node.id = binding.entity_id AND node.case_id = binding.case_id
+            WHERE binding.case_id = ? AND node.is_active = 1
+              AND binding.entity_type = 'case_hydraulic_node'
+              AND binding.signal_key = ?
+            ORDER BY binding.entity_id
             LIMIT 1
             """,
             (case_id, NATURAL_INFLOW_SIGNAL_KEY),
@@ -32969,12 +33035,14 @@ class AnalystStore:
             horizon = tuple(
                 (point["timestamp"], point["duration_hours"]) for point in points
             )
-            if reference_horizon is not None and horizon != reference_horizon:
+            if reference_horizon is None:
+                reference_horizon = horizon
+            elif horizon != reference_horizon:
                 errors.append(
                     make_error(
                         "minimum_flow_horizon_mismatch",
                         f"Reach {reach_key} minimum_flow_m3s horizon must match the "
-                        "natural inflow horizon.",
+                        "other bound flow series.",
                     )
                 )
         return errors
@@ -32984,52 +33052,30 @@ class AnalystStore:
             """
             SELECT case_hydraulic_nodes.id AS case_hydraulic_node_id,
                    hydraulic_nodes.node_key,
-                   hydraulic_nodes.node_type
+                   binding.hydraulic_time_series_set_id,
+                   binding.time_series_set_id
             FROM case_hydraulic_nodes
             JOIN hydraulic_nodes
               ON hydraulic_nodes.id = case_hydraulic_nodes.hydraulic_node_id
+            JOIN case_hydraulic_time_series_bindings AS binding
+              ON binding.case_id = case_hydraulic_nodes.case_id
+             AND binding.entity_type = 'case_hydraulic_node'
+             AND binding.entity_id = case_hydraulic_nodes.id
+             AND binding.signal_key = ?
             WHERE case_hydraulic_nodes.case_id = ?
               AND case_hydraulic_nodes.is_active = 1
             ORDER BY case_hydraulic_nodes.id
             """,
-            (case_id,),
+            (NATURAL_INFLOW_SIGNAL_KEY, case_id),
         ).fetchall()
         errors: list[dict[str, Any]] = []
         bound_horizons: list[tuple[int, str, tuple[tuple[str, float], ...]]] = []
         for row in node_rows:
             case_node_id = int(row["case_hydraulic_node_id"])
             node_key = str(row["node_key"])
-            binding_row = self.connection.execute(
-                """
-                SELECT hydraulic_time_series_set_id, time_series_set_id
-                FROM case_hydraulic_time_series_bindings
-                WHERE case_id = ?
-                  AND entity_type = 'case_hydraulic_node'
-                  AND entity_id = ?
-                  AND signal_key = ?
-                """,
-                (case_id, case_node_id, NATURAL_INFLOW_SIGNAL_KEY),
-            ).fetchone()
-            if binding_row is None:
-                if str(row["node_type"]) == "reservoir":
-                    errors.append(
-                        {
-                            "severity": "error",
-                            "code": "missing_natural_inflow_series",
-                            "message": (
-                                f"Reservoir {node_key} requires a natural_inflow_m3s "
-                                "series binding."
-                            ),
-                            "entity_type": "case_hydraulic_node",
-                            "entity_id": case_node_id,
-                            "technical_key": node_key,
-                        }
-                    )
-                continue
-
             points = self._load_bound_hydraulic_points(
-                hydraulic_time_series_set_id=binding_row["hydraulic_time_series_set_id"],
-                time_series_set_id=binding_row["time_series_set_id"],
+                hydraulic_time_series_set_id=row["hydraulic_time_series_set_id"],
+                time_series_set_id=row["time_series_set_id"],
             )
             horizon = tuple(
                 (point["timestamp"], point["duration_hours"]) for point in points
@@ -33356,6 +33402,8 @@ class AnalystStore:
                 SELECT case_hydraulic_units.id AS case_unit_id,
                        case_hydraulic_units.hydraulic_unit_id AS base_unit_id,
                        case_hydraulic_units.is_active,
+                       case_hydraulic_units.flow_power_mode,
+                       case_hydraulic_units.power_per_flow_mw_per_m3s,
                        hydraulic_units.unit_key,
                        hydraulic_units.intake_node_id,
                        hydraulic_units.discharge_node_id
@@ -33409,6 +33457,15 @@ class AnalystStore:
                         "inactive_or_equal_unit_nodes",
                         f"Unit {unit_key} requires distinct active intake and discharge nodes.",
                     )
+
+                if unit["flow_power_mode"] == "linear":
+                    coefficient = unit["power_per_flow_mw_per_m3s"]
+                    if coefficient is None or not math.isfinite(coefficient) or coefficient < 0:
+                        add_unit_error(
+                            "invalid_power_per_flow",
+                            f"El coeficiente caudal-potencia de {unit_key} debe ser un número mayor o igual a cero.",
+                        )
+                    continue
 
                 binding_row = self.connection.execute(
                     """
@@ -33662,6 +33719,8 @@ class AnalystStore:
                 case_hydraulic_units.max_power_mw,
                 case_hydraulic_units.min_flow_m3s,
                 case_hydraulic_units.max_flow_m3s,
+                case_hydraulic_units.flow_power_mode,
+                case_hydraulic_units.power_per_flow_mw_per_m3s,
                 intake_nodes.node_key AS intake_node_key,
                 discharge_nodes.node_key AS discharge_node_key
             FROM case_hydraulic_units
@@ -33702,6 +33761,8 @@ class AnalystStore:
                     "min_flow_m3s": _optional_float(row["min_flow_m3s"]),
                     "max_flow_m3s": _optional_float(row["max_flow_m3s"]),
                     "flow_power_curve": bound,
+                    "flow_power_mode": row["flow_power_mode"],
+                    "power_per_flow_mw_per_m3s": row["power_per_flow_mw_per_m3s"],
                     "available_curves": available,
                 }
             )
@@ -34045,12 +34106,14 @@ class AnalystStore:
                 max_power_mw,
                 min_flow_m3s,
                 max_flow_m3s,
+                flow_power_mode,
+                power_per_flow_mw_per_m3s,
                 created_at,
                 updated_at,
                 created_by,
                 updated_by
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 case_id,
@@ -34062,6 +34125,8 @@ class AnalystStore:
                 unit.get("max_power_mw"),
                 unit.get("min_flow_m3s"),
                 unit.get("max_flow_m3s"),
+                unit["flow_power_mode"],
+                unit["power_per_flow_mw_per_m3s"],
                 now,
                 now,
                 updated_by,
@@ -35139,6 +35204,9 @@ def normalize_hydraulic_units(units: list[Mapping[str, Any]]) -> list[dict[str, 
         intake_node_key = str(unit.get("intake_node_key") or "").strip() or None
         discharge_node_key = str(unit.get("discharge_node_key") or "").strip() or None
         curve = unit.get("flow_power_curve")
+        flow_power_mode = unit.get("flow_power_mode", "piecewise_linear")
+        if flow_power_mode not in {"linear", "piecewise_linear"}:
+            raise ValueError(f"unsupported hydraulic unit flow-power mode: {flow_power_mode}")
         operation_mode = str(unit.get("operation_mode") or "generation").strip() or "generation"
         if operation_mode not in HYDRAULIC_UNIT_OPERATION_MODES:
             raise ValueError(f"unsupported hydraulic unit operation mode: {operation_mode}")
@@ -35158,6 +35226,8 @@ def normalize_hydraulic_units(units: list[Mapping[str, Any]]) -> list[dict[str, 
                 "is_active": bool(unit.get("is_active", True)),
                 "operation_mode": operation_mode,
                 "generation_mode": generation_mode,
+                "flow_power_mode": flow_power_mode,
+                "power_per_flow_mw_per_m3s": _optional_float(unit.get("power_per_flow_mw_per_m3s")),
                 "intake_node_key": intake_node_key,
                 "discharge_node_key": discharge_node_key,
                 "min_power_mw": _optional_float(unit.get("min_power_mw")),
@@ -35271,75 +35341,31 @@ def hydraulic_inflow_series_content_hash(points: list[dict[str, Any]]) -> str:
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
-def hydraulic_v3_time_series_from_inflows(
-    required_time_series: list[dict[str, Any]],
-    inflow_series_by_key: Mapping[str, list[dict[str, float]]],
+def hydraulic_v3_flow_periods(
+    inflow_series_by_key: Mapping[str, list[dict[str, Any]]],
+    minimum_flow_series_by_key: Mapping[str, list[dict[str, Any]]],
 ) -> list[dict[str, Any]]:
-    """Resolve bound inflow series into the v3 ``time_series`` period blocks.
-
-    The horizon is taken from the first required entity that has a bound series.
-    When no entity is bound, a single zero period keeps the payload generatable
-    for incomplete diagrams; validation is responsible for blocking promotion.
-    """
-
-    required_ids = [requirement["entity_id"] for requirement in required_time_series]
-    reference_points: list[dict[str, float]] | None = None
-    for entity_id in required_ids:
-        points = inflow_series_by_key.get(entity_id)
-        if points:
-            reference_points = points
-            break
-    if reference_points is None:
-        return [
-            {
-                "timestamp": "2026-01-01T00:00:00",
-                "duration_hours": 1.0,
-                "natural_inflow_m3s": {entity_id: 0.0 for entity_id in required_ids},
-            }
-        ]
-    periods: list[dict[str, Any]] = []
-    for index, reference in enumerate(reference_points):
-        inflows: dict[str, float] = {}
-        for entity_id in required_ids:
-            points = inflow_series_by_key.get(entity_id, [])
-            inflows[entity_id] = (
-                float(points[index]["value_m3s"]) if index < len(points) else 0.0
-            )
-        periods.append(
-            {
-                "timestamp": reference["timestamp"],
-                "duration_hours": float(reference["duration_hours"]),
-                "natural_inflow_m3s": inflows,
-            }
-        )
+    """Carry only supplied observations into the promoted network."""
+    series_by_signal = (
+        (NATURAL_INFLOW_SIGNAL_KEY, inflow_series_by_key),
+        (MINIMUM_FLOW_SIGNAL_KEY, minimum_flow_series_by_key),
+    )
+    # Topology validation checks that bound flow series share the same ordered horizon.
+    reference = next((points for _, series in series_by_signal for points in series.values() if points), [])
+    periods = [
+        {"timestamp": point["timestamp"], "duration_hours": point["duration_hours"], NATURAL_INFLOW_SIGNAL_KEY: {}}
+        for point in reference
+    ]
+    for signal, series in series_by_signal:
+        for entity_id, points in series.items():
+            for period, point in zip(periods, points):
+                period.setdefault(signal, {})[entity_id] = point["value_m3s"]
     return periods
-
-
-def hydraulic_v3_apply_minimum_flow_series(
-    time_series: list[dict[str, Any]],
-    minimum_flow_series_by_key: Mapping[str, list[dict[str, float]]],
-) -> None:
-    """Inject series-backed reach minimum flow into the v3 ``time_series`` block.
-
-    Each period gains a ``minimum_flow_m3s`` map keyed by reach id. Reaches with a
-    scalar (or no) minimum flow are absent from the map and are handled by the
-    per-reach ``flow_min_m3s`` attribute instead.
-    """
-
-    if not minimum_flow_series_by_key:
-        return
-    for index, period in enumerate(time_series):
-        period["minimum_flow_m3s"] = {
-            reach_id: (
-                float(points[index]["value_m3s"]) if index < len(points) else 0.0
-            )
-            for reach_id, points in minimum_flow_series_by_key.items()
-        }
 
 
 def hydraulic_natural_inflow_series_points(
     series: Mapping[str, Any] | None,
-) -> list[dict[str, float]]:
+) -> list[dict[str, Any]]:
     if not isinstance(series, Mapping):
         return []
     return [

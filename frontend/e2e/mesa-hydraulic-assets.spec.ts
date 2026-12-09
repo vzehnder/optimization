@@ -116,7 +116,7 @@ test("Los parámetros hidráulicos admiten valores decimales y conservan sus uni
     .getByRole("combobox", { name: "Usar activo existente", exact: true })
     .selectOption("reservoir");
   await page
-    .getByLabel("Almacenamiento inicial reservoir", { exact: true })
+    .getByLabel("Almacenamiento inicial (hm³) reservoir", { exact: true })
     .fill("9.5");
   await page
     .getByRole("button", { name: "Guardar diagrama", exact: true })
@@ -150,7 +150,7 @@ test("El editor hidráulico es operable con teclado y cabe a 390 px", async ({
     .getByRole("combobox", { name: "Usar activo existente", exact: true })
     .selectOption("reservoir");
   await expect(
-    page.getByLabel("Almacenamiento inicial reservoir", { exact: true }),
+    page.getByLabel("Almacenamiento inicial (hm³) reservoir", { exact: true }),
   ).toHaveValue("10");
   await page.screenshot({
     path: testInfo.outputPath("mesa-activos-editor-1440.png"),
@@ -265,7 +265,9 @@ test("Guardar una curva invalida la preparación visible aunque no cambien los e
   await page
     .getByRole("combobox", { name: "Usar activo existente", exact: true })
     .selectOption("plant_1");
-  await page.getByLabel("Potencia punto 2 unit_1", { exact: true }).fill("25");
+  await page
+    .getByLabel("Potencia punto 2 (MW) unit_1", { exact: true })
+    .fill("25");
   await page
     .getByRole("button", { name: "Guardar diagrama", exact: true })
     .click();
@@ -396,10 +398,10 @@ test("Completar embalse y central permite promover y ejecutar sus resultados en 
     .getByLabel("Etiqueta reservoir_1", { exact: true })
     .fill("Embalse nuevo");
   await page
-    .getByLabel("Almacenamiento maximo reservoir_1", { exact: true })
+    .getByLabel("Almacenamiento máximo (hm³) reservoir_1", { exact: true })
     .fill("10");
   await page
-    .getByLabel("Almacenamiento inicial reservoir_1", { exact: true })
+    .getByLabel("Almacenamiento inicial (hm³) reservoir_1", { exact: true })
     .fill("5");
   for (const index of [1, 2]) {
     await page
@@ -409,10 +411,14 @@ test("Completar embalse y central permite promover y ejecutar sus resultados en 
       })
       .click();
     await page
-      .getByLabel(`Almacenamiento punto ${index} reservoir_1`, { exact: true })
+      .getByLabel(`Almacenamiento punto ${index} (hm³) reservoir_1`, {
+        exact: true,
+      })
       .fill(index === 1 ? "0" : "10");
     await page
-      .getByLabel(`Cota punto ${index} reservoir_1`, { exact: true })
+      .getByLabel(`Cota punto ${index} (m s. n. m.) reservoir_1`, {
+        exact: true,
+      })
       .fill(index === 1 ? "700" : "710");
   }
   await page
@@ -440,7 +446,7 @@ test("Completar embalse y central permite promover y ejecutar sus resultados en 
     .getByLabel("Etiqueta plant_2", { exact: true })
     .fill("Central nueva");
   await page
-    .getByLabel("Potencia maxima central plant_2", { exact: true })
+    .getByLabel("Potencia máxima central (MW) plant_2", { exact: true })
     .fill("10");
   await page
     .getByRole("button", { name: "Agregar unidad plant_2", exact: true })
@@ -451,8 +457,12 @@ test("Completar embalse y central permite promover y ejecutar sus resultados en 
   await page
     .getByRole("combobox", { name: "Nodo de descarga unit_2", exact: true })
     .selectOption("outlet");
-  await page.getByLabel("Potencia maxima unit_2", { exact: true }).fill("10");
-  await page.getByLabel("Caudal maximo unit_2", { exact: true }).fill("10");
+  await page
+    .getByLabel("Potencia máxima (MW) unit_2", { exact: true })
+    .fill("10");
+  await page
+    .getByLabel("Caudal máximo (m³/s) unit_2", { exact: true })
+    .fill("10");
   for (const index of [1, 2]) {
     await page
       .getByRole("button", {
@@ -461,10 +471,10 @@ test("Completar embalse y central permite promover y ejecutar sus resultados en 
       })
       .click();
     await page
-      .getByLabel(`Caudal punto ${index} unit_2`, { exact: true })
+      .getByLabel(`Caudal punto ${index} (m³/s) unit_2`, { exact: true })
       .fill(index === 1 ? "0" : "10");
     await page
-      .getByLabel(`Potencia punto ${index} unit_2`, { exact: true })
+      .getByLabel(`Potencia punto ${index} (MW) unit_2`, { exact: true })
       .fill(index === 1 ? "0" : "10");
   }
   await page

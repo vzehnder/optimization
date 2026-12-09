@@ -17,15 +17,19 @@ import {
 
 import {
   ApiError,
+  createHydraulicDiagram,
   createScenarioDraft,
   extractDraftTimeSeriesSourceToCatalog,
   getGeneratedSystemCasePreview,
+  getHydraulicDiagram,
+  hydraulicDiagramQueryKey,
   getProject,
   getScenario,
   getScenarioDraft,
   getTimeSeriesRows,
   importTimeSeriesSourceToCatalog,
   promoteGeneratedSystemCase,
+  removeHydraulicDiagram,
   type DraftSeriesExtractionPayload,
   type ProjectTimeSeriesSet,
   saveTimeSeriesMapping,
@@ -77,8 +81,6 @@ type ValidationErrors = Record<string, string>;
 type JsonTextState = {
   solverOptions: string;
   timeSeriesSources: string;
-  hydroGenerationCurve: string;
-  hydroReservoirCurve: string;
 };
 
 const assetLabels: Record<DraftAssetType, string> = {
@@ -88,14 +90,10 @@ const assetLabels: Record<DraftAssetType, string> = {
   hydro: "Hidro",
 };
 
-const componentLabels: Record<DraftAssetType, string> = {
-  battery: "Batería",
-  load: "Demanda",
-  renewable: "Renovable",
-  hydro: "Hidro",
-};
+const editableAssetTypes = ["battery", "load", "renewable"] as const;
+type EditableAssetType = (typeof editableAssetTypes)[number];
 
-const defaultAssets: Record<DraftAssetType, DraftAsset> = {
+const defaultAssets: Record<EditableAssetType, DraftAsset> = {
   battery: {
     id: "battery_1",
     type: "battery",
@@ -118,28 +116,6 @@ const defaultAssets: Record<DraftAssetType, DraftAsset> = {
     type: "renewable",
     category: "solar",
     curtailment_penalty_usd_per_mwh: 0,
-  },
-  hydro: {
-    id: "hydro_1",
-    type: "hydro",
-    storage_min_hm3: 1,
-    storage_max_hm3: 5,
-    initial_storage_hm3: 2.5,
-    generation_mode: "linear",
-    power_per_flow_mw_per_m3s: 0.08,
-    turbine_flow_min_m3s: null,
-    turbine_flow_max_m3s: 40,
-    power_max_mw: 3,
-    minimum_release_m3s: 0,
-    spill_penalty_usd_per_hm3: 100,
-    terminal_condition: "none",
-    terminal_storage_min_hm3: null,
-    terminal_water_value_usd_per_hm3: 0,
-    reservoir_curve: [
-      { storage_hm3: 1, elevation_masl: 700 },
-      { storage_hm3: 3, elevation_masl: 710 },
-      { storage_hm3: 5, elevation_masl: 720 },
-    ],
   },
 };
 
@@ -183,16 +159,9 @@ function jsonText(value: unknown, fallback: unknown): string {
 }
 
 function jsonTextsFromDocument(document: ScenarioDraftDocument): JsonTextState {
-  const hydro = (document.assets || []).find((asset) => asset.type === "hydro");
   return {
     solverOptions: jsonText(document.solver?.options, {}),
     timeSeriesSources: jsonText(document.time_series?.sources, []),
-    hydroGenerationCurve: jsonText(hydro?.generation_curve, []),
-    hydroReservoirCurve: jsonText(hydro?.reservoir_curve, [
-      { storage_hm3: 1, elevation_masl: 700 },
-      { storage_hm3: 3, elevation_masl: 710 },
-      { storage_hm3: 5, elevation_masl: 720 },
-    ]),
   };
 }
 
@@ -409,7 +378,6 @@ const fieldNames: Record<string, string> = {
   battery_id: "ID de la batería",
   renewable_id: "ID de la renovable",
   load_id: "ID de la demanda",
-  hydro_id: "ID de hidro",
   battery_charge_power_max_mw: "potencia máxima de carga",
   battery_discharge_power_max_mw: "potencia máxima de descarga",
   battery_energy_min_mwh: "energía mínima",
@@ -418,11 +386,6 @@ const fieldNames: Record<string, string> = {
   battery_charge_efficiency: "eficiencia de carga",
   battery_discharge_efficiency: "eficiencia de descarga",
   battery_degradation_cost_per_mwh_delta_soc: "costo de degradación",
-  hydro_storage_min_hm3: "almacenamiento mínimo",
-  hydro_storage_max_hm3: "almacenamiento máximo",
-  hydro_initial_storage_hm3: "almacenamiento inicial",
-  hydro_generation_curve_json: "curva de generación",
-  hydro_reservoir_curve_json: "curva del embalse",
 };
 
 function preserveGeneratedSnapshot(
@@ -531,34 +494,6 @@ function buildSaveDocument(
       sources,
     };
 
-  const hydroIndex = (candidate.assets || []).findIndex(
-    (asset) => asset.type === "hydro",
-  );
-  if (hydroIndex >= 0) {
-    const generationCurve = parseJsonField<unknown[]>(
-      jsonTexts.hydroGenerationCurve,
-      [],
-      "hydro_generation_curve_json",
-      errors,
-      true,
-    );
-    const reservoirCurve = parseJsonField<unknown[]>(
-      jsonTexts.hydroReservoirCurve,
-      [],
-      "hydro_reservoir_curve_json",
-      errors,
-      true,
-    );
-    const hydro: DraftAsset = {
-      ...candidate.assets![hydroIndex],
-    };
-    if (jsonTexts.hydroReservoirCurve !== originalTexts.hydroReservoirCurve)
-      hydro.reservoir_curve = reservoirCurve;
-    if (jsonTexts.hydroGenerationCurve !== originalTexts.hydroGenerationCurve)
-      hydro.generation_curve = generationCurve;
-    candidate.assets![hydroIndex] = hydro;
-  }
-
   return {
     document: candidate,
     errors: { ...validateDocument(candidate), ...errors },
@@ -580,8 +515,13 @@ function validateDocument(document: ScenarioDraftDocument): ValidationErrors {
     errors.grid_id = "Identificador de la red requerido.";
   }
 
-  const seenIds = new Set<string>();
+  const seenIds = new Set(
+    (document.assets || [])
+      .filter((asset) => asset.type === "hydro")
+      .map((asset) => String(asset.id || "").trim()),
+  );
   for (const [index, asset] of (document.assets || []).entries()) {
+    if (asset.type === "hydro") continue;
     const assetId = String(asset.id || "").trim();
     const type = String(asset.type || "asset");
     const idField = `${type}_id`;
@@ -621,24 +561,6 @@ function validateDocument(document: ScenarioDraftDocument): ValidationErrors {
       ) {
         errors.battery_initial_energy_mwh =
           "La energía inicial debe quedar entre el mínimo y el máximo.";
-      }
-    }
-
-    if (asset.type === "hydro") {
-      for (const field of [
-        "storage_min_hm3",
-        "storage_max_hm3",
-        "initial_storage_hm3",
-      ]) {
-        if (typeof asset[field] !== "number") {
-          errors[`hydro_${field}`] = "Valor numérico requerido.";
-        }
-      }
-      if (
-        !Array.isArray(asset.reservoir_curve) ||
-        !asset.reservoir_curve.length
-      ) {
-        errors.hydro_reservoir_curve_json = "Curva del embalse requerida.";
       }
     }
 
@@ -2265,210 +2187,22 @@ function LoadFields({
   );
 }
 
-function HydroFields({
+function LegacyHydroSummary({
   asset,
-  assetIndex,
-  setDocument,
-  errors,
-  jsonTexts,
-  setJsonTexts,
-  removalProps,
-  onOpenHydraulicDiagram,
   rulesPath,
+  removalProps,
 }: AssetFieldProps) {
-  const patch = (field: string, value: unknown) =>
-    setDocument((current) =>
-      replaceAsset(current, assetIndex, { [field]: value }),
-    );
   return (
     <AssetShell asset={asset} {...removalProps}>
-      <div className="draft-field-grid">
-        <details className="model-details">
-          <summary>Identificación técnica de hidro</summary>
-          <TextInput
-            id="hydro_id"
-            label="ID de hidro"
-            value={textValue(asset.id)}
-            onChange={(value) => patch("id", value)}
-            errors={errors}
-            required
-          />
-        </details>
-      </div>
-      <p className="source-note">
-        Edita aquí el modelo hidro simple. Para redes con nodos, tramos,
-        centrales y unidades, abre el diagrama hidráulico.
+      <p>
+        Hidro simple de un borrador anterior. El diagrama configura una red
+        hidráulica independiente.
       </p>
-      {rulesPath ? (
+      {rulesPath && (
         <Link to={rulesPath}>
           Cálculos y restricciones · {String(asset.id)}
         </Link>
-      ) : (
-        <p>
-          Guarda los cambios del componente para abrir sus cálculos y
-          restricciones.
-        </p>
       )}
-      {onOpenHydraulicDiagram ? (
-        <button
-          type="button"
-          className="hydraulic-diagram-link"
-          onClick={onOpenHydraulicDiagram}
-        >
-          Guardar y abrir diagrama hidráulico
-        </button>
-      ) : null}
-      <h3>Capacidad y límites</h3>
-      <div className="draft-field-grid">
-        <NumberInput
-          id="hydro_storage_min_hm3"
-          label="Almacenamiento mínimo (hm3)"
-          value={asset.storage_min_hm3}
-          onChange={(value) => patch("storage_min_hm3", value)}
-          errors={errors}
-          required
-        />
-        <NumberInput
-          id="hydro_storage_max_hm3"
-          label="Almacenamiento máximo (hm3)"
-          value={asset.storage_max_hm3}
-          onChange={(value) => patch("storage_max_hm3", value)}
-          errors={errors}
-          required
-        />
-        <NumberInput
-          id="hydro_turbine_flow_min_m3s"
-          label="Caudal turbinado mínimo (m3/s)"
-          value={asset.turbine_flow_min_m3s}
-          onChange={(value) => patch("turbine_flow_min_m3s", value)}
-          errors={errors}
-        />
-        <NumberInput
-          id="hydro_turbine_flow_max_m3s"
-          label="Caudal turbinado máximo (m3/s)"
-          value={asset.turbine_flow_max_m3s}
-          onChange={(value) => patch("turbine_flow_max_m3s", value)}
-          errors={errors}
-        />
-        <NumberInput
-          id="hydro_power_max_mw"
-          label="Potencia máxima (MW)"
-          value={asset.power_max_mw}
-          onChange={(value) => patch("power_max_mw", value)}
-          errors={errors}
-        />
-      </div>
-      <h3>Estado inicial</h3>
-      <div className="draft-field-grid">
-        <NumberInput
-          id="hydro_initial_storage_hm3"
-          label="Almacenamiento inicial (hm3)"
-          value={asset.initial_storage_hm3}
-          onChange={(value) => patch("initial_storage_hm3", value)}
-          errors={errors}
-          required
-        />
-      </div>
-      <h3>Operación</h3>
-      <div className="draft-field-grid">
-        <SelectInput
-          id="hydro_generation_mode"
-          label="Modo de generación"
-          value={String(asset.generation_mode || "linear")}
-          onChange={(value) => patch("generation_mode", value)}
-          options={[
-            { value: "linear", label: "Lineal" },
-            { value: "piecewise_linear", label: "Lineal por tramos" },
-          ]}
-        />
-        <NumberInput
-          id="hydro_power_per_flow_mw_per_m3s"
-          label="Potencia por caudal (MW por m3/s)"
-          value={asset.power_per_flow_mw_per_m3s}
-          onChange={(value) => patch("power_per_flow_mw_per_m3s", value)}
-          errors={errors}
-        />
-        <NumberInput
-          id="hydro_minimum_release_m3s"
-          label="Caudal mínimo de salida (m3/s)"
-          value={asset.minimum_release_m3s}
-          onChange={(value) => patch("minimum_release_m3s", value)}
-          errors={errors}
-        />
-      </div>
-      <p>
-        La curva del embalse es obligatoria. Revisa también la curva de
-        generación si usas el modo lineal por tramos.
-      </p>
-      <details className="model-details">
-        <summary>Curvas hidráulicas</summary>
-        <JsonTextarea
-          id="hydro_generation_curve_json"
-          label="Curva de generación (JSON)"
-          value={jsonTexts.hydroGenerationCurve}
-          onChange={(value) =>
-            setJsonTexts((current) => ({
-              ...current,
-              hydroGenerationCurve: value,
-            }))
-          }
-          errors={errors}
-        />
-        <JsonTextarea
-          id="hydro_reservoir_curve_json"
-          label="Curva del embalse (JSON)"
-          value={jsonTexts.hydroReservoirCurve}
-          onChange={(value) =>
-            setJsonTexts((current) => ({
-              ...current,
-              hydroReservoirCurve: value,
-            }))
-          }
-          errors={errors}
-        />
-      </details>
-      <h3>Economía</h3>
-      <div className="draft-field-grid">
-        <NumberInput
-          id="hydro_spill_penalty_usd_per_hm3"
-          label="Penalización por vertimiento (USD/hm3)"
-          value={asset.spill_penalty_usd_per_hm3}
-          onChange={(value) => patch("spill_penalty_usd_per_hm3", value)}
-          errors={errors}
-        />
-      </div>
-      <details className="model-details">
-        <summary>Condiciones terminales de hidro</summary>
-        <div className="draft-field-grid">
-          <SelectInput
-            id="hydro_terminal_condition"
-            label="Condición terminal"
-            value={String(asset.terminal_condition || "none")}
-            onChange={(value) => patch("terminal_condition", value)}
-            options={[
-              { value: "none", label: "Sin condición" },
-              { value: "equal_initial", label: "Igual al estado inicial" },
-              { value: "min_terminal", label: "Mínimo terminal" },
-            ]}
-          />
-          <NumberInput
-            id="hydro_terminal_storage_min_hm3"
-            label="Almacenamiento terminal mínimo (hm3)"
-            value={asset.terminal_storage_min_hm3}
-            onChange={(value) => patch("terminal_storage_min_hm3", value)}
-            errors={errors}
-          />
-          <NumberInput
-            id="hydro_terminal_water_value_usd_per_hm3"
-            label="Valor terminal del agua (USD/hm3)"
-            value={asset.terminal_water_value_usd_per_hm3}
-            onChange={(value) =>
-              patch("terminal_water_value_usd_per_hm3", value)
-            }
-            errors={errors}
-          />
-        </div>
-      </details>
     </AssetShell>
   );
 }
@@ -2476,18 +2210,14 @@ function HydroFields({
 type AssetFieldProps = {
   asset: DraftAsset;
   assetIndex: number;
-  document: ScenarioDraftDocument;
   setDocument: React.Dispatch<React.SetStateAction<ScenarioDraftDocument>>;
   errors: ValidationErrors;
-  jsonTexts: JsonTextState;
-  setJsonTexts: React.Dispatch<React.SetStateAction<JsonTextState>>;
   removalProps: {
     pendingRemovalId: string | null;
     onStartRemove: (assetId: string) => void;
     onCancelRemove: () => void;
     onConfirmRemove: (assetId: string) => void;
   };
-  onOpenHydraulicDiagram?: () => void;
   rulesPath?: string;
 };
 
@@ -2545,7 +2275,7 @@ function Breadcrumbs({
             {scenario.name}
           </Link>
           <span aria-hidden="true">/</span>
-          <span>Draft</span>
+          <span>Sistema</span>
         </>
       ) : (
         <span>{scenario.name}</span>
@@ -2554,7 +2284,150 @@ function Breadcrumbs({
   );
 }
 
+function useScenarioDiagram(scenarioId: number) {
+  return useQuery({
+    queryKey: hydraulicDiagramQueryKey(scenarioId),
+    queryFn: ({ signal }) => getHydraulicDiagram(scenarioId, signal),
+    retry: false,
+  });
+}
+
+function DraftComponents({
+  scenarioId,
+  diagram,
+  actions,
+  children,
+  onOpenDiagram,
+  dirty = false,
+  saving = false,
+}: {
+  scenarioId: number;
+  diagram: ReturnType<typeof useScenarioDiagram>;
+  actions?: ReactNode;
+  children?: ReactNode;
+  onOpenDiagram: () => void;
+  dirty?: boolean;
+  saving?: boolean;
+}) {
+  const client = useQueryClient();
+  const queryKey = hydraulicDiagramQueryKey(scenarioId);
+  const addHydro = useMutation({
+    mutationFn: () => createHydraulicDiagram(scenarioId, { reactivate: true }),
+    onSuccess: async (created) => {
+      await client.cancelQueries({ queryKey, exact: true });
+      client.setQueryData(queryKey, created);
+    },
+  });
+  const [removalRevision, setRemovalRevision] = useState<string | null>(null);
+  const removeHydro = useMutation({
+    mutationFn: (revision: string) =>
+      removeHydraulicDiagram(scenarioId, revision),
+    onSuccess: async () => {
+      setRemovalRevision(null);
+      await client.resetQueries({ queryKey, exact: true });
+    },
+    onError: async (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        setRemovalRevision(null);
+        await diagram.refetch();
+      }
+    },
+  });
+  const missing =
+    diagram.error instanceof ApiError && diagram.error.status === 404;
+  return (
+    <section className="workspace-section" aria-labelledby="asset-settings">
+      <div className="draft-section-heading">
+        <h2 id="asset-settings">Componentes</h2>
+        <div className="draft-actions">
+          {actions}
+          {(!diagram.data || missing) &&
+            (diagram.isError && !missing ? (
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => void diagram.refetch()}
+              >
+                Reintentar consulta de Hidro
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="secondary-action"
+                disabled={diagram.isPending || addHydro.isPending}
+                onClick={() => addHydro.mutate()}
+              >
+                Agregar Hidro
+              </button>
+            ))}
+        </div>
+      </div>
+      {addHydro.isError && <p role="alert">{errorMessage(addHydro.error)}</p>}
+      {diagram.data && !missing && (
+        <section aria-labelledby="draft-hydro-title">
+          <h3 id="draft-hydro-title">Hidro</h3>
+          <button
+            type="button"
+            className="secondary-action"
+            disabled={saving || removeHydro.isPending}
+            onClick={onOpenDiagram}
+          >
+            {dirty
+              ? "Guardar y abrir diagrama hidráulico"
+              : "Abrir diagrama hidráulico"}
+          </button>
+          {removalRevision === null ? (
+            <button
+              type="button"
+              className="danger-button"
+              disabled={saving || removeHydro.isPending}
+              onClick={() => {
+                removeHydro.reset();
+                setRemovalRevision(diagram.data.revision);
+              }}
+            >
+              Quitar Hidro
+            </button>
+          ) : (
+            <div className="remove-confirmation">
+              <p>
+                Se quitará Hidro de este escenario. Puedes recuperar el diagrama
+                con Agregar Hidro.
+              </p>
+              <button
+                type="button"
+                disabled={removeHydro.isPending}
+                onClick={() => removeHydro.mutate(removalRevision)}
+              >
+                Confirmar quitar Hidro
+              </button>
+              <button
+                type="button"
+                className="secondary-action"
+                disabled={removeHydro.isPending}
+                onClick={() => {
+                  setRemovalRevision(null);
+                  removeHydro.reset();
+                }}
+              >
+                Mantener
+              </button>
+            </div>
+          )}
+          {removeHydro.isError && (
+            <p role="alert">{errorMessage(removeHydro.error)}</p>
+          )}
+        </section>
+      )}
+      {children}
+    </section>
+  );
+}
+
 function EmptyDraftView({ scenario }: { scenario: Scenario }) {
+  const diagram = useScenarioDiagram(scenario.id);
+  const navigate = useNavigate();
+  const { search } = useLocation();
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
   const mutation = useMutation({
@@ -2566,20 +2439,29 @@ function EmptyDraftView({ scenario }: { scenario: Scenario }) {
     onError: (mutationError) => setError(errorMessage(mutationError)),
   });
   return (
-    <section className="workspace-section">
-      <h2>Sin draft activo</h2>
-      {error ? <p role="alert">{error}</p> : null}
-      <p className="empty-state">
-        Crea un draft para editar el modelo antes de crear una version.
-      </p>
-      <button
-        type="button"
-        disabled={mutation.isPending}
-        onClick={() => mutation.mutate()}
-      >
-        Crear draft
-      </button>
-    </section>
+    <>
+      <section className="workspace-section">
+        <h2>Sin draft activo</h2>
+        {error ? <p role="alert">{error}</p> : null}
+        <p className="empty-state">
+          Crea un draft para editar el modelo antes de crear una version.
+        </p>
+        <button
+          type="button"
+          disabled={mutation.isPending}
+          onClick={() => mutation.mutate()}
+        >
+          Crear draft
+        </button>
+      </section>
+      <DraftComponents
+        scenarioId={scenario.id}
+        diagram={diagram}
+        onOpenDiagram={() =>
+          navigate(`/scenarios/${scenario.id}/hydraulic-diagram${search}`)
+        }
+      />
+    </>
   );
 }
 
@@ -2611,6 +2493,18 @@ function DraftEditor({
     useState(false);
   const [pendingRemovalId, setPendingRemovalId] = useState<string | null>(null);
   const [selectedAssetIndex, setSelectedAssetIndex] = useState(0);
+  const diagram = useScenarioDiagram(scenario.id);
+  const showSimpleHydro = diagram.data
+    ? diagram.data.nodes.length === 0 && diagram.data.reaches.length === 0
+    : diagram.error instanceof ApiError && diagram.error.status === 404;
+  const visibleAssets = (document.assets ?? [])
+    .map((asset, index) => ({ asset, index }))
+    .filter(({ asset }) => asset.type !== "hydro" || showSimpleHydro);
+  const activeAssetIndex = visibleAssets.some(
+    ({ index }) => index === selectedAssetIndex,
+  )
+    ? selectedAssetIndex
+    : visibleAssets[0]?.index;
   const continueEditingRef = useRef<HTMLButtonElement | null>(null);
   const [focusRequest, setFocusRequest] = useState<{ field: string } | null>(
     null,
@@ -2618,6 +2512,7 @@ function DraftEditor({
   const currentSignatureRef = useRef("");
   const persistedSignatureRef = useRef(persistedSignature);
   const navigate = useNavigate();
+  const { search } = useLocation();
 
   const currentSignature = useMemo(
     () => editorSignature(document, jsonTexts),
@@ -2753,7 +2648,7 @@ function DraftEditor({
     );
   }
 
-  function addAsset(assetType: DraftAssetType) {
+  function addAsset(assetType: EditableAssetType) {
     setSelectedAssetIndex((document.assets || []).length);
     updateDocument((current) => {
       if ((current.assets || []).some((asset) => asset.type === assetType)) {
@@ -2767,16 +2662,6 @@ function DraftEditor({
         ] as DraftAsset[],
       });
     });
-    if (assetType === "hydro") {
-      updateJsonTexts((current) => ({
-        ...current,
-        hydroGenerationCurve: jsonText(
-          defaultAssets.hydro.generation_curve,
-          [],
-        ),
-        hydroReservoirCurve: jsonText(defaultAssets.hydro.reservoir_curve, []),
-      }));
-    }
   }
 
   function confirmRemoveAsset(assetId: string) {
@@ -2813,6 +2698,11 @@ function DraftEditor({
 
   function openHydraulicDiagram() {
     if (saveMutation.isPending) return;
+    const path = `/scenarios/${scenario.id}/hydraulic-diagram${search}`;
+    if (!dirty) {
+      navigate(path);
+      return;
+    }
     const built = buildSaveDocument(document, jsonTexts);
     if (Object.keys(built.errors).length) {
       setValidationErrors(built.errors);
@@ -2828,7 +2718,7 @@ function DraftEditor({
       {
         onSuccess: () => {
           if (currentSignatureRef.current === submittedSignature) {
-            navigate(`/scenarios/${scenario.id}/hydraulic-diagram`);
+            navigate(path);
           }
         },
       },
@@ -2867,9 +2757,9 @@ function DraftEditor({
       .map((asset) => asset.type)
       .filter((type): type is DraftAssetType => isAssetType(type)),
   );
-  const missingTypes = (
-    ["battery", "load", "renewable", "hydro"] as DraftAssetType[]
-  ).filter((assetType) => !presentTypes.has(assetType));
+  const missingTypes = editableAssetTypes.filter(
+    (assetType) => !presentTypes.has(assetType),
+  );
   const removalProps = {
     pendingRemovalId,
     onStartRemove: setPendingRemovalId,
@@ -3012,39 +2902,34 @@ function DraftEditor({
             </label>
           </div>
         </section>
-        <section className="workspace-section" aria-labelledby="asset-settings">
-          <div className="draft-section-heading">
-            <h2 id="asset-settings">Componentes</h2>
-            <div className="draft-actions">
-              {missingTypes.map((assetType) => (
-                <button
-                  key={assetType}
-                  type="button"
-                  className="secondary-action"
-                  onClick={() => addAsset(assetType)}
-                >
-                  Agregar {assetLabels[assetType]}
-                </button>
-              ))}
-            </div>
-          </div>
-          {(document.assets || []).length === 0 ? (
-            <p className="empty-state">
-              Agrega una batería, demanda, renovable o hidro para comenzar el
-              modelo.
-            </p>
-          ) : null}
+        <DraftComponents
+          scenarioId={scenario.id}
+          diagram={diagram}
+          onOpenDiagram={openHydraulicDiagram}
+          dirty={dirty}
+          saving={saveMutation.isPending}
+          actions={missingTypes.map((assetType) => (
+            <button
+              key={assetType}
+              type="button"
+              className="secondary-action"
+              onClick={() => addAsset(assetType)}
+            >
+              Agregar {assetLabels[assetType]}
+            </button>
+          ))}
+        >
           <div className="draft-component-workspace">
             <div
               className="draft-component-list"
               role="group"
               aria-label="Componentes del modelo"
             >
-              {(document.assets || []).map((asset, index) => (
+              {visibleAssets.map(({ asset, index }) => (
                 <button
                   key={index}
                   type="button"
-                  aria-pressed={selectedAssetIndex === index}
+                  aria-pressed={activeAssetIndex === index}
                   aria-describedby={
                     Object.keys(validationErrors).some((field) =>
                       field.startsWith(`${asset.type}_`),
@@ -3054,9 +2939,9 @@ function DraftEditor({
                   }
                   onClick={() => setSelectedAssetIndex(index)}
                 >
-                  Editar{" "}
-                  {componentLabels[asset.type as DraftAssetType] || asset.type}{" "}
-                  · {String(asset.name || asset.id || "Sin nombre")}
+                  {asset.type === "hydro" ? "Ver" : "Editar"}{" "}
+                  {assetLabels[asset.type as DraftAssetType] || asset.type} ·{" "}
+                  {String(asset.name || asset.id || "Sin nombre")}
                   {Object.keys(validationErrors).some((field) =>
                     field.startsWith(`${asset.type}_`),
                   ) ? (
@@ -3069,18 +2954,14 @@ function DraftEditor({
               ))}
             </div>
             <div className="draft-component-panel">
-              {(document.assets || []).map((asset, assetIndex) => {
-                if (assetIndex !== selectedAssetIndex) return null;
+              {visibleAssets.map(({ asset, index: assetIndex }) => {
+                if (assetIndex !== activeAssetIndex) return null;
                 const props = {
                   asset,
                   assetIndex,
-                  document,
                   setDocument: updateDocumentState,
                   errors: validationErrors,
-                  jsonTexts,
-                  setJsonTexts: updateJsonTexts,
                   removalProps,
-                  onOpenHydraulicDiagram: openHydraulicDiagram,
                   rulesPath:
                     !dirty && !saveMutation.isPending
                       ? `/scenarios/${scenario.id}/components/${encodeURIComponent(String(asset.id))}/rules`
@@ -3093,12 +2974,12 @@ function DraftEditor({
                 if (asset.type === "load")
                   return <LoadFields key={assetIndex} {...props} />;
                 if (asset.type === "hydro")
-                  return <HydroFields key={assetIndex} {...props} />;
+                  return <LegacyHydroSummary key={assetIndex} {...props} />;
                 return null;
               })}
             </div>
           </div>
-        </section>
+        </DraftComponents>
         <section className="workspace-section" aria-labelledby="graph-settings">
           <h2 id="graph-settings">Red y punto de conexión</h2>
           {!dirty && !saveMutation.isPending ? (
@@ -3265,13 +3146,16 @@ function DraftEditor({
             />
           </details>
         </section>
-        <GeneratedSystemCasePanel
-          scenario={scenario}
-          document={document}
-          dirty={dirty}
-          validationStale={generatedValidationStale}
-          onSnapshotPersisted={acceptGeneratedSnapshot}
-        />
+        {(showSimpleHydro ||
+          !document.assets?.some((asset) => asset.type === "hydro")) && (
+          <GeneratedSystemCasePanel
+            scenario={scenario}
+            document={document}
+            dirty={dirty}
+            validationStale={generatedValidationStale}
+            onSnapshotPersisted={acceptGeneratedSnapshot}
+          />
+        )}
       </form>
     </>
   );

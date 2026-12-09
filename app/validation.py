@@ -38,7 +38,7 @@ class JuliaValidationService:
         self.runner = runner or subprocess.run
         self.timeout_seconds = timeout_seconds
 
-    def validate_text(self, candidate_text: str) -> ValidationResult:
+    def validate_text(self, candidate_text: str, *, allow_deferred_inflows: bool = False) -> ValidationResult:
         try:
             document = json.loads(candidate_text)
         except json.JSONDecodeError as error:
@@ -56,7 +56,7 @@ class JuliaValidationService:
 
         temp_path = self._write_candidate_file(document)
         try:
-            completed = self._run_julia_validation(temp_path)
+            completed = self._run_julia_validation(temp_path, allow_deferred_inflows=allow_deferred_inflows)
         except subprocess.TimeoutExpired:
             return ValidationResult(
                 ok=False,
@@ -155,13 +155,15 @@ class JuliaValidationService:
             temp_file.write("\n")
             return Path(temp_file.name)
 
-    def _run_julia_validation(self, candidate_path: Path) -> subprocess.CompletedProcess[str]:
+    def _run_julia_validation(self, candidate_path: Path, *, allow_deferred_inflows: bool = False) -> subprocess.CompletedProcess[str]:
         command = [
             self.julia_executable,
             "--project=.",
             str(self.repo_root / "scripts" / "validate_system_case.jl"),
             str(candidate_path),
         ]
+        if allow_deferred_inflows:
+            command.append("--allow-deferred-inflows")
         return self.runner(
             command,
             cwd=str(self.repo_root),

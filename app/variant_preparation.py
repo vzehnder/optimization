@@ -128,6 +128,8 @@ def hydraulic_document(store, scenario_id, variant_id, revision, payload):
               if not p.get("non_modeled", False) and p.get("units")}
     required = {(field, entity) for field in ("natural_inflow_m3s", "minimum_flow_m3s")
         for p in document["time_series"] for entity in p.get(field, {})}
+    required.update((r.signal_key, r.entity_id) for r in discover_required_signals(document)
+                    if r.entity_type in {"hydraulic_node", "hydraulic_reach"})
     references = revision["configuration"]["series_references"]
     dataset = revision["configuration"].get("excel_inputs")
     if dataset:

@@ -20,6 +20,25 @@ def hydro_bounds(hydro):
             "almacenamiento": (hydro["storage_min_hm3"], hydro["storage_max_hm3"])}
 
 
+def hydraulic_unit_bounds(unit):
+    flow_min = unit.get("min_flow_m3s") or 0
+    flow_max = unit["max_flow_m3s"] if unit.get("max_flow_m3s") is not None else math.inf
+    power_max = unit["max_power_mw"] if unit.get("max_power_mw") is not None else math.inf
+    if "power_per_flow_mw_per_m3s" in unit:
+        factor = unit["power_per_flow_mw_per_m3s"]
+        if factor > 0:
+            flow_max = min(flow_max, power_max / factor)
+            power_max = min(power_max, factor * flow_max)
+        else:
+            power_max = 0
+    else:
+        curve = unit["curves"]["flow_power"]
+        flow_min = max(flow_min, curve[0]["flow_m3s"])
+        flow_max = min(flow_max, curve[-1]["flow_m3s"])
+        power_max = min(power_max, curve[-1]["power_mw"])
+    return {"caudal": (flow_min, flow_max), "potencia": (0, power_max)}
+
+
 class RuleBoundsError(ValueError):
     def __init__(self, row, conflicting_rows=None):
         super().__init__(f"Mínimo mayor que máximo conocido en {row['name']}, período {row['period'] + 1}")
@@ -57,11 +76,7 @@ def validate_model_bounds(rows, objects, document):
                     physical[obj["id"], variable, t] = (0, period["renewable_available_power_mw"][obj["component_key"]])
         elif obj["kind"] == "hydraulic_unit":
             unit = next(u for u in network["units"] if u["id"] == obj["unit_key"])
-            curve = unit["curves"]["flow_power"]
-            flow_min = max(curve[0]["flow_m3s"], unit.get("min_flow_m3s") or 0)
-            flow_max = min(curve[-1]["flow_m3s"], unit["max_flow_m3s"] if unit.get("max_flow_m3s") is not None else float("inf"))
-            physical[obj["id"], "caudal"] = (flow_min, flow_max)
-            physical[obj["id"], "potencia"] = (0, min(curve[-1]["power_mw"], unit["max_power_mw"] if unit.get("max_power_mw") is not None else float("inf")))
+            physical.update({(obj["id"], variable): bounds for variable, bounds in hydraulic_unit_bounds(unit).items()})
         elif obj["kind"] == "hydraulic_reach":
             reach = next(r for r in network["reaches"] if r["id"] == obj["reach_key"])
             physical[obj["id"], "caudal"] = (0, float("inf"))
@@ -110,10 +125,7 @@ def validate_bounds(rows, unit, period_count):
     if unit.get("type") == "hydro":
         lower, upper = hydro_bounds(unit)["caudal"]
     else:
-        curve = unit["curves"]["flow_power"]
-        lower, upper = curve[0]["flow_m3s"], curve[-1]["flow_m3s"]
-        lower = max(lower, unit.get("min_flow_m3s") if unit.get("min_flow_m3s") is not None else lower)
-        upper = min(upper, unit.get("max_flow_m3s") if unit.get("max_flow_m3s") is not None else upper)
+        lower, upper = hydraulic_unit_bounds(unit)["caudal"]
     bounds = [[lower, upper] for _ in range(period_count)]
     for row in rows:
         lo, hi = bounds[row["period"]]
@@ -134,7 +146,8 @@ def validate_bounds(rows, unit, period_count):
         if lo > hi:
             raise RuleBoundsError(row)
         bounds[row["period"]] = [lo, hi]
-    return [{"period": t, "minimum": lo, "maximum": hi, "unit": "m3_per_s"} for t, (lo, hi) in enumerate(bounds)]
+    return [{"period": t, "minimum": lo, "maximum": hi if math.isfinite(hi) else None, "unit": "m3_per_s"}
+            for t, (lo, hi) in enumerate(bounds)]
 
 
 def validate_ir(ir, object_id, period_count, objects=None, *, grid=None, windows=None, temporal=None):

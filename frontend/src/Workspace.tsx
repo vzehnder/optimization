@@ -60,6 +60,7 @@ import {
   deleteScenarioVersion,
   editTimeSeriesSetValues,
   getHydraulicDiagram,
+  hydraulicDiagramQueryKey,
   getProjectHydraulicTimeSeriesSet,
   getProjectTimeSeriesSet,
   getPortalCatalogs,
@@ -218,8 +219,6 @@ const scenarioRunsQueryKey = (scenarioId: number) =>
   ["scenario-runs", scenarioId] as const;
 const caseInputVariantsQueryKey = (scenarioId: number) =>
   ["case-input-variants", scenarioId] as const;
-const hydraulicDiagramQueryKey = (scenarioId: number) =>
-  ["hydraulic-diagram", scenarioId] as const;
 const runQueryKey = (runId: number) => ["run", runId] as const;
 const dashboardTemplatesQueryKey = (projectId: number) =>
   ["dashboard-templates", projectId] as const;
@@ -5199,6 +5198,8 @@ function defaultHydraulicUnit(technicalKey: string): HydraulicUnitWrite {
     max_power_mw: null,
     min_flow_m3s: null,
     max_flow_m3s: null,
+    flow_power_mode: "piecewise_linear",
+    power_per_flow_mw_per_m3s: null,
     flow_power_curve: emptyCurve(),
   };
 }
@@ -5259,6 +5260,8 @@ function editableHydraulicNodes(
           max_power_mw: unit.max_power_mw,
           min_flow_m3s: unit.min_flow_m3s,
           max_flow_m3s: unit.max_flow_m3s,
+          flow_power_mode: unit.flow_power_mode ?? "piecewise_linear",
+          power_per_flow_mw_per_m3s: unit.power_per_flow_mw_per_m3s ?? null,
           flow_power_curve: unit.flow_power_curve
             ? {
                 curve_set_id: unit.flow_power_curve.curve_set_id,
@@ -6501,8 +6504,9 @@ export function HydraulicInflowPanel({
         </ul>
       ) : (
         <EmptyState>
-          Importa un archivo CSV o Excel con columnas timestamp, duration_hours
-          y value_m3s para cargar los afluentes de este nodo.
+          Puedes vincular el afluente más adelante en Datos de la variante.
+          Si ya tienes la serie, importa aquí un CSV o Excel con las columnas
+          timestamp, duration_hours y value_m3s.
         </EmptyState>
       )}
     </li>
@@ -6550,9 +6554,9 @@ function HydraulicReservoirPanel({
       data-testid={`hydraulic-reservoir-${key}`}
     >
       <strong>{node.display_name}</strong>
-      <div className="reservoir-grid">
+      <div className="hydraulic-parameter-grid">
         <label htmlFor={`reservoir-storage-min-${key}`}>
-          <span>Almacenamiento minimo {key}</span>
+          <span>Almacenamiento mínimo (hm³) {key}</span>
           <input
             id={`reservoir-storage-min-${key}`}
             type="number"
@@ -6565,7 +6569,7 @@ function HydraulicReservoirPanel({
           />
         </label>
         <label htmlFor={`reservoir-storage-max-${key}`}>
-          <span>Almacenamiento maximo {key}</span>
+          <span>Almacenamiento máximo (hm³) {key}</span>
           <input
             id={`reservoir-storage-max-${key}`}
             type="number"
@@ -6578,7 +6582,7 @@ function HydraulicReservoirPanel({
           />
         </label>
         <label htmlFor={`reservoir-initial-${key}`}>
-          <span>Almacenamiento inicial {key}</span>
+          <span>Almacenamiento inicial (hm³) {key}</span>
           <input
             id={`reservoir-initial-${key}`}
             type="number"
@@ -6611,7 +6615,7 @@ function HydraulicReservoirPanel({
         </label>
         {reservoir.terminal_condition === "min_terminal" ? (
           <label htmlFor={`reservoir-terminal-storage-${key}`}>
-            <span>Almacenamiento terminal minimo {key}</span>
+            <span>Almacenamiento terminal mínimo (hm³) {key}</span>
             <input
               id={`reservoir-terminal-storage-${key}`}
               type="number"
@@ -6628,7 +6632,7 @@ function HydraulicReservoirPanel({
           </label>
         ) : null}
         <label htmlFor={`reservoir-terminal-value-${key}`}>
-          <span>Valor terminal del agua {key}</span>
+          <span>Valor terminal del agua (USD/hm³) {key}</span>
           <input
             id={`reservoir-terminal-value-${key}`}
             type="number"
@@ -6690,7 +6694,7 @@ function HydraulicReservoirPanel({
               <li key={index}>
                 <label htmlFor={`reservoir-curve-x-${key}-${index}`}>
                   <span>
-                    Almacenamiento punto {index + 1} {key}
+                    Almacenamiento punto {index + 1} (hm³) {key}
                   </span>
                   <input
                     id={`reservoir-curve-x-${key}-${index}`}
@@ -6712,7 +6716,7 @@ function HydraulicReservoirPanel({
                 </label>
                 <label htmlFor={`reservoir-curve-y-${key}-${index}`}>
                   <span>
-                    Cota punto {index + 1} {key}
+                    Cota punto {index + 1} (m s. n. m.) {key}
                   </span>
                   <input
                     id={`reservoir-curve-y-${key}-${index}`}
@@ -6787,6 +6791,7 @@ function HydraulicUnitSubeditor({
   const key = unit.technical_key;
   const curve = unit.flow_power_curve ?? emptyCurve();
   const points = curve.points;
+  const piecewise = unit.flow_power_mode !== "linear";
 
   function setPoints(nextPoints: HydraulicCurvePoint[]) {
     updateUnitCurve(plantKey, key, {
@@ -6809,6 +6814,7 @@ function HydraulicUnitSubeditor({
         <input
           id={`unit-${field}-${key}`}
           type="number"
+          step="any"
           value={value ?? ""}
           onChange={(event) =>
             updateUnit(plantKey, key, {
@@ -6823,12 +6829,15 @@ function HydraulicUnitSubeditor({
 
   return (
     <li className="hydraulic-unit" data-testid={`hydraulic-unit-${key}`}>
-      <Link
-        to={`/scenarios/${scenarioId}/hydraulic-plants/${encodeURIComponent(plantKey)}/units/${encodeURIComponent(key)}/rules`}
-      >
-        Cálculos y restricciones · {key}
-      </Link>
-      <div className="draft-field-grid">
+      <div className="draft-section-heading">
+        <strong>{unit.display_name || key}</strong>
+        <Link
+          to={`/scenarios/${scenarioId}/hydraulic-plants/${encodeURIComponent(plantKey)}/units/${encodeURIComponent(key)}/rules`}
+        >
+          Cálculos y restricciones · {key}
+        </Link>
+      </div>
+      <div className="hydraulic-parameter-grid">
         <label htmlFor={`unit-label-${key}`}>
           <span>Etiqueta unidad {key}</span>
           <input
@@ -6840,8 +6849,7 @@ function HydraulicUnitSubeditor({
             }
           />
         </label>
-        <label htmlFor={`unit-active-${key}`}>
-          <span>Activa {key}</span>
+        <label className="checkbox-row" htmlFor={`unit-active-${key}`}>
           <input
             id={`unit-active-${key}`}
             type="checkbox"
@@ -6850,6 +6858,7 @@ function HydraulicUnitSubeditor({
               updateUnit(plantKey, key, { is_active: event.target.checked })
             }
           />
+          <span>Activa {key}</span>
         </label>
         <label htmlFor={`unit-intake-${key}`}>
           <span>Nodo de toma {key}</span>
@@ -6889,120 +6898,155 @@ function HydraulicUnitSubeditor({
             ))}
           </select>
         </label>
-        {numberField("Potencia minima", "min_power_mw", unit.min_power_mw)}
-        {numberField("Potencia maxima", "max_power_mw", unit.max_power_mw)}
-        {numberField("Caudal minimo", "min_flow_m3s", unit.min_flow_m3s)}
-        {numberField("Caudal maximo", "max_flow_m3s", unit.max_flow_m3s)}
+        {numberField("Potencia mínima (MW)", "min_power_mw", unit.min_power_mw)}
+        {numberField("Potencia máxima (MW)", "max_power_mw", unit.max_power_mw)}
+        {numberField("Caudal mínimo (m³/s)", "min_flow_m3s", unit.min_flow_m3s)}
+        {numberField("Caudal máximo (m³/s)", "max_flow_m3s", unit.max_flow_m3s)}
       </div>
       <div className="unit-curve">
-        <div className="draft-section-heading">
-          <h4>Curva caudal-potencia {key}</h4>
-          <div className="draft-actions">
-            {availableCurves.length ? (
-              <label htmlFor={`unit-curve-version-${key}`}>
-                <span>Version de curva {key}</span>
-                <select
-                  id={`unit-curve-version-${key}`}
-                  value={curve.curve_set_id ?? ""}
-                  onChange={(event) => {
-                    const selectedId = Number(event.target.value);
-                    const selected = availableCurves.find(
-                      (option) => option.curve_set_id === selectedId,
-                    );
-                    if (!selected) return;
-                    updateUnitCurve(plantKey, key, {
-                      curve_set_id: selected.curve_set_id,
-                      version_label: selected.version_label,
-                      points: selected.points.map((point) => ({ ...point })),
-                    });
-                  }}
+        <h4>Relación caudal–potencia {key}</h4>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={piecewise}
+            onChange={(event) =>
+              updateUnit(plantKey, key, {
+                flow_power_mode: event.target.checked
+                  ? "piecewise_linear"
+                  : "linear",
+              })
+            }
+          />
+          Usar curva lineal por partes
+        </label>
+        {piecewise ? (
+          <>
+            <div className="draft-actions">
+              {availableCurves.length ? (
+                <label
+                  className="field-row"
+                  htmlFor={`unit-curve-version-${key}`}
                 >
-                  <option value="">Curva editada</option>
-                  {availableCurves.map((option) => (
-                    <option
-                      key={option.curve_set_id}
-                      value={option.curve_set_id}
+                  <span>Version de curva {key}</span>
+                  <select
+                    id={`unit-curve-version-${key}`}
+                    value={curve.curve_set_id ?? ""}
+                    onChange={(event) => {
+                      const selectedId = Number(event.target.value);
+                      const selected = availableCurves.find(
+                        (option) => option.curve_set_id === selectedId,
+                      );
+                      if (!selected) return;
+                      updateUnitCurve(plantKey, key, {
+                        curve_set_id: selected.curve_set_id,
+                        version_label: selected.version_label,
+                        points: selected.points.map((point) => ({
+                          ...point,
+                        })),
+                      });
+                    }}
+                  >
+                    <option value="">Curva editada</option>
+                    {availableCurves.map((option) => (
+                      <option
+                        key={option.curve_set_id}
+                        value={option.curve_set_id}
+                      >
+                        {option.version_label} (v{option.version_number})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <button
+                type="button"
+                onClick={() =>
+                  setPoints([...points, { x_value: 0, y_value: 0 }])
+                }
+              >
+                Agregar punto de curva {key}
+              </button>
+            </div>
+            {points.length ? (
+              <ul className="resource-list unit-curve-points">
+                {points.map((point, index) => (
+                  <li key={index}>
+                    <div className="hydraulic-parameter-grid">
+                      <label htmlFor={`unit-curve-x-${key}-${index}`}>
+                        <span>
+                          Caudal punto {index + 1} (m³/s) {key}
+                        </span>
+                        <input
+                          id={`unit-curve-x-${key}-${index}`}
+                          type="number"
+                          step="any"
+                          value={point.x_value}
+                          onChange={(event) =>
+                            setPoints(
+                              points.map((current, currentIndex) =>
+                                currentIndex === index
+                                  ? {
+                                      ...current,
+                                      x_value: Number(event.target.value),
+                                    }
+                                  : current,
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                      <label htmlFor={`unit-curve-y-${key}-${index}`}>
+                        <span>
+                          Potencia punto {index + 1} (MW) {key}
+                        </span>
+                        <input
+                          id={`unit-curve-y-${key}-${index}`}
+                          type="number"
+                          step="any"
+                          value={point.y_value}
+                          onChange={(event) =>
+                            setPoints(
+                              points.map((current, currentIndex) =>
+                                currentIndex === index
+                                  ? {
+                                      ...current,
+                                      y_value: Number(event.target.value),
+                                    }
+                                  : current,
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                    </div>
+                    <button
+                      type="button"
+                      className="secondary-action"
+                      onClick={() =>
+                        setPoints(
+                          points.filter(
+                            (_, currentIndex) => currentIndex !== index,
+                          ),
+                        )
+                      }
                     >
-                      {option.version_label} (v{option.version_number})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setPoints([...points, { x_value: 0, y_value: 0 }])}
-            >
-              Agregar punto de curva {key}
-            </button>
-          </div>
-        </div>
-        {points.length ? (
-          <ul className="resource-list unit-curve-points">
-            {points.map((point, index) => (
-              <li key={index}>
-                <label htmlFor={`unit-curve-x-${key}-${index}`}>
-                  <span>
-                    Caudal punto {index + 1} {key}
-                  </span>
-                  <input
-                    id={`unit-curve-x-${key}-${index}`}
-                    type="number"
-                    value={point.x_value}
-                    onChange={(event) =>
-                      setPoints(
-                        points.map((current, currentIndex) =>
-                          currentIndex === index
-                            ? {
-                                ...current,
-                                x_value: Number(event.target.value),
-                              }
-                            : current,
-                        ),
-                      )
-                    }
-                  />
-                </label>
-                <label htmlFor={`unit-curve-y-${key}-${index}`}>
-                  <span>
-                    Potencia punto {index + 1} {key}
-                  </span>
-                  <input
-                    id={`unit-curve-y-${key}-${index}`}
-                    type="number"
-                    value={point.y_value}
-                    onChange={(event) =>
-                      setPoints(
-                        points.map((current, currentIndex) =>
-                          currentIndex === index
-                            ? {
-                                ...current,
-                                y_value: Number(event.target.value),
-                              }
-                            : current,
-                        ),
-                      )
-                    }
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="secondary-action"
-                  onClick={() =>
-                    setPoints(
-                      points.filter(
-                        (_, currentIndex) => currentIndex !== index,
-                      ),
-                    )
-                  }
-                >
-                  Quitar punto {index + 1} {key}
-                </button>
-              </li>
-            ))}
-          </ul>
+                      Quitar punto {index + 1} {key}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState>Agrega puntos de caudal y potencia.</EmptyState>
+            )}
+          </>
         ) : (
-          <EmptyState>Agrega puntos de caudal y potencia.</EmptyState>
+          <div className="hydraulic-parameter-grid">
+            {numberField(
+              "Coeficiente lineal (MW por m³/s)",
+              "power_per_flow_mw_per_m3s",
+              unit.power_per_flow_mw_per_m3s ?? null,
+            )}
+          </div>
         )}
       </div>
       <button
@@ -7055,20 +7099,9 @@ function HydraulicPlantPanel({
       data-testid={`hydraulic-plant-${key}`}
     >
       <strong>{node.display_name}</strong>
-      <div className="plant-grid">
-        <label htmlFor={`plant-non-modeled-${key}`}>
-          <span>No modelada {key}</span>
-          <input
-            id={`plant-non-modeled-${key}`}
-            type="checkbox"
-            checked={plant.non_modeled}
-            onChange={(event) =>
-              updatePlant(key, { non_modeled: event.target.checked })
-            }
-          />
-        </label>
+      <div className="hydraulic-parameter-grid">
         <label htmlFor={`plant-min-power-${key}`}>
-          <span>Potencia minima central {key}</span>
+          <span>Potencia mínima central (MW) {key}</span>
           <input
             id={`plant-min-power-${key}`}
             type="number"
@@ -7082,7 +7115,7 @@ function HydraulicPlantPanel({
           />
         </label>
         <label htmlFor={`plant-max-power-${key}`}>
-          <span>Potencia maxima central {key}</span>
+          <span>Potencia máxima central (MW) {key}</span>
           <input
             id={`plant-max-power-${key}`}
             type="number"
@@ -7094,6 +7127,17 @@ function HydraulicPlantPanel({
               })
             }
           />
+        </label>
+        <label className="checkbox-row" htmlFor={`plant-non-modeled-${key}`}>
+          <input
+            id={`plant-non-modeled-${key}`}
+            type="checkbox"
+            checked={plant.non_modeled}
+            onChange={(event) =>
+              updatePlant(key, { non_modeled: event.target.checked })
+            }
+          />
+          <span>No modelada {key}</span>
         </label>
       </div>
       <div className="plant-units">
@@ -7412,6 +7456,7 @@ export function HydraulicDiagramEditor({
   onPrepare?: () => void;
 }) {
   const queryClient = useQueryClient();
+  const { search } = useLocation();
   const [nodes, setNodes] = useState<HydraulicDiagramNodeWrite[]>(() =>
     editableHydraulicNodes(initialDiagram),
   );
@@ -7442,6 +7487,9 @@ export function HydraulicDiagramEditor({
     .reduce<
       ScenarioVersion | undefined
     >((latest, version) => (!latest || version.version_number > latest.version_number ? version : latest), undefined);
+  const hasDeferredInflows = Boolean(
+    latestHydraulicVersion?.generation_metadata?.deferred_natural_inflows?.length,
+  );
   const [validation, setValidation] =
     useState<HydraulicDiagramValidation | null>(() =>
       visibleHydraulicValidation(initialDiagram.validation),
@@ -7951,7 +7999,9 @@ export function HydraulicDiagramEditor({
               {project?.name || "Proyecto"}
             </Link>
             <span aria-hidden="true">/</span>
-            <Link to={`/scenarios/${scenario.id}`}>{scenario.name}</Link>
+            <Link to={`/scenarios/${scenario.id}${search}`}>{scenario.name}</Link>
+            <span aria-hidden="true">/</span>
+            <Link to={`/scenarios/${scenario.id}/draft${search}`}>Sistema</Link>
             <span aria-hidden="true">/</span>
             <span>Diagrama hidraulico</span>
           </Breadcrumbs>
@@ -8070,14 +8120,16 @@ export function HydraulicDiagramEditor({
             ) : (
               <Link
                 className="secondary-action"
-                to={`/scenario-versions/${latestHydraulicVersion.id}`}
+                to={hasDeferredInflows
+                  ? `/scenarios/${scenario.id}?section=data`
+                  : `/scenario-versions/${latestHydraulicVersion.id}`}
               >
-                Preparar simulación
+                {hasDeferredInflows ? "Vincular series en Datos" : "Preparar simulación"}
               </Link>
             )}
             {" · Versión "}
             {latestHydraulicVersion.version_number}
-            {" · CMg, período y resolución"}
+            {hasDeferredInflows ? " · Afluente pendiente" : " · CMg, período y resolución"}
           </p>
         ) : null}
         {validation ? (
@@ -9782,7 +9834,7 @@ function ScenarioMesaLink({ scenarioId }: { scenarioId: number }) {
   );
 }
 
-function ScenarioModelSummary({ scenarioId }: { scenarioId: number }) {
+function ScenarioDraftSummary({ scenarioId }: { scenarioId: number }) {
   const location = useLocation();
   const draft = useQuery({
     queryKey: ["scenario-draft", scenarioId],
@@ -9803,16 +9855,12 @@ function ScenarioModelSummary({ scenarioId }: { scenarioId: number }) {
     );
   return (
     <div className="scenario-continuation">
-      <p>
-        {missing
-          ? "Falta definir el modelo."
-          : "Modelo guardado. Continúa su preparación."}
-      </p>
+      <p>{missing ? "Falta definir el modelo." : "Modelo guardado."}</p>
       <Link
         className="button-link"
         to={`/scenarios/${scenarioId}/draft${location.search}`}
       >
-        {missing ? "Crear modelo" : "Continuar preparación"}
+        {missing ? "Crear modelo" : "Editar sistema"}
       </Link>
     </div>
   );
@@ -9841,6 +9889,13 @@ export function ScenarioDetailView({
     enabled: scenarioId !== null,
     retry: false,
   });
+  const promotedDiagram = versions.data
+    ?.filter(
+      ({ generation_metadata }) =>
+        generation_metadata?.kind === "hydraulic_diagram_v3" &&
+        !generation_metadata.input_variant,
+    )
+    .at(-1);
   const runs = useQuery({
     queryKey: scenarioRunsQueryKey(scenarioId || 0),
     queryFn: ({ signal }) => listScenarioRuns(scenarioId || 0, signal),
@@ -9917,11 +9972,34 @@ export function ScenarioDetailView({
       <div className="workspace-stack">
         <div className="workspace-section" hidden={section !== "summary"}>
           <h2>Preparación del escenario</h2>
-          <ScenarioModelSummary scenarioId={scenario.data.id} />
-          <p>
-            Define el modelo, conecta sus datos y revisa el período antes de
-            ejecutar.
-          </p>
+          {promotedDiagram ? (
+            <div className="scenario-continuation">
+              <p>
+                Versión {promotedDiagram.version_number} del diagrama hidráulico
+                promovida.
+              </p>
+              <div className="inline-actions">
+                <Link
+                  className="button-link"
+                  to={workspaceSectionSearch(location.search, "data")}
+                >
+                  Vincular series de tiempo
+                </Link>
+                <Link to={`/scenarios/${scenario.data.id}/draft${location.search}`}>
+                  Editar sistema
+                </Link>
+              </div>
+            </div>
+          ) : versions.isPending ? (
+            <p role="status">Consultando versiones</p>
+          ) : versions.isError && !versions.data ? (
+            <RequestErrorView
+              error={versions.error}
+              retry={() => void versions.refetch()}
+            />
+          ) : (
+            <ScenarioDraftSummary scenarioId={scenario.data.id} />
+          )}
         </div>
         <div className="workspace-stack" hidden={section !== "data"}>
           <section

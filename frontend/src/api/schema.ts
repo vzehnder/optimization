@@ -2640,7 +2640,8 @@ export interface paths {
         put: operations["save_hydraulic_diagram_api_scenarios__scenario_id__hydraulic_diagram_put"];
         /** Create Hydraulic Diagram */
         post: operations["create_hydraulic_diagram_api_scenarios__scenario_id__hydraulic_diagram_post"];
-        delete?: never;
+        /** Remove Hydraulic Diagram */
+        delete: operations["remove_hydraulic_diagram_api_scenarios__scenario_id__hydraulic_diagram_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4800,6 +4801,12 @@ export interface components {
             display_name: string;
             flow_power_curve?: components["schemas"]["HydraulicFlowPowerCurveRequest"] | null;
             /**
+             * Flow Power Mode
+             * @default piecewise_linear
+             * @enum {string}
+             */
+            flow_power_mode: "linear" | "piecewise_linear";
+            /**
              * Generation Mode
              * @default flow_power_curve
              */
@@ -4824,6 +4831,8 @@ export interface components {
              * @default generation
              */
             operation_mode: string;
+            /** Power Per Flow Mw Per M3S */
+            power_per_flow_mw_per_m3s?: number | null;
             /** Technical Key */
             technical_key: string;
         };
@@ -13405,7 +13414,9 @@ export interface operations {
     };
     create_hydraulic_diagram_api_scenarios__scenario_id__hydraulic_diagram_post: {
         parameters: {
-            query?: never;
+            query?: {
+                reactivate?: boolean;
+            };
             header?: never;
             path: {
                 scenario_id: number;
@@ -13422,6 +13433,37 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_hydraulic_diagram_api_scenarios__scenario_id__hydraulic_diagram_delete: {
+        parameters: {
+            query: {
+                revision: string;
+            };
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -2861,6 +2861,15 @@
               }
             ]
           },
+          "flow_power_mode": {
+            "default": "piecewise_linear",
+            "enum": [
+              "linear",
+              "piecewise_linear"
+            ],
+            "title": "Flow Power Mode",
+            "type": "string"
+          },
           "generation_mode": {
             "default": "flow_power_curve",
             "title": "Generation Mode",
@@ -2930,6 +2939,17 @@
             "default": "generation",
             "title": "Operation Mode",
             "type": "string"
+          },
+          "power_per_flow_mw_per_m3s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Power Per Flow Mw Per M3S"
           },
           "technical_key": {
             "minLength": 1,
@@ -19435,6 +19455,45 @@
       }
     },
     "/api/scenarios/{scenario_id}/hydraulic-diagram": {
+      "delete": {
+        "operationId": "remove_hydraulic_diagram_api_scenarios__scenario_id__hydraulic_diagram_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "title": "Revision",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Hydraulic Diagram"
+      },
       "get": {
         "operationId": "get_hydraulic_diagram_api_scenarios__scenario_id__hydraulic_diagram_get",
         "parameters": [
@@ -19480,6 +19539,16 @@
             "schema": {
               "title": "Scenario Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reactivate",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Reactivate",
+              "type": "boolean"
             }
           }
         ],

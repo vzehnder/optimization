@@ -1406,6 +1406,8 @@ export interface HydraulicUnitWrite {
   max_power_mw: number | null;
   min_flow_m3s: number | null;
   max_flow_m3s: number | null;
+  flow_power_mode?: "linear" | "piecewise_linear";
+  power_per_flow_mw_per_m3s?: number | null;
   flow_power_curve?: HydraulicCurveWrite | null;
 }
 
@@ -3011,13 +3013,28 @@ export async function updateScenarioDraft(
   });
 }
 
+export const hydraulicDiagramQueryKey = (scenarioId: number) =>
+  ["hydraulic-diagram", scenarioId] as const;
+
 export async function createHydraulicDiagram(
   scenarioId: number,
+  { reactivate = false } = {},
 ): Promise<HydraulicDiagram> {
   const response = await postJsonWithCsrf<{ diagram: HydraulicDiagram }>(
-    `/api/scenarios/${scenarioId}/hydraulic-diagram`,
+    `/api/scenarios/${scenarioId}/hydraulic-diagram${reactivate ? "?reactivate=true" : ""}`,
   );
   return response.diagram;
+}
+
+export async function removeHydraulicDiagram(
+  scenarioId: number,
+  revision: string,
+): Promise<void> {
+  const csrfToken = await getCsrfToken();
+  return requestJson<void>(
+    `/api/scenarios/${scenarioId}/hydraulic-diagram?${new URLSearchParams({ revision })}`,
+    { method: "DELETE", headers: { "X-CSRF-Token": csrfToken } },
+  );
 }
 
 export async function getHydraulicDiagram(

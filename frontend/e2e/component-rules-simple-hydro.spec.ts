@@ -25,7 +25,7 @@ test("REG-011 applies hourly hydro rules from the editor and preserves physical 
     await api.get("/api/auth/reg011-fixture")
   ).json();
   await page.goto(`/react/scenarios/${scenario}/draft`);
-  await page.getByRole("button", { name: "Editar Hidro · hydro_1" }).click();
+  await page.getByRole("button", { name: "Ver Hidro · hydro_1" }).click();
   await page
     .getByRole("link", { name: "Cálculos y restricciones · hydro_1" })
     .click();

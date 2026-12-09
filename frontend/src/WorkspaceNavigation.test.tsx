@@ -107,7 +107,7 @@ describe("workspace task navigation", () => {
     );
     expect(await screen.findByText("Consultando modelo")).toBeVisible();
     expect(
-      screen.queryByRole("link", { name: "Continuar preparación" }),
+      screen.queryByRole("link", { name: "Editar sistema" }),
     ).not.toBeInTheDocument();
     await act(async () => {
       finish(Response.json({ detail: "not found" }, { status: 404 }));

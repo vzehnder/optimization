@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from app.time_series_catalog import CatalogImportRequest, CatalogSignalMappingRequest, prepare_time_series_catalog_import
 from app.time_series_ingestion import ingest_time_series_source, read_time_series_source_rows
 from app.time_series_migration import MigrationControlError
+from app.required_signals import require_version_inflows
 
 
 class HydraulicSimulationRequest(BaseModel):
@@ -82,6 +83,7 @@ def _resample(rows, start, end, step, *, maximum=False):
 
 def prepare_hydraulic_simulation(store, version_id, payload):
     version = store.get_scenario_version(version_id)
+    require_version_inflows(version)
     document = deepcopy(version["system_case_json"])
     if document.get("schema_version") != "bess_system_dispatch.v3":
         raise ValueError("Selecciona una versión de una red hidráulica v3.")

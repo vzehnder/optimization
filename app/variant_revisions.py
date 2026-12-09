@@ -221,11 +221,33 @@ def ensure_revision(store, scenario_id, variant_id, *, require_model=False):
         store._get_case_for_schedule(scenario_id=scenario_id, case_input_variant_id=variant_id)
         store._lock_canonical_run_inputs(variant_id=variant_id)
         revision = current(store, variant_id)
-        if revision and (not require_model or revision["configuration"].get("base_model") is not None
-                         or revision["configuration"]["base_scenario_version_id"] is not None):
-            return revision
+        if revision:
+            config = revision["configuration"]
+            saved = config.get("base_model")
+            if (config["base_scenario_version_id"] or config.get("excel_inputs")
+                    or (saved and config.get("copy_origin"))):
+                return revision
+            if saved:
+                saved_network = "hydraulic_network" in saved
+                if saved_network and (not require_model or not store.get_case_input_variant(variant_id)["is_default"]):
+                    return revision
+                if not store.has_populated_hydraulic_diagram(scenario_id):
+                    return revision
+                network = store._generate_base_system_case_from_hydraulic_diagram(scenario_id)
+                if saved_network:
+                    return _record(store, variant_id, {**config, "base_model": network}, "system:hydraulic-model", revision)
+                # The implicit electrical base predates the network. Component-scoped
+                # overrides and bindings belong to their old objects, even on an ID collision.
+                parameters = {key: value for key, value in config["parameters"].items() if key != "components"}
+                refs = [r for r in config["series_references"]
+                        if (r.get("entity_type") or "").startswith("hydraulic_")
+                        or (r.get("entity_type") is None and r["signal_key"] in {"price_usd_per_mwh", "export_price_usd_per_mwh"})]
+                return _record(store, variant_id, {**config, "base_model": network,
+                    "parameters": parameters, "series_references": refs}, "system:hydraulic-model", revision)
+            if not require_model:
+                return revision
         base = None
-        hydraulic = store.read_hydraulic_case_inventory(scenario_id)
+        hydraulic = store.has_populated_hydraulic_diagram(scenario_id)
         if require_model or not hydraulic:
             try:
                 base = (store._generate_base_system_case_from_hydraulic_diagram(scenario_id) if hydraulic

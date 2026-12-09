@@ -10,6 +10,23 @@ PRICE_SIGNAL_FAMILY: tuple[str, ...] = (
 )
 
 
+def deferred_inflow_nodes(system_case: dict[str, Any]) -> list[str]:
+    """Find declared inflows with no observations in a diagram snapshot."""
+    observed = {key for period in system_case["time_series"] for key in period["natural_inflow_m3s"]}
+    return [
+        requirement["entity_id"]
+        for requirement in system_case["hydraulic_network"]["required_time_series"]
+        if requirement["signal_key"] == "natural_inflow_m3s" and requirement["entity_id"] not in observed
+    ]
+
+
+def require_version_inflows(version: dict[str, Any]) -> None:
+    pending = version["generation_metadata"].get("deferred_natural_inflows")
+    if pending:
+        raise ValueError(
+            f"Vincula el afluente natural de {', '.join(pending)} en Datos de la variante "
+            "y prepara la ejecución en la mesa."
+        )
 
 @dataclass(frozen=True)
 class OneBusSignalRequirement:

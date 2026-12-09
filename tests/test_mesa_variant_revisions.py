@@ -91,6 +91,27 @@ class HydraulicVariantRevisionTests(unittest.TestCase):
         self.assertEqual(snapshot["system_case_json"]["time_series"], first[1]["preview_periods"])
         self.assertEqual(other.get_scenario_version_hydraulic_diagram_snapshot(r1["scenario_version_id"])["source_case_id"], self.params["case_id"])
 
+    def test_bind_deferred_reservoir_inflow_alongside_price_before_execution(self):
+        scenario_id = self.fixture["scenario"]["id"]
+        document = self.store.get_scenario_version(self.fixture["version"]["id"])["system_case_json"]
+        document["time_series"] = []
+        base = self.store.create_scenario_version(scenario_id=scenario_id, system_case_json=document,
+            validation_payload={"status": "ok"}, generation_metadata={"kind": "hydraulic_diagram_v3",
+                "deferred_natural_inflows": ["reservoir"]})
+        saved = self.save(base_scenario_version_id=base["id"])
+        self.assertEqual(saved.status_code, 200, saved.text)
+        state = self.state()
+        payload = {**self.params, "variant_id": state["variant"]["id"], "variant_revision_id": state["revision"]["id"],
+            "range_start": "2026-10-20T00:00:00Z", "range_end": "2026-10-20T02:00:00Z", "resolution_hours": 1}
+        missing = post_json_with_csrf(self.client, self.path + "/preview", payload)
+        self.assertEqual(missing.status_code, 400, missing.text)
+        self.assertIn("reservoir / natural_inflow_m3s", missing.json()["detail"])
+        bind_hydraulic_mesa_inflow(self.store, self.fixture, state["variant"], values=(0, 9))
+        preparation = self.prepare()
+        self.assertEqual([p["natural_inflow_m3s"] for p in preparation[1]["preview_periods"]],
+                         [{"reservoir": 0}, {"reservoir": 9}])
+        self.launch(preparation, "deferred-inflow")
+
     def test_timeout_change_reuses_inputs_but_keeps_each_run_limit(self):
         self.assertEqual(self.save().status_code, 200)
         first = self.prepare(timeout_seconds=600)

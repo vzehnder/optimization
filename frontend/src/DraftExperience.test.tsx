@@ -5,7 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { ScenarioDraftDocument } from "./api/client";
 
-function serveEditor(saveDelay?: Promise<void>) {
+function serveEditor(
+  saveDelay?: Promise<void>,
+  existingAssets: ScenarioDraftDocument["assets"] = [],
+  hydraulicNodes: { technical_key: string; component_type: string }[] = [],
+) {
   let document: ScenarioDraftDocument = {
     schema_version: "bess_editor_draft.v1",
     case: { name: "Planta Norte" },
@@ -31,6 +35,7 @@ function serveEditor(saveDelay?: Promise<void>) {
         prevent_simultaneous_charge_discharge: false,
         degradation_linear_delta_soc: false,
       },
+      ...existingAssets,
     ],
   };
   const draft = () => ({
@@ -62,6 +67,18 @@ function serveEditor(saveDelay?: Promise<void>) {
         return Response.json({
           scenario: { id: 10, project_id: 1, name: "Invierno" },
         });
+      if (path === "/api/scenarios/10/hydraulic-diagram")
+        return Response.json({
+          diagram: {
+            scenario_id: 10,
+            revision: "1",
+            nodes: hydraulicNodes,
+            reaches: [],
+            optimization_case: { id: 4, display_name: "Invierno" },
+            hydraulic_system: { id: 5, display_name: "Central" },
+            layout: { id: 6, viewport: { x: 0, y: 0, zoom: 1 } },
+          },
+        });
       if (path === "/api/scenarios/10/draft") {
         if (init?.method === "PUT") {
           document = JSON.parse(String(init.body)).document;
@@ -73,6 +90,7 @@ function serveEditor(saveDelay?: Promise<void>) {
       return Response.json({ detail: `Unhandled ${path}` }, { status: 404 });
     }),
   );
+  return () => document;
 }
 
 describe("progressive model editing", () => {
@@ -86,8 +104,9 @@ describe("progressive model editing", () => {
     );
     const user = userEvent.setup();
     render(<App />);
-    await user.click(
-      await screen.findByRole("button", { name: "Agregar Hidro" }),
+    await user.type(
+      await screen.findByRole("textbox", { name: "Nombre del caso" }),
+      " A",
     );
     await user.click(
       screen.getByRole("button", {
@@ -125,7 +144,6 @@ describe("progressive model editing", () => {
       screen.getByRole("textbox", { name: "Opciones del solver (JSON)" }),
     );
     await user.paste('{"output_flag":false,"time_limit":45}');
-    await user.click(screen.getByRole("button", { name: "Agregar Hidro" }));
     await user.click(
       screen.getByRole("button", {
         name: "Guardar y abrir diagrama hidráulico",
@@ -194,60 +212,66 @@ describe("progressive model editing", () => {
     ).toEqual({ output_flag: false, time_limit: 30 });
   });
 
-  it("reveals and focuses a hidden hydro curve error without losing battery edits", async () => {
+  it("preserves existing simple hydro parameters when saving and exposes only the diagram for hydraulic configuration", async () => {
     window.history.replaceState({}, "", "/react/scenarios/10/draft");
-    serveEditor();
+    const hydro = {
+      type: "hydro",
+      id: "hydro_old",
+      storage_max_hm3: 8,
+      reservoir_curve: [{ storage_hm3: 8, elevation_masl: 700 }],
+    };
+    const saved = serveEditor(undefined, [hydro]);
     const user = userEvent.setup();
     render(<App />);
     await user.click(
-      await screen.findByRole("button", {
-        name: "Editar Batería · battery_norte",
+      await screen.findByRole("button", { name: "Ver Hidro · hydro_old" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Abrir diagrama hidráulico" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Agregar Hidro" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/Almacenamiento máximo|Curva del embalse/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: "Cálculos y restricciones · hydro_old",
       }),
-    );
-    await user.clear(
-      screen.getByRole("spinbutton", { name: "Capacidad máxima (MWh)" }),
-    );
-    await user.type(
-      screen.getByRole("spinbutton", { name: "Capacidad máxima (MWh)" }),
-      "15",
-    );
-    await user.click(screen.getByRole("button", { name: "Agregar Hidro" }));
-    await user.click(screen.getByText("Curvas hidráulicas", { exact: true }));
-    await user.clear(screen.getByLabelText("Curva del embalse (JSON)"));
-    await user.type(
-      screen.getByLabelText("Curva del embalse (JSON)"),
-      "invalid",
-    );
-    await user.click(screen.getByText("Curvas hidráulicas", { exact: true }));
-    await user.click(
-      screen.getByRole("button", { name: "Editar Batería · battery_norte" }),
-    );
+    ).toBeVisible();
+    await user.type(screen.getByLabelText("Nombre del caso"), " II");
     await user.click(screen.getByRole("button", { name: "Guardar modelo" }));
-    expect(
-      await screen.findByRole("textbox", { name: "Curva del embalse (JSON)" }),
-    ).toHaveFocus();
-    expect(
-      screen.getByRole("textbox", { name: "Curva del embalse (JSON)" }),
-    ).toHaveValue("invalid");
-    expect(
-      screen.getByRole("textbox", { name: "Curva del embalse (JSON)" }),
-    ).toHaveAccessibleDescription(
-      "JSON inválido. Revisa comas, comillas y corchetes.",
+    expect(await screen.findByText("Guardado", { exact: true })).toBeVisible();
+    expect(saved().assets?.find((asset) => asset.type === "hydro")).toEqual(
+      hydro,
     );
-    await user.click(
-      screen.getByRole("button", { name: "Editar Batería · battery_norte" }),
+  });
+
+  it("shows the populated network as the hydraulic component of a legacy draft", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/react/scenarios/10/draft?section=summary",
     );
+    serveEditor(
+      undefined,
+      [{ type: "hydro", id: "hydro_1" }],
+      [{ technical_key: "reservoir_1", component_type: "reservoir" }],
+    );
+    render(<App />);
     expect(
-      screen.getByRole("spinbutton", { name: "Capacidad máxima (MWh)" }),
-    ).toHaveValue(15);
-    await user.click(
-      screen.getByRole("link", { name: "Corregir curva del embalse" }),
-    );
-    await waitFor(() =>
-      expect(
-        screen.getByRole("textbox", { name: "Curva del embalse (JSON)" }),
-      ).toHaveFocus(),
-    );
+      await screen.findByRole("button", { name: "Abrir diagrama hidráulico" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /hydro_1/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Generar preview" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Editar Batería/ }),
+    ).toBeVisible();
   });
 
   it("keeps a terminal condition and basic capacity across closed panels and save", async () => {
