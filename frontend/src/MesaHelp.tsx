@@ -97,10 +97,11 @@ export function MesaHelp() {
           <p>
             <strong>Red hidráulica:</strong> Editar activos hidráulicos permite
             completar embalses, centrales, curvas, unidades y conexiones.
-            Guarda, genera el preview y promueve una versión; luego usa Preparar
-            versión en la mesa. La red v3 ejecuta esa fuente promovida; sus
-            series manuales son apoyo. El hidro simple v2 participa en el caso
-            eléctrico.
+            Guarda el diagrama, genera el preview y promueve la versión para
+            activarla en el escenario. Puedes elegir otra versión promovida en
+            ese editor. Preparar ejecución usa la red activa para la variante.
+            Las series manuales sirven de apoyo. El hidro simple v2 participa
+            en el caso eléctrico.
           </p>
           <p>
             <strong>Teclado:</strong> Tab recorre controles; las flechas, Inicio

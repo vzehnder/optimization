@@ -38,9 +38,12 @@ test("Variante editable persiste al recargar y dos corridas comparten versión y
   ).toHaveValue(String(dry.id));
   await page.getByText("Preparar ejecución", { exact: true }).click();
   await expect(page.getByLabel("CMg para la ejecución")).toHaveCount(0);
-  await page
-    .getByLabel("Versión fuente de la red")
-    .selectOption(String(fixture.version.id));
+  await expect(
+    page.getByText(
+      `Versión activa ${fixture.version.version_number} · #${fixture.version.id}.`,
+      { exact: false },
+    ),
+  ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "CMg por central", exact: true }),
   ).toHaveCount(0);

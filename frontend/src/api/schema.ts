@@ -2647,6 +2647,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scenarios/{scenario_id}/hydraulic-diagram/execution-version/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Select Hydraulic Execution Version */
+        post: operations["select_hydraulic_execution_version_api_scenarios__scenario_id__hydraulic_diagram_execution_version__version_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scenarios/{scenario_id}/hydraulic-diagram/promote": {
         parameters: {
             query?: never;
@@ -5520,9 +5537,11 @@ export interface components {
             /** Components */
             components: components["schemas"]["MesaHydraulicComponent"][];
             /** Id */
-            id: number;
+            id: number | null;
             /** Mip Rel Gap */
             mip_rel_gap: number;
+            /** Objective */
+            objective: string;
             /** Range End */
             range_end: string;
             /** Range Start */
@@ -5534,7 +5553,7 @@ export interface components {
                 [key: string]: number;
             };
             /** Version Number */
-            version_number: number;
+            version_number: number | null;
         };
         /** MesaHydraulicSources */
         MesaHydraulicSources: {
@@ -13516,6 +13535,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    select_hydraulic_execution_version_api_scenarios__scenario_id__hydraulic_diagram_execution_version__version_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

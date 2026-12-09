@@ -143,6 +143,7 @@ export interface Scenario {
 }
 
 export interface ScenarioVersion {
+  active_hydraulic_network?: boolean;
   id: number;
   scenario_id: number;
   version_number: number;
@@ -3089,6 +3090,12 @@ export async function validateHydraulicV3Preview(
     validation: HydraulicDiagramValidation;
   }>(`/api/scenarios/${scenarioId}/hydraulic-diagram/v3-preview`);
   return response.validation;
+}
+
+export function selectHydraulicExecutionVersion(scenarioId: number, versionId: number) {
+  return postJsonWithCsrf<ScenarioVersion>(
+    `/api/scenarios/${scenarioId}/hydraulic-diagram/execution-version/${versionId}`,
+  );
 }
 
 export async function promoteHydraulicDiagram(

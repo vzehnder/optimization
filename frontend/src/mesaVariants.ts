@@ -1,4 +1,5 @@
 import { getCsrfToken, requestJson } from "./api/client";
+import type { components } from "./api/schema";
 
 export type VariantParameters = {
   terminal_water_values_usd_per_hm3?: Record<string, number>;
@@ -30,6 +31,7 @@ export type VariantRevision = {
   };
 };
 export type VariantState = {
+  hydraulic_source?: components["schemas"]["MesaHydraulicSource"] | null;
   variant: { id: number; display_name: string };
   revision: VariantRevision;
 };
@@ -54,7 +56,6 @@ export async function saveVariant(
   variantId: number,
   caseId: number,
   revisionId: number,
-  baseId: number | null,
   parameters: VariantParameters,
 ) {
   return requestJson<{ revision: VariantRevision }>(
@@ -68,7 +69,6 @@ export async function saveVariant(
       body: JSON.stringify({
         case_id: caseId,
         expected_revision_id: revisionId,
-        base_scenario_version_id: baseId,
         parameters,
       }),
     },

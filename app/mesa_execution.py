@@ -78,7 +78,7 @@ def prepare(store, scenario_id, payload, *, revalidate_legacy=False, compiling_r
     from app.mesa_modes import validate_grid
     validate_grid(store, payload.variant_id, payload.range_start, payload.range_end, payload.resolution_hours, payload.timezone)
     if store.read_hydraulic_case_inventory(scenario_id):
-        raise ValueError("La preparación eléctrica no corresponde a la red hidráulica de este caso. Actualiza la mesa y usa Preparar ejecución para seleccionar la versión fuente y validar la red.")
+        raise ValueError("La preparación eléctrica no corresponde a la red hidráulica de este caso. Actualiza la mesa y usa Preparar ejecución para validar la red del escenario.")
     revision = ensure_revision(store, scenario_id, payload.variant_id)
     if payload.variant_revision_id is not None:
         assert_revision(store, payload.variant_id, payload.variant_revision_id)

@@ -77,7 +77,6 @@ function ParameterForm({
         c.variant_id,
         c.case_id,
         saved.id,
-        saved.configuration.base_scenario_version_id,
         params,
       );
       setSaved(result.revision);

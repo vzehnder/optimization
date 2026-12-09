@@ -1438,6 +1438,8 @@ def create_app(
         candidate_text: str,
         generation_metadata: dict[str, Any] | None = None,
         created_by: str = "internal_analyst",
+        *,
+        hydraulic_diagram: dict | None = None,
     ) -> tuple[dict | None, ValidationResult | None]:
         if (generation_metadata or {}).get("deferred_natural_inflows"):
             result = service.validate_text(candidate_text, allow_deferred_inflows=True)
@@ -1456,14 +1458,29 @@ def create_app(
                 payload={"status": "error", "message": error.msg, "line": error.lineno, "column": error.colno},
             )
 
-        version = analyst_store.create_scenario_version(
+        version_fields = dict(
             scenario_id=scenario_id,
             system_case_json=document,
             validation_payload=result.payload,
             generation_metadata=generation_metadata,
             created_by=created_by,
         )
-        return version, None
+        if hydraulic_diagram is None:
+            return analyst_store.create_scenario_version(**version_fields), None
+        # Publish the model, its layout and the active network together.
+        with analyst_store._hydraulic_diagram_write(scenario_id):
+            current = analyst_store.get_hydraulic_diagram(scenario_id)
+            if current["revision"] != hydraulic_diagram["revision"]:
+                raise DraftPromotionError("El diagrama cambió durante la validación. Vuelve a validar antes de promover.")
+            version = analyst_store.create_scenario_version(**version_fields, commit=False)
+            analyst_store.persist_scenario_version_hydraulic_diagram_snapshot(
+                scenario_version_id=version["id"],
+                layout_snapshot=build_hydraulic_diagram_layout_snapshot(hydraulic_diagram),
+                source_case_id=hydraulic_diagram["optimization_case"]["id"],
+                layout_key=hydraulic_diagram["layout"]["layout_key"],
+                commit=False,
+            )
+            return version, None
 
     def create_and_enqueue_run(
         scenario_version_id: int,
@@ -4197,6 +4214,7 @@ def create_app(
                     "validation_hash": validation.get("validation_hash"),
                     "generated_at": utc_now_iso(),
                 },
+                hydraulic_diagram=diagram,
             )
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
@@ -4204,13 +4222,16 @@ def create_app(
             return JSONResponse(error_response_body("promotion", str(error), phase="python_validation"), status_code=400)
         if error is not None:
             return JSONResponse(validation_response_body(error), status_code=400)
-        analyst_store.persist_scenario_version_hydraulic_diagram_snapshot(
-            scenario_version_id=scenario_version["id"],
-            layout_snapshot=build_hydraulic_diagram_layout_snapshot(diagram),
-            source_case_id=diagram["optimization_case"]["id"],
-            layout_key=diagram["layout"]["layout_key"],
-        )
         return scenario_version
+
+    @app.post("/api/scenarios/{scenario_id}/hydraulic-diagram/execution-version/{version_id}")
+    async def select_hydraulic_execution_version(scenario_id: int, version_id: int):
+        try:
+            return analyst_store.select_hydraulic_execution_version(scenario_id, version_id)
+        except KeyError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
 
     def blocked_console_warning(scenario_id: int) -> dict[str, Any]:
         """The active consoles a just-saved case change left unable to run.
@@ -6408,6 +6429,9 @@ def create_app(
     async def list_scenario_versions(scenario_id: int):
         try:
             versions = analyst_store.list_scenario_versions(scenario_id)
+            active_id = analyst_store.hydraulic_execution_version_id(scenario_id)
+            for version in versions:
+                version["active_hydraulic_network"] = version["id"] == active_id
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         return {"versions": versions}

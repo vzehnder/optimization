@@ -5656,6 +5656,7 @@ describe("application shell", () => {
             scenario_id: 10,
             version_number: 1,
             case_name: "scenario_10_hydraulic_case",
+            generation_metadata: { kind: "hydraulic_diagram_v3" },
             schema_version: "bess_system_dispatch.v3",
             period_count: 1,
             asset_counts: {},

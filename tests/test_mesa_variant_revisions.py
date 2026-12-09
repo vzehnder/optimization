@@ -138,34 +138,60 @@ class HydraulicVariantRevisionTests(unittest.TestCase):
         self.store.connection.commit()
         self.assertEqual(self.launch(preparation, "before-timeout-option")["id"], run["id"])
 
-    def test_source_picker_and_save_are_scoped_to_the_active_variant(self):
-        self.assertEqual(self.save().status_code, 200)
+    def test_editor_selects_the_network_for_all_variants_and_invalidates_old_preparations(self):
         original = self.state()
-        first_run = self.launch(self.prepare(), "original")
+        version = self.fixture["version"]["id"]
+        self.assertEqual(original["hydraulic_source"]["id"], version)
+        # A fresh variant can validate and execute without saving a base first.
+        first = self.prepare()
+        run = self.launch(first, "before-selection")
         scenario_id = self.fixture["scenario"]["id"]
         clone = self.store.clone_case_input_variant(case_id=self.params["case_id"],
             source_variant_id=original["variant"]["id"], display_name="Otra alternativa")
-        second_run = self.launch(self.prepare(clone["id"]), "clone")
-        unrelated = self.store.create_scenario_version(scenario_id=scenario_id,
-            system_case_json=self.store.get_scenario_version(self.fixture["version"]["id"])["system_case_json"],
+        self.assertEqual(self.save(self.state(clone["id"])).status_code, 200)
+        cloned_parameters = self.state(clone["id"])["revision"]["configuration"]["parameters"]
+        document = self.store.get_scenario_version(version)["system_case_json"]
+        document["time_series"][0]["natural_inflow_m3s"]["reservoir"] = 17
+        promoted = self.store.create_scenario_version(scenario_id=scenario_id, system_case_json=document,
             validation_payload={"status": "ok"}, generation_metadata={"kind": "hydraulic_diagram_v3"})
-        for variant, own, foreign in ((original["variant"], first_run, second_run), (clone, second_run, first_run)):
-            response = self.client.get(self.path + "/sources", params={**self.params, "variant_id": variant["id"]})
-            self.assertEqual(response.status_code, 200, response.text)
-            ids = {v["id"] for v in response.json()["sources"]}
-            self.assertEqual(ids, {self.fixture["version"]["id"], own["scenario_version_id"]})
-            self.assertNotIn(unrelated["id"], ids)
-            before = self.state(variant["id"])
-            refused = self.save(before, base_scenario_version_id=foreign["scenario_version_id"])
-            self.assertEqual(refused.status_code, 400, refused.text)
-            self.assertIn("no está asociada", refused.json()["detail"])
-            self.assertEqual(self.state(variant["id"]), before)
-            accepted = self.save(before, base_scenario_version_id=own["scenario_version_id"])
-            self.assertEqual(accepted.status_code, 200, accepted.text)
-            self.assertEqual({v["id"] for v in self.client.get(self.path + "/sources",
-                params={**self.params, "variant_id": variant["id"]}).json()["sources"]}, ids)
+        path = f"/api/scenarios/{scenario_id}/hydraulic-diagram/execution-version"
+        for variant_id in (original["variant"]["id"], clone["id"]):
+            self.assertEqual(self.state(variant_id)["hydraulic_source"]["id"], promoted["id"])
+            self.assertEqual(self.prepare(variant_id)[1]["preview_periods"][0]["natural_inflow_m3s"]["reservoir"], 17)
+        self.assertEqual(self.state(clone["id"])["revision"]["configuration"]["parameters"], cloned_parameters)
+        stale = post_json_with_csrf(self.client, self.path + "/runs", {**first[0],
+            "expected_preparation_hash": first[1]["preparation_hash"], "idempotency_key": "stale"})
+        self.assertEqual(stale.status_code, 409, stale.text)
+        self.assertEqual(self.store.get_run(run["id"])["materialized_lineage"]["source_scenario_version_id"], version)
+        self.assertEqual(self.save(base_scenario_version_id=version).status_code, 400)
+        self.assertEqual(post_json_with_csrf(self.client, f"{path}/{run['scenario_version_id']}", {}).status_code, 400)
+        foreign = seed_executable_hydraulic_mesa(self.store, name="Otro escenario")
+        self.assertEqual(post_json_with_csrf(self.client, f"{path}/{foreign['version']['id']}", {}).status_code, 404)
+        activated = post_json_with_csrf(self.client, f"{path}/{version}", {})
+        self.assertEqual(activated.status_code, 200, activated.text)
+        other = AnalystStore(self.database_url)
+        self.addCleanup(other.close)
+        self.client = self.connect(other)
+        for variant_id in (original["variant"]["id"], clone["id"]):
+            self.assertEqual(self.state(variant_id)["hydraulic_source"]["id"], version)
+            self.assertEqual(self.prepare(variant_id)[1]["preview_periods"][0]["natural_inflow_m3s"]["reservoir"], 2)
 
-    def test_source_picker_requires_valid_variant_and_uninitialized_variant_cannot_adopt_foreign_run(self):
+    def test_existing_scenario_adopts_its_last_promoted_diagram_when_migrated(self):
+        scenario_id = self.fixture["scenario"]["id"]
+        base_id = self.fixture["version"]["id"]
+        document = self.store.get_scenario_version(base_id)["system_case_json"]
+        for metadata in ({"kind": "hydraulic_diagram_v3", "input_variant": {"id": self.fixture["variant"]["id"]}},
+                         {"kind": "hydraulic_simulation"}):
+            self.store.create_scenario_version(scenario_id=scenario_id, system_case_json=document,
+                validation_payload={"status": "ok"}, generation_metadata=metadata)
+        self.assertEqual(self.store.hydraulic_execution_version_id(scenario_id), base_id)
+        self.store.connection.execute("DELETE FROM scenario_hydraulic_execution_versions WHERE scenario_id = ?", (scenario_id,))
+        self.store.connection.commit()
+        other = AnalystStore(self.database_url)
+        self.addCleanup(other.close)
+        self.assertEqual(other.hydraulic_execution_version_id(scenario_id), base_id)
+
+    def test_source_requires_valid_variant_and_new_variant_cannot_adopt_foreign_run(self):
         self.assertEqual(self.save().status_code, 200)
         run = self.launch(self.prepare(), "foreign-run")
         fresh = self.store.create_case_input_variant(case_id=self.params["case_id"], display_name="Sin base")
@@ -364,7 +390,7 @@ class HydraulicVariantRevisionTests(unittest.TestCase):
 
     def test_legacy_runs_remain_unassigned_and_original_link_is_accessible(self):
         old = seed_hydraulic_mesa_run(self.store, self.fixture, self.temp.name)
-        self.assertEqual(self.save().status_code, 200)
+        self.assertEqual(self.save(base_scenario_version_id=None).status_code, 200)
         params = {**self.params, "variant_id": self.fixture["variant"]["id"]}
         history = self.client.get(self.path.removesuffix("/hydraulic-execution") + "/history", params=params).json()
         self.assertIn(old["id"], [run["id"] for run in history["unassigned_runs"]])

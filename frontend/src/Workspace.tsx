@@ -89,6 +89,7 @@ import {
   migrateAllHydraulicTimeSeriesSets,
   migrateHydraulicTimeSeriesSet,
   promoteHydraulicDiagram,
+  selectHydraulicExecutionVersion,
   publishPublication,
   regenerateTimeSeriesSet,
   replaceTimeSeriesSetSource,
@@ -7479,17 +7480,18 @@ export function HydraulicDiagramEditor({
     queryKey: scenarioVersionsQueryKey(scenario.id),
     queryFn: ({ signal }) => listScenarioVersions(scenario.id, signal),
   });
-  const latestHydraulicVersion = promotedVersions.data
-    ?.filter(
+  const hydraulicVersions =
+    promotedVersions.data?.filter(
       (version) =>
         version.schema_version === "bess_system_dispatch.v3" &&
-        version.generation_metadata?.kind !== "hydraulic_simulation",
-    )
-    .reduce<
-      ScenarioVersion | undefined
-    >((latest, version) => (!latest || version.version_number > latest.version_number ? version : latest), undefined);
+        version.generation_metadata?.kind === "hydraulic_diagram_v3" &&
+        !version.generation_metadata.input_variant,
+    ) ?? [];
+  const activeHydraulicVersion = hydraulicVersions.find(
+    (version) => version.active_hydraulic_network,
+  );
   const hasDeferredInflows = Boolean(
-    latestHydraulicVersion?.generation_metadata?.deferred_natural_inflows?.length,
+    activeHydraulicVersion?.generation_metadata?.deferred_natural_inflows?.length,
   );
   const [validation, setValidation] =
     useState<HydraulicDiagramValidation | null>(() =>
@@ -7587,18 +7589,34 @@ export function HydraulicDiagramEditor({
       setError(errorMessage(mutationError));
     },
   });
+  function updateActiveVersion(version: ScenarioVersion) {
+    queryClient.setQueryData<ScenarioVersion[]>(
+      scenarioVersionsQueryKey(scenario.id),
+      (versions) =>
+        appendUnique(versions ?? [], version).map((item) => ({
+          ...item,
+          active_hydraulic_network: item.id === version.id,
+        })),
+    );
+    void queryClient.invalidateQueries({ queryKey: ["optimization-mesa"] });
+    void queryClient.invalidateQueries({
+      queryKey: ["mesa-variant", scenario.id],
+    });
+  }
+  const selectVersionMutation = useMutation({
+    mutationFn: (versionId: number) =>
+      selectHydraulicExecutionVersion(scenario.id, versionId),
+    onSuccess: (version) => {
+      updateActiveVersion(version);
+      setPromotionMessage(`Versión ${version.version_number} activa para la ejecución.`);
+      setError("");
+    },
+    onError: (failure) => setError(errorMessage(failure)),
+  });
   const promoteV3Mutation = useMutation({
     mutationFn: () => promoteHydraulicDiagram(scenario.id),
     onSuccess: (version) => {
-      const key = scenarioVersionsQueryKey(scenario.id);
-      const existingVersions = queryClient.getQueryData<ScenarioVersion[]>(key);
-      queryClient.setQueryData(
-        key,
-        appendUnique(
-          Array.isArray(existingVersions) ? existingVersions : [],
-          version,
-        ),
-      );
+      updateActiveVersion(version);
       setPromotionMessage(`Version v3 promovida: ${version.version_number}`);
       setError("");
     },
@@ -8092,6 +8110,7 @@ export function HydraulicDiagramEditor({
             className="secondary-action"
             disabled={
               promoteV3Mutation.isPending ||
+              selectVersionMutation.isPending ||
               saveMutation.isPending ||
               saveStatus !== "saved" ||
               !validation?.ok ||
@@ -8107,7 +8126,23 @@ export function HydraulicDiagramEditor({
         </div>
         {error ? <p role="alert">{error}</p> : null}
         {promotionMessage ? <p role="status">{promotionMessage}</p> : null}
-        {latestHydraulicVersion ? (
+        {hydraulicVersions.length > 0 && (
+          <label>
+            Red activa para la ejecución
+            <select
+              value={activeHydraulicVersion?.id ?? ""}
+              disabled={saveStatus !== "saved" || promoteV3Mutation.isPending || selectVersionMutation.isPending}
+              onChange={(event) => selectVersionMutation.mutate(Number(event.target.value))}
+            >
+              {hydraulicVersions.map((version) => (
+                <option key={version.id} value={version.id}>
+                  Versión {version.version_number} · #{version.id}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {activeHydraulicVersion ? (
           <p>
             {embedded ? (
               <button
@@ -8123,13 +8158,13 @@ export function HydraulicDiagramEditor({
                 className="secondary-action"
                 to={hasDeferredInflows
                   ? `/scenarios/${scenario.id}?section=data`
-                  : `/scenario-versions/${latestHydraulicVersion.id}`}
+                  : `/scenario-versions/${activeHydraulicVersion.id}`}
               >
                 {hasDeferredInflows ? "Vincular series en Datos" : "Preparar simulación"}
               </Link>
             )}
             {" · Versión "}
-            {latestHydraulicVersion.version_number}
+            {activeHydraulicVersion.version_number}
             {hasDeferredInflows ? " · Afluente pendiente" : " · CMg, período y resolución"}
           </p>
         ) : null}

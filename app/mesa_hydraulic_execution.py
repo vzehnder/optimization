@@ -10,7 +10,7 @@ from app.hydraulic_simulation import HydraulicSimulationRequest, prepare_hydraul
 from app.mesa_execution import digest
 from app.run_progress import read_run_progress
 from app.variant_revisions import (VariantRevisionConflict, ensure_revision, assert_revision,
-    create_execution, lock_execution, replay_receipt, hydraulic_sources_for_variant)
+    create_execution, lock_execution, replay_receipt)
 from app.variant_preparation import hydraulic_document
 from app.time_series_bindings import BindingMutationError
 
@@ -36,8 +36,9 @@ class MesaHydraulicComponent(BaseModel):
 
 
 class MesaHydraulicSource(BaseModel):
-    id: int
-    version_number: int
+    id: int | None
+    version_number: int | None
+    objective: str
     range_start: str
     range_end: str
     resolution_hours: float
@@ -50,24 +51,45 @@ class MesaHydraulicSources(BaseModel):
     sources: list[MesaHydraulicSource]
 
 
-def describe_source(source):
+def describe_source(source, dataset=None):
     document = source["system_case_json"]
     network = document["hydraulic_network"]
     periods = document["time_series"]
     def instant(value):
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
         return (parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+    if dataset:
+        start = instant(dataset["start"])
+        step = timedelta(minutes=dataset["resolution_minutes"])
+        end = start + dataset["count"] * step
+    else:
+        start = instant(periods[0]["timestamp"]) if periods else None
+        end = instant(periods[-1]["timestamp"]) + timedelta(hours=periods[-1]["duration_hours"]) if periods else None
+        step = timedelta(hours=periods[0]["duration_hours"] if periods else 1)
     return {"id": source["id"], "version_number": source["version_number"],
-        "range_start": instant(periods[0]["timestamp"]).isoformat() if periods else "",
-        "range_end": (instant(periods[-1]["timestamp"]) + timedelta(hours=periods[-1]["duration_hours"])).isoformat() if periods else "",
-        "resolution_hours": periods[0]["duration_hours"] if periods else 1,
+        "objective": document.get("hydraulic_objective", "energy"),
+        "range_start": start.isoformat() if start else "", "range_end": end.isoformat() if end else "",
+        "resolution_hours": step.total_seconds() / 3600,
         "terminal_water_values_usd_per_hm3": {n["id"]: n["reservoir"].get("terminal_water_value_usd_per_hm3", 0)
             for n in network["nodes"] if n["type"] == "reservoir"},
         "mip_rel_gap": document.get("solver", {}).get("options", {}).get("mip_rel_gap", 0.0001),
-        "components": [{"entity_id": n["id"], "name": n.get("name", n["id"]),
+        "components": [{"entity_id": n["id"], "name": n.get("display_name") or n.get("name", n["id"]),
             "component_type": n["type"] if collection == "nodes" else kind}
             for collection, kind in (("nodes", "node"), ("plants", "plant"), ("units", "unit"), ("reaches", "reach"))
             for n in network.get(collection, [])]}
+
+
+def revision_source(store, revision):
+    config = revision["configuration"]
+    version_id = config["base_scenario_version_id"]
+    if version_id:
+        source = store.get_scenario_version(version_id)
+    elif config.get("excel_inputs"):
+        source = {"id": None, "version_number": None, "system_case_json": config.get("base_model") or {}}
+    else:
+        return None
+    if "hydraulic_network" in source["system_case_json"]:
+        return describe_source(source, config.get("excel_inputs"))
 
 
 def case_context(store, scenario_id, case_id):
@@ -100,7 +122,7 @@ def prepare(store, scenario_id, payload, *, compiling_rules=False):
         source_id = config["base_scenario_version_id"]
         saved_excel_network = config.get("excel_inputs") and (config.get("base_model") or {}).get("hydraulic_network")
         if source_id is None and not saved_excel_network:
-            raise ValueError("La variante todavía no tiene base. Elige una red promovida compatible y guarda la asociación.")
+            raise ValueError("Valida y promueve la red en el editor hidráulico del escenario antes de ejecutar.")
         if payload.source_scenario_version_id is not None and payload.source_scenario_version_id != source_id:
             raise VariantRevisionConflict("La versión fuente no coincide con la base guardada de la variante.")
         if source_id is not None and store.get_scenario_version(source_id, include_document=False)["scenario_id"] != scenario_id:
@@ -194,8 +216,8 @@ def register_mesa_hydraulic_execution_routes(app, store, validation_service, que
             with store._lock:
                 case_context(store, scenario_id, case_id)
                 store.get_case_input_variant_for_case(case_id, variant_id)
-                return {"sources": [describe_source(store.get_scenario_version(v["id"]))
-                    for v in hydraulic_sources_for_variant(store, scenario_id, variant_id)]}
+                source = revision_source(store, ensure_revision(store, scenario_id, variant_id))
+                return {"sources": [source] if source else []}
         return translated(read)
 
     @app.get("/api/scenarios/{scenario_id}/mesa/hydraulic-execution")

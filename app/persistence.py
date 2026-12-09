@@ -27202,9 +27202,32 @@ class AnalystStore:
                 created_by,
             ),
         )
+        version_id = cursor.lastrowid
+        if is_promoted_hydraulic_network(metadata["schema_version"], full_generation_metadata):
+            self._set_hydraulic_execution_version(scenario_id, version_id)
         if commit:
             self.connection.commit()
-        return self.get_scenario_version(cursor.lastrowid, include_document=False)
+        return self.get_scenario_version(version_id, include_document=False)
+
+    def hydraulic_execution_version_id(self, scenario_id: int) -> int | None:
+        row = self.connection.execute("SELECT version_id FROM scenario_hydraulic_execution_versions WHERE scenario_id = ?",
+                                      (scenario_id,)).fetchone()
+        return row["version_id"] if row else None
+
+    def _set_hydraulic_execution_version(self, scenario_id: int, version_id: int) -> None:
+        self.connection.execute("""INSERT INTO scenario_hydraulic_execution_versions (scenario_id, version_id)
+            VALUES (?, ?) ON CONFLICT (scenario_id) DO UPDATE SET version_id = excluded.version_id""",
+            (scenario_id, version_id))
+
+    def select_hydraulic_execution_version(self, scenario_id: int, version_id: int) -> dict:
+        with self._hydraulic_diagram_write(scenario_id):
+            version = self.get_scenario_version(version_id, include_document=False)
+            if version["scenario_id"] != scenario_id:
+                raise KeyError("La versión no pertenece al escenario.")
+            if not is_promoted_hydraulic_network(version["schema_version"], version["generation_metadata"]):
+                raise ValueError("Elige una versión promovida del diagrama hidráulico.")
+            self._set_hydraulic_execution_version(scenario_id, version_id)
+            return version
 
     def list_scenario_versions(self, scenario_id: int) -> list[dict[str, Any]]:
         self.get_scenario(scenario_id)
@@ -36004,6 +36027,11 @@ def result_lineage_from_scenario_version(
         "date_range": dict(date_range) if isinstance(date_range, Mapping) else None,
         "input_series": input_series,
     }
+
+
+def is_promoted_hydraulic_network(schema_version: str, metadata: dict) -> bool:
+    return (schema_version == "bess_system_dispatch.v3" and metadata.get("kind") == "hydraulic_diagram_v3"
+            and not metadata.get("input_variant"))
 
 
 def scenario_version_row_to_dict(

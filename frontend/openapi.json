@@ -4967,12 +4967,23 @@
             "type": "array"
           },
           "id": {
-            "title": "Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
           },
           "mip_rel_gap": {
             "title": "Mip Rel Gap",
             "type": "number"
+          },
+          "objective": {
+            "title": "Objective",
+            "type": "string"
           },
           "range_end": {
             "title": "Range End",
@@ -4994,13 +5005,21 @@
             "type": "object"
           },
           "version_number": {
-            "title": "Version Number",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Number"
           }
         },
         "required": [
           "id",
           "version_number",
+          "objective",
           "range_start",
           "range_end",
           "resolution_hours",
@@ -19747,6 +19766,52 @@
           }
         },
         "summary": "Save Hydraulic Diagram"
+      }
+    },
+    "/api/scenarios/{scenario_id}/hydraulic-diagram/execution-version/{version_id}": {
+      "post": {
+        "operationId": "select_hydraulic_execution_version_api_scenarios__scenario_id__hydraulic_diagram_execution_version__version_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Select Hydraulic Execution Version"
       }
     },
     "/api/scenarios/{scenario_id}/hydraulic-diagram/promote": {

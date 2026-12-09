@@ -100,12 +100,7 @@ export function MesaHydraulicAssets({
           initialDiagram={context.data.diagram}
           onDirtyChange={setDirty}
           onSavingChange={setSaving}
-          onPrepare={() => {
-            void queryClient.invalidateQueries({
-              queryKey: ["mesa-hydraulic-sources", scenarioId],
-            });
-            onClose();
-          }}
+          onPrepare={onClose}
           onSaved={() => {
             void queryClient.invalidateQueries({
               queryKey: ["optimization-mesa"],

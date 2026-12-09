@@ -324,17 +324,11 @@ main:has(.mesa-view) {
   margin: 0 0 0.75rem;
   font-size: 0.9rem;
 }
-.mesa-preparation-source,
 .mesa-preparation-grid,
 .mesa-preparation-water-values {
   display: grid;
   align-items: start;
   gap: 0.85rem 1rem;
-}
-.mesa-preparation-source {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  max-width: 42rem;
 }
 .mesa-preparation-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -361,9 +355,6 @@ main:has(.mesa-view) {
   background: var(--theme-surface);
   color: var(--theme-ink);
   font: inherit;
-}
-.mesa-preparation-source button {
-  min-height: 2.4rem;
 }
 .mesa-hydraulic-preparation .mesa-preparation-note,
 .mesa-preparation-grid > div > p {
@@ -405,12 +396,8 @@ main:has(.mesa-view) {
   }
 }
 @media (max-width: 640px) {
-  .mesa-preparation-source,
   .mesa-preparation-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .mesa-preparation-source button {
-    justify-self: start;
   }
   .mesa-preparation-section {
     padding: 0.75rem;

@@ -188,9 +188,12 @@ test("La preparación hidráulica cambia con sus opciones y se recupera de una h
   });
   const fixture = await openHydraulicMesa(page, "Revalidar red");
   await page.getByText("Preparar ejecución", { exact: true }).click();
-  await page
-    .getByLabel("Versión fuente de la red")
-    .selectOption(String(fixture.version.id));
+  await expect(
+    page.getByText(
+      `Versión activa ${fixture.version.version_number} · #${fixture.version.id}.`,
+      { exact: false },
+    ),
+  ).toBeVisible();
   await page.getByLabel("Objetivo hidráulico").selectOption("energy");
   const timeout = page.getByLabel("Timeout de la corrida (segundos)");
   await expect(timeout).toHaveValue("300");
@@ -279,21 +282,60 @@ async function openHydraulicMesa(
   return fixture;
 }
 
-test("Las fechas se pueden elegir antes de la versión y se conservan al actualizarla", async ({
+test("La red activa se cambia en el editor y persiste al volver a la mesa", async ({
+  page,
+}) => {
+  test.setTimeout(150000);
+  const fixture = await openHydraulicMesa(
+    page,
+    "Selección de red en el editor",
+  );
+  await page
+    .getByRole("button", { name: "Editar activos hidráulicos" })
+    .click();
+  const active = page.getByLabel("Red activa para la ejecución");
+  await expect(active).toHaveValue(String(fixture.version.id));
+  await page.getByRole("button", { name: "Generar preview v3" }).click();
+  const promote = page.getByRole("button", { name: "Promover version v3" });
+  await expect(promote).toBeEnabled({ timeout: 60000 });
+  const promoted = page.waitForResponse((response) =>
+    response.url().endsWith("/hydraulic-diagram/promote"),
+  );
+  await promote.click();
+  const newVersion = await (await promoted).json();
+  await expect(active).toHaveValue(String(newVersion.id));
+  await active.selectOption(String(fixture.version.id));
+  await expect(
+    page.getByText(
+      `Versión ${fixture.version.version_number} activa para la ejecución.`,
+    ),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Preparar versión en la mesa" })
+    .click();
+  await page.reload();
+  await page.getByText("Preparar ejecución", { exact: true }).click();
+  await expect(
+    page.getByText(
+      `Versión activa ${fixture.version.version_number} · #${fixture.version.id}.`,
+      { exact: false },
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Validar red hidráulica", exact: true }),
+  ).toBeEnabled();
+  await expect(page.getByLabel("Red activa para la ejecución")).toHaveCount(0);
+});
+
+test("El período se puede cambiar usando la versión activa del escenario", async ({
   page,
 }, testInfo) => {
   test.setTimeout(120000);
-  let versionsAvailable = false;
-  await page.route("**/mesa/hydraulic-execution/sources?*", (route) =>
-    versionsAvailable
-      ? route.continue()
-      : route.fulfill({ json: { sources: [] } }),
-  );
   const fixture = await openHydraulicMesa(page, "Fechas antes de la versión");
   await page.getByText("Preparar ejecución", { exact: true }).click();
   const start = page.getByLabel("Inicio de ejecución (UTC)");
   const end = page.getByLabel("Fin de ejecución (exclusivo, UTC)");
-  const source = page.getByLabel("Versión fuente de la red");
+  await expect(page.getByLabel("Versión fuente de la red")).toHaveCount(0);
   const validate = page.getByRole("button", {
     name: "Validar red hidráulica",
     exact: true,
@@ -301,24 +343,8 @@ test("Las fechas se pueden elegir antes de la versión y se conservan al actuali
   await expect(start).toBeVisible();
   await expect(start).toBeEnabled();
   await expect(end).toBeEnabled();
-  await expect(
-    page.getByText(/No hay versiones de la red disponibles/),
-  ).toBeVisible();
   await start.fill("2026-10-20T01:00");
-  await end.fill("2026-10-20T02:00");
-  await expect(validate).toBeDisabled();
-  versionsAvailable = true;
-  const refresh = page.getByRole("button", {
-    name: "Actualizar versiones",
-    exact: true,
-  });
-  await refresh.click();
-  await source.selectOption(String(fixture.version.id));
-  await expect(start).toHaveValue("2026-10-20T01:00");
-  await expect(end).toHaveValue("2026-10-20T02:00");
-  await refresh.click();
-  await expect(source).toHaveValue(String(fixture.version.id));
-  await expect(start).toHaveValue("2026-10-20T01:00");
+  await expect(validate).toBeEnabled();
   await end.fill("");
   await expect(end).toHaveValue("");
   await end.fill("2026-10-20T02:00");
@@ -377,9 +403,12 @@ test("Red v3 prepara, ejecuta y recupera potencia y volumen sin salir de la mesa
   await page
     .getByText("Preparar ejecución", { exact: true })
     .click({ timeout: 5000 });
-  await page
-    .getByLabel("Versión fuente de la red")
-    .selectOption(String(fixture.version.id));
+  await expect(
+    page.getByText(
+      `Versión activa ${fixture.version.version_number} · #${fixture.version.id}.`,
+      { exact: false },
+    ),
+  ).toBeVisible();
   const execution = page.getByRole("region", {
     name: "Ejecución de red hidráulica",
   });
