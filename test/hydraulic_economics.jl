@@ -1,5 +1,45 @@
 using Test, EnergyDispatch, JSON3, CSV
 
+@testset "Deferred inflow in a hydraulic base" begin
+    document = JSON3.read(read(joinpath(@__DIR__, "../tests/fixtures/reg002_hydraulic.json"), String), Dict{String,Any})
+    push!(document["hydraulic_network"]["required_time_series"], Dict(
+        "entity_type" => "hydraulic_node", "entity_id" => "reservoir",
+        "signal_key" => "natural_inflow_m3s", "binding_status" => "required"))
+    for period in document["time_series"]
+        empty!(period["natural_inflow_m3s"])
+    end
+    validate = EnergyDispatch.validate_hydraulic_v3_system_case_document
+    @test validate(document; allow_deferred_inflows=true)["status"] == "ok"
+    @test_throws ArgumentError validate(document)
+    document["time_series"][1]["natural_inflow_m3s"]["reservoir"] = 0.0
+    @test_throws ArgumentError validate(document; allow_deferred_inflows=true)
+    empty!(document["time_series"])
+    @test validate(document; allow_deferred_inflows=true)["period_count"] == 0
+    @test_throws ArgumentError validate(document)
+end
+
+@testset "Selected unit flow-power relation determines dispatch" begin
+    mktempdir() do dir
+        document = JSON3.read(read(joinpath(@__DIR__, "../tests/fixtures/reg002_hydraulic.json"), String), Dict{String,Any})
+        unit = only(document["hydraulic_network"]["units"])
+        unit["min_flow_m3s"] = unit["max_flow_m3s"] = 20.0
+        insert!(unit["curves"]["flow_power"], 2, Dict("flow_m3s" => 20.0, "power_mw" => 7.5))
+        path = joinpath(dir, "case.json")
+        for (mode, expected) in [(:piecewise, 7.5), (:linear, 10.0)]
+            if mode == :linear
+                empty!(unit["curves"])
+                unit["power_per_flow_mw_per_m3s"] = 0.5
+            end
+            write(path, JSON3.write(document))
+            output = EnergyDispatch.run_system_case(path; output_root=dir)
+            @test all(r -> r.total_hydro_power_mw ≈ expected, CSV.File(output.dispatch_path))
+            flags = JSON3.read(read(output.model_metadata_path, String))["active_constraint_flags"]
+            @test flags["hydraulic_unit_linear_flow_power"] == (mode == :linear)
+            @test flags["hydraulic_unit_piecewise_flow_power"] == (mode == :piecewise)
+        end
+    end
+end
+
 @testset "Each plant dispatches and earns revenue at its own CMg" begin
     mktempdir() do dir
         document = JSON3.read(read(joinpath(@__DIR__, "../tests/fixtures/reg002_hydraulic.json"), String), Dict{String,Any})

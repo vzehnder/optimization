@@ -2,11 +2,11 @@ using JSON3
 using EnergyDispatch
 
 function usage()
-    return "Usage: julia --project=. scripts/validate_system_case.jl SYSTEM_CASE_PATH"
+    return "Usage: julia --project=. scripts/validate_system_case.jl SYSTEM_CASE_PATH [--allow-deferred-inflows]"
 end
 
 function parse_cli_args(args::Vector{String})::String
-    if length(args) != 1 || startswith(args[1], "--")
+    if !(length(args) == 1 || (length(args) == 2 && args[2] == "--allow-deferred-inflows")) || startswith(args[1], "--")
         throw(ArgumentError("SYSTEM_CASE_PATH is required. $(usage())"))
     end
 
@@ -39,7 +39,8 @@ function main(args::Vector{String})::Int
         document = JSON3.read(read(system_case_path, String), Dict{String,Any})
         schema_version = string(get(document, "schema_version", ""))
         if schema_version == "bess_system_dispatch.v3"
-            JSON3.write(stdout, EnergyDispatch.validate_hydraulic_v3_system_case_document(document))
+            JSON3.write(stdout, EnergyDispatch.validate_hydraulic_v3_system_case_document(
+                document; allow_deferred_inflows = length(args) == 2))
             println()
             return 0
         end

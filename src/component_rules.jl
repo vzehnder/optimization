@@ -232,17 +232,8 @@ function validate_component_rules(document)
                 minimum = get(get(periods[term_period + 1], "minimum_flow_m3s", Dict()), reach["id"], scalar === nothing ? 0.0 : scalar)
                 (Float64(minimum), Inf)
             elseif variable in ("caudal", "potencia")
-                unit = object_units[id]
-                curve = unit["curves"]["flow_power"]
-                if variable == "caudal"
-                    lower = get(unit, "min_flow_m3s", nothing)
-                    upper = get(unit, "max_flow_m3s", nothing)
-                    (max(Float64(first(curve)["flow_m3s"]), lower === nothing ? 0.0 : Float64(lower)),
-                     min(Float64(last(curve)["flow_m3s"]), upper === nothing ? Inf : Float64(upper)))
-                else
-                    upper = get(unit, "max_power_mw", nothing)
-                    (0.0, min(Float64(last(curve)["power_mw"]), upper === nothing ? Inf : Float64(upper)))
-                end
+                unit_bounds = hydraulic_unit_bounds(object_units[id])
+                variable == "caudal" ? (unit_bounds.flow_min, unit_bounds.flow_max) : (0.0, unit_bounds.power_max)
             elseif variable == "almacenamiento"
                 reservoir = only(filter(n -> n["id"] == by_id[id]["node_key"], network["nodes"]))["reservoir"]
                 (Float64(reservoir["storage_min_hm3"]), Float64(reservoir["storage_max_hm3"]))

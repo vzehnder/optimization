@@ -16,6 +16,8 @@ function hydraulic_initial_arrivals(reach, horizon_start)
     for raw in schedule
         point = to_string_key_dict(raw)
         start = parse_required_datetime(required_value(point, "timestamp"), "initial_arrivals.timestamp")
+        # A base without a run horizon can still validate the order and span of its arrivals.
+        isnothing(horizon_start) && (horizon_start = start)
         left = Dates.value(start - horizon_start) / 3_600_000
         duration = parse_required_float(required_value(point, "duration_hours"), "initial_arrivals.duration_hours")
         flow = parse_required_float(required_value(point, "value_m3s"), "initial_arrivals.value_m3s")

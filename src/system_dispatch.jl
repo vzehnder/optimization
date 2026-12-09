@@ -270,7 +270,7 @@ function validate_system_case(system_case::SystemGraphData)::SystemGraphData
     return system_case
 end
 
-function validate_hydraulic_v3_system_case_document(document)::Dict{String,Any}
+function validate_hydraulic_v3_system_case_document(document; allow_deferred_inflows::Bool = false)::Dict{String,Any}
     validate_component_rules(document)
     objective = get(document, "hydraulic_objective", "energy")
     if !(objective in ("energy", "market_value"))
@@ -284,6 +284,9 @@ function validate_hydraulic_v3_system_case_document(document)::Dict{String,Any}
     case_name = required_string(document, "case_name")
     load_solver_config(required_value(document, "solver"))
     periods = required_vector(document, "time_series")
+    if isempty(periods) && !allow_deferred_inflows
+        throw(ArgumentError("time_series must contain at least one period for hydraulic execution"))
+    end
     network = required_dict(document, "hydraulic_network")
     nodes = required_vector(network, "nodes")
     reaches = required_vector(network, "reaches")
@@ -315,6 +318,7 @@ function validate_hydraulic_v3_system_case_document(document)::Dict{String,Any}
 
     hydraulic_edges = Tuple{String,String}[]
     reach_ids_seen = Set{String}()
+    horizon_start = isempty(periods) ? nothing : parse_required_datetime(required_value(first(periods), "timestamp"), "time_series[1].timestamp")
     for (index, raw_reach) in enumerate(reaches)
         reach = to_string_key_dict(raw_reach)
         reach_id = required_string(reach, "id")
@@ -343,7 +347,7 @@ function validate_hydraulic_v3_system_case_document(document)::Dict{String,Any}
         if !(routing_method in ("none", "fixed_delay")) || travel_time_hours === nothing || !isfinite(travel_time_hours) || travel_time_hours < 0
             throw(ArgumentError("reach $(reach_id) requires none/fixed_delay routing and a finite nonnegative travel_time_hours"))
         end
-        hydraulic_initial_arrivals(reach, parse_required_datetime(required_value(first(periods), "timestamp"), "time_series[1].timestamp"))
+        hydraulic_initial_arrivals(reach, horizon_start)
         flow_min = optional_float(get(reach, "flow_min_m3s", nothing), "reach $(reach_id) flow_min_m3s")
         if flow_min !== nothing && (!isfinite(flow_min) || flow_min < 0)
             throw(ArgumentError("reach $(reach_id) flow_min_m3s must be nonnegative"))
@@ -418,14 +422,20 @@ function validate_hydraulic_v3_system_case_document(document)::Dict{String,Any}
         if haskey(unit_curves, "head_power") || haskey(unit_curves, "flow_head_efficiency")
             throw(ArgumentError("unit $(unit_id) head-dependent generation is unsupported"))
         end
-        flow_power = required_vector(unit_curves, "flow_power")
-        validate_hydraulic_v3_curve(
-            flow_power,
-            "unit $(unit_id) flow_power",
-            "flow_m3s",
-            "power_mw";
-            nondecreasing_y = true,
-        )
+        if haskey(unit, "power_per_flow_mw_per_m3s")
+            haskey(unit_curves, "flow_power") && throw(ArgumentError("unit $(unit_id) must select one flow-power relation"))
+            factor = unit["power_per_flow_mw_per_m3s"]
+            factor isa Real && !(factor isa Bool) && isfinite(factor) && factor >= 0 ||
+                throw(ArgumentError("unit $(unit_id) requires a finite nonnegative power_per_flow_mw_per_m3s"))
+        else
+            validate_hydraulic_v3_curve(
+                required_vector(unit_curves, "flow_power"),
+                "unit $(unit_id) flow_power",
+                "flow_m3s",
+                "power_mw";
+                nondecreasing_y = true,
+            )
+        end
         push!(hydraulic_edges, (intake_node, discharge_node))
     end
     if isempty(unit_ids)
@@ -454,6 +464,12 @@ function validate_hydraulic_v3_system_case_document(document)::Dict{String,Any}
     end
 
     has_delayed_transport = any(Float64(get(reach, "travel_time_hours", 0.0)) > 0 for reach in reaches)
+    observed_inflows = Set{String}()
+    if allow_deferred_inflows
+        for period in periods
+            union!(observed_inflows, keys(required_dict(period, "natural_inflow_m3s")))
+        end
+    end
     previous_start = nothing
     previous_duration = 0.0
     for (index, raw_period) in enumerate(periods)
@@ -490,6 +506,7 @@ function validate_hydraulic_v3_system_case_document(document)::Dict{String,Any}
             requirement = to_string_key_dict(raw_requirement)
             entity_id = required_string(requirement, "entity_id")
             if !haskey(inflows, entity_id)
+                allow_deferred_inflows && !(entity_id in observed_inflows) && continue
                 throw(ArgumentError("time_series[$index].natural_inflow_m3s[$entity_id] is required"))
             end
             inflow = parse_required_float(inflows[entity_id], "time_series[$index].natural_inflow_m3s[$entity_id]")
@@ -682,6 +699,27 @@ function validate_optional_nonnegative_number(config::Dict{String,Any}, key::Abs
     if !isfinite(value) || value < 0
         throw(ArgumentError("$(label) $(key) must be nonnegative"))
     end
+end
+
+function hydraulic_unit_bounds(unit)
+    flow_min = something(optional_float(get(unit, "min_flow_m3s", nothing), "min_flow_m3s"), 0.0)
+    flow_max = something(optional_float(get(unit, "max_flow_m3s", nothing), "max_flow_m3s"), Inf)
+    power_max = something(optional_float(get(unit, "max_power_mw", nothing), "max_power_mw"), Inf)
+    if haskey(unit, "power_per_flow_mw_per_m3s")
+        factor = unit["power_per_flow_mw_per_m3s"]
+        if factor > 0
+            flow_max = min(flow_max, power_max / factor)
+            power_max = min(power_max, factor * flow_max)
+        else
+            power_max = 0.0
+        end
+    else
+        curve = unit["curves"]["flow_power"]
+        flow_min = max(flow_min, parse_required_float(first(curve)["flow_m3s"], "flow_m3s"))
+        flow_max = min(flow_max, parse_required_float(last(curve)["flow_m3s"], "flow_m3s"))
+        power_max = min(power_max, parse_required_float(last(curve)["power_mw"], "power_mw"))
+    end
+    return (; flow_min, flow_max, power_max)
 end
 
 function normalize_system_case(system_case::SystemGraphData)::SystemOptimizationData
@@ -1634,26 +1672,6 @@ function run_hydraulic_v3_system_case(
     end
 
     unit_ids = [required_string(unit, "id") for unit in units]
-    unit_flow_min = zeros(n_units)
-    unit_flow_max = zeros(n_units)
-    unit_power_max = Union{Float64,Nothing}[nothing for _ in 1:n_units]
-    unit_power_curves = Vector{Vector{Tuple{Float64,Float64}}}(undef, n_units)
-    for (unit_index, unit) in enumerate(units)
-        unit_id = unit_ids[unit_index]
-        flow_power = hydraulic_v3_curve_tuples(
-            required_vector(required_dict(unit, "curves"), "flow_power"),
-            "flow_m3s",
-            "power_mw",
-        )
-        unit_power_curves[unit_index] = flow_power
-        flow_a = first(flow_power)[1]
-        flow_b = last(flow_power)[1]
-        min_flow = optional_float(get(unit, "min_flow_m3s", nothing), "unit $(unit_id) min_flow_m3s")
-        max_flow = optional_float(get(unit, "max_flow_m3s", nothing), "unit $(unit_id) max_flow_m3s")
-        unit_flow_min[unit_index] = min_flow === nothing ? flow_a : min_flow
-        unit_flow_max[unit_index] = max_flow === nothing ? flow_b : max_flow
-        unit_power_max[unit_index] = optional_float(get(unit, "max_power_mw", nothing), "unit $(unit_id) max_power_mw")
-    end
 
     n_reaches = length(reaches)
     reach_ids = [required_string(reach, "id") for reach in reaches]
@@ -1783,17 +1801,18 @@ function run_hydraulic_v3_system_case(
         end
     end
 
-    for unit_index in 1:n_units, period_index in 1:n_periods
-        @constraint(model, turbine_flow[unit_index, period_index] >= unit_flow_min[unit_index])
-        @constraint(model, turbine_flow[unit_index, period_index] <= unit_flow_max[unit_index])
-        power = hydraulic_curve_value(model, turbine_flow[unit_index, period_index], unit_power_curves[unit_index])
-        @constraint(
-            model,
-            hydro_power[unit_index, period_index] ==
-                power,
-        )
-        if unit_power_max[unit_index] !== nothing
-            @constraint(model, hydro_power[unit_index, period_index] <= unit_power_max[unit_index])
+    for (unit_index, unit) in enumerate(units)
+        bounds = hydraulic_unit_bounds(unit)
+        factor = get(unit, "power_per_flow_mw_per_m3s", nothing)
+        points = factor === nothing ? hydraulic_v3_curve_tuples(unit["curves"]["flow_power"], "flow_m3s", "power_mw") : nothing
+        for period_index in 1:n_periods
+            flow = turbine_flow[unit_index, period_index]
+            power = hydro_power[unit_index, period_index]
+            set_lower_bound(flow, bounds.flow_min)
+            isfinite(bounds.flow_max) && set_upper_bound(flow, bounds.flow_max)
+            isfinite(bounds.power_max) && set_upper_bound(power, bounds.power_max)
+            generation = factor === nothing ? hydraulic_curve_value(model, flow, points) : factor * flow
+            @constraint(model, power == generation)
         end
     end
 
@@ -2033,8 +2052,9 @@ function write_hydraulic_v3_run_outputs(
         for reach in document["hydraulic_network"]["reaches"] if get(reach, "flow_behavior", nothing) !== nothing
     )
     metadata["active_constraint_flags"]["hydraulic_reach_seepage"] = !isempty(metadata["hydraulic_reach_behaviors"])
-    power_curve_sizes = [length(unit["curves"]["flow_power"]) for unit in document["hydraulic_network"]["units"]]
-    metadata["active_constraint_flags"]["hydraulic_unit_linear_flow_power"] = any(==(2), power_curve_sizes)
+    units = document["hydraulic_network"]["units"]
+    power_curve_sizes = [length(unit["curves"]["flow_power"]) for unit in units if haskey(unit["curves"], "flow_power")]
+    metadata["active_constraint_flags"]["hydraulic_unit_linear_flow_power"] = any(u -> haskey(u, "power_per_flow_mw_per_m3s"), units) || any(==(2), power_curve_sizes)
     metadata["active_constraint_flags"]["hydraulic_unit_piecewise_flow_power"] = any(>(2), power_curve_sizes)
     write_json_file(model_metadata_path, metadata)
 
