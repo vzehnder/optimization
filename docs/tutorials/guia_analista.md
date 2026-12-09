@@ -217,7 +217,7 @@ borrador que solo se convierte en algo ejecutable cuando tu lo decides.
 Secciones del editor:
 
 - **Caso**: nombre y descripción del modelo.
-- **Componentes**: selecciona una batería, demanda, renovable o hidro por su
+- **Componentes**: selecciona una batería, demanda o renovable por su
   nombre e identidad. Se abre solo el componente elegido, con campos de
   capacidad/límites, estado inicial, operación y economía. Las condiciones
   terminales y la identificación técnica se despliegan por separado; cambiar
@@ -228,8 +228,7 @@ Secciones del editor:
   - `renewable` (solar/eolica): generacion con disponibilidad exogena por
     periodo, curtailment permitido con penalizacion opcional.
   - `load`: demanda local.
-  - `hydro`: activo despachable con stock intertemporal (tipo bateria con
-    afluentes naturales), vertimiento y valor de agua opcionales.
+  - **Agregar Hidro** crea la sección **Hidro**. Su botón **Abrir diagrama hidráulico** da acceso a los embalses, centrales y unidades del escenario.
 - **Series de tiempo**: metadatos e importación de archivos, con las
   herramientas de compatibilidad en un desplegable.
 - **Red y punto de conexión**: límites de importación/exportación y control de
@@ -254,15 +253,7 @@ Acciones importantes:
   ejecutar: sigue **Revisar preparación** de la sección 8. Promover el draft
   manualmente no es un requisito previo de ese flujo.
 
-Para casos con hidrologia compleja existe ademas el **editor de diagrama
-hidraulico** (desde el escenario): nodos, tramos, curvas cota-volumen,
-afluentes por nodo y caudales minimos por tramo. Si tu caso es one-bus
-simple, puedes ignorarlo.
-
-En el componente hidro simple, **Curvas hidráulicas** permite editar la curva
-del embalse requerida y la de generación. **Guardar y abrir diagrama hidráulico**
-guarda antes de entrar al editor v3. Si haces cambios adicionales mientras se
-guarda, el formulario permanece abierto para que puedas conservarlos.
+Para configurar una central hidroeléctrica, abre **Modelo → Hidro → Abrir diagrama hidráulico**. La sección **Hidro** aparece automáticamente si el escenario ya tiene diagrama. Selecciona el embalse para editar el almacenamiento y la central para editar sus unidades. Si hay cambios pendientes en el borrador, el botón muestra **Guardar y abrir diagrama hidráulico**. Un cambio adicional durante el guardado mantiene abierto el formulario.
 
 Cada componente que declaras aqui queda registrado como **objeto vinculable**:
 la unidad a la que se le cuelgan series en el modelo canonico. Los tipos

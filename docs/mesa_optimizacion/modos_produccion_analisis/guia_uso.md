@@ -160,7 +160,15 @@ Las mediciones usan el catálogo y sus cargas actuales, con tipo semántico
 (`reservoir_volume`), clase real y agregación de muestra `last`. Declara si la
 muestra corresponde al inicio o al fin del período. Una muestra de fin puede
 inicializar una corrida que empieza exactamente en ese fin; no se promedia ni
-se arrastra desde otro instante. No se convierte cota en volumen.
+se arrastra desde otro instante.
+
+En **Datos → Variantes por Excel**, **Cota de embalse** y **Generación real** son
+mediciones opcionales. Puedes omitir las hojas o dejar celdas vacías. Ingresa la
+cota en metros al inicio del intervalo y la generación media medida por central
+en MW durante el intervalo. Un cero en generación indica que la central estuvo
+sin generar. Para ejecutar una variante Excel con embalse se usa la cota del
+instante de arranque y la curva guardada del embalse para obtener el volumen
+inicial. Las cotas posteriores y la generación medida sirven de referencia.
 
 Un ajuste manual identifica variante, activo e instante, admite cero dentro de
 los límites físicos y conserva autor y motivo. Prevalece sobre la original

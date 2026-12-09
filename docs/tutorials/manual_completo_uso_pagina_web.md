@@ -478,8 +478,12 @@ sensibilidad temporal.
 
 La pantalla del escenario contiene esta navegación:
 
-1. **Resumen**: contexto, estado de consulta del modelo y **Crear modelo** o
-   **Continuar preparación**. Un fallo de consulta ofrece reintentar;
+1. **Resumen** ofrece **Crear modelo** o **Editar sistema** según exista un
+   borrador. Tras promover el diagrama hidráulico, muestra el número de versión
+   y ofrece **Vincular series de tiempo** en Datos. **Editar sistema** abre
+   el editor de componentes, donde puedes agregar una batería o entrar a
+   **Hidro → Abrir diagrama hidráulico**. Desde el diagrama, el enlace
+   **Sistema** vuelve al editor.
 2. **Modelo**: acceso directo al editor estructurado;
 3. **Datos**: variante, fuentes y período;
 4. **Ejecuciones**: **Corridas** y **Comparar corridas**;
@@ -511,8 +515,7 @@ Los enlaces y la navegación Atrás/Adelante con cambios pendientes muestran **C
 Al recargar o cerrar se usa la advertencia del navegador. Un fallo de guardado
 conserva los valores; los cambios hechos durante un envío siguen pendientes
 cuando llega su respuesta. Guardar no valida ni crea una versión ejecutable.
-**Guardar y abrir diagrama hidráulico** guarda explícitamente antes de navegar;
-si aparece un cambio posterior al envío, conserva el formulario abierto.
+**Abrir diagrama hidráulico** abre la red del escenario. Si hay cambios pendientes, el botón pasa a **Guardar y abrir diagrama hidráulico**. Si el guardado falla o editas otro campo durante el envío, el formulario sigue abierto.
 
 ### 11.2 Sección Caso
 
@@ -549,18 +552,9 @@ materialicen ambos: comprobar el contrato ejecutable y la
 
 ### 11.4 Seleccionar y agregar componentes
 
-La sección **Componentes** ofrece como máximo una tarjeta inicial por tipo mediante:
+En **Componentes** puedes pulsar **Agregar Batería**, **Agregar Demanda**, **Agregar Renovable** o **Agregar Hidro**. **Agregar Hidro** crea la sección **Hidro** en esa misma página. Dentro de ella, **Abrir diagrama hidráulico** permite editar la red del escenario. La sección se conserva al recargar. Este recorrido también está disponible desde **Sin draft activo**.
 
-- **Agregar Batería**;
-- **Agregar Demanda**;
-- **Agregar Renovable**;
-- **Agregar Hidro**.
-
-Selecciona **Editar Batería**, **Editar Demanda**, **Editar Renovable** o
-**Editar Hidro** en la lista para abrir sus parámetros. La lista incluye su
-identidad y señala los errores encontrados. Cambiar de componente mantiene
-el documento completo. Los IDs están en **Identificación técnica** y solo
-cambian si editas ese campo explícitamente.
+Selecciona **Editar** junto a una batería, demanda o renovable para abrir sus parámetros. La lista incluye su identidad y señala los errores encontrados. Cambiar de componente mantiene el documento completo. Los IDs están en **Identificación técnica**.
 
 Cada componente tiene una acción para quitarlo con confirmación. Quitar un asset
 puede cambiar las señales requeridas, dejar variantes desactualizadas y bloquear
@@ -612,35 +606,13 @@ serie `renewable_available_power_mw` para la entidad correspondiente.
 El campo principal es **ID de la demanda**. La demanda se suministra mediante la
 serie `load_demand_mw` vinculada a ese ID.
 
-#### 11.4.4 Hydro simple v2
+#### 11.4.4 Parámetros hidráulicos
 
-Los límites, estado inicial y modo de generación están visibles. **Curvas
-hidráulicas** abre las curvas; la del embalse es obligatoria. **Condiciones
-terminales de hidro** conserva sus opciones avanzadas.
+En **Modelo → Hidro → Abrir diagrama hidráulico**, selecciona el embalse para editar almacenamiento mínimo, máximo, inicial y curva cota-volumen. Selecciona la central y su unidad para configurar toma, descarga, caudal y potencia. Pulsa **Guardar diagrama** para persistir los cambios en la red del escenario.
 
-| Campo                                        | Unidad o valores                        |
-| -------------------------------------------- | --------------------------------------- |
-| **ID de hidro**                              | texto                                   |
-| **Almacenamiento mínimo / máximo / inicial** | hm3                                     |
-| **Modo de generación**                       | `linear` o `piecewise_linear`           |
-| **Potencia por caudal**                      | MW por m3/s, solo modo lineal           |
-| **Caudal turbinado mínimo / máximo**         | m3/s                                    |
-| **Potencia máxima**                          | MW                                      |
-| **Caudal mínimo de salida**                  | m3/s                                    |
-| **Penalización por vertimiento**             | USD/hm3                                 |
-| **Condición terminal**                       | `none`, `equal_initial`, `min_terminal` |
-| **Almacenamiento terminal mínimo**           | hm3                                     |
-| **Valor terminal del agua**                  | USD/hm3                                 |
-| **Curva de generación (JSON)**               | puntos caudal-potencia                  |
-| **Curva del embalse (JSON)**                 | puntos almacenamiento-cota              |
+En un escenario con objetos en el diagrama hidráulico, cada embalse tiene su propia curva cota-volumen y cada central recibe su serie de generación. La plantilla de **Datos → Variantes por Excel** identifica el objeto en el encabezado de cada columna. Si conservas un Excel del antiguo modelo hidro simple, descarga la plantilla de la red y copia los valores en las columnas del embalse y de la central que correspondan. En los escenarios que todavía utilizan el modelo simple, **Ver Hidro** permite consultar sus reglas.
 
-En modo lineal se requiere una relación potencia/caudal válida. En modo
-piecewise, la curva debe tener caudales estrictamente crecientes. La curva de
-embalse debe tener almacenamientos estrictamente crecientes y cotas no
-decrecientes.
-
-Para cascadas, nodos, tramos o varias unidades, usar el diagrama hidráulico v3
-de la sección 23, no intentar representar esa topología con un asset v2 simple.
+Para retirar la sección del escenario, pulsa **Hidro → Quitar Hidro → Confirmar quitar Hidro**. **Mantener** cancela la operación. Si vuelves a pulsar **Agregar Hidro**, recuperas el mismo diagrama con su configuración guardada.
 
 ### 11.5 Guardar el draft
 
@@ -2190,7 +2162,7 @@ Después:
 ## 29. Diagrama hidráulico v3
 
 Usar esta superficie para red hidráulica con embalses, uniones, tramos,
-centrales y unidades. Desde un asset hydro del draft, presionar **Guardar y abrir diagrama hidráulico**; el draft se guarda antes de navegar.
+centrales y unidades. Desde **Modelo**, pulsa **Agregar Hidro** si aún no ves la sección **Hidro**. En esa sección, pulsa **Abrir diagrama hidráulico**. Con cambios pendientes en el borrador, usa **Guardar y abrir diagrama hidráulico**.
 
 ### 29.1 Barra de acciones
 
@@ -2235,7 +2207,7 @@ Configurar:
 - almacenamiento terminal mínimo, si aplica;
 - valor terminal del agua;
 - curva cota-volumen;
-- afluente natural.
+- afluente natural, si ya tienes una serie para la red base.
 
 La curva requiere puntos `storage_hm3` / `elevation_masl`. Se puede editar,
 agregar puntos o seleccionar una versión ya guardada. Mantener almacenamiento
@@ -2292,7 +2264,10 @@ En **Afluente natural {nodo}**:
 - revisar timestamp, duración y m3/s;
 - guardar el diagrama.
 
-Un embalse sin afluente requerido produce `missing_natural_inflow_series`.
+Puedes guardar, validar y promover el diagrama con el afluente pendiente.
+En **Mesa de optimización → Datos**, selecciona el embalse de la variante y
+vincula la serie al rol **Afluente natural** en m³/s. La preparación de la
+corrida requiere valores para todo el intervalo elegido.
 
 ### 29.6 Validar y promover
 
@@ -2310,7 +2285,6 @@ Errores típicos:
 
 | Código o síntoma                   | Revisión                                      |
 | ---------------------------------- | --------------------------------------------- |
-| `missing_natural_inflow_series`    | Agregar afluente al nodo requerido.           |
 | `non_increasing_storage_points`    | Ordenar y corregir la curva de embalse.       |
 | `missing_flow_power_curve`         | Definir curva de la unidad.                   |
 | `unsupported_reach_routing`        | Usar routing soportado, normalmente `none`.   |

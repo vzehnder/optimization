@@ -9,6 +9,7 @@ operaciones canónicas depende del estado de migración y de la cuenta.
 | Entender la herramienta y hacer mi primera corrida | [Guía del analista](./guia_analista.md) |
 | Seguir instrucciones pantalla por pantalla, incluidos portal, consola y administración | [Manual completo de uso](./manual_completo_uso_pagina_web.md) |
 | Preparar archivos, importar series y asignar revisiones al modelo | [Carga y matcheo de series de tiempo](./carga_y_matcheo_series_tiempo.md) |
+| Operar siete días en Producción con el CMg de Puerto Montt y probar un embalse mayor en Análisis dentro del mismo escenario | [Operación diaria y sensibilidad de embalse](./prueba_manual_hidroelectrica_puerto_montt.md) |
 
 ## Recorrido principal
 
