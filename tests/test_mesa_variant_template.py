@@ -46,14 +46,14 @@ class VariantTemplateTests(unittest.TestCase):
         self.addCleanup(book.close)
         return book
 
-    def upload(self, fixture, book, name="Análisis Excel", key="import-1"):
+    def upload(self, fixture, book, name="Análisis Excel", key="import-1", **form):
         if not isinstance(book, bytes):
             content = BytesIO()
             book.save(content)
             book = content.getvalue()
         path = f"/api/scenarios/{fixture['scenario']['id']}/case/variants/import-excel"
         csrf = self.client.get("/api/auth/csrf").json()["csrf_token"]
-        return self.client.post(path, data={"display_name": name},
+        return self.client.post(path, data={"display_name": name, **form},
                                 files={"file": ("variante.xlsx", book)},
                                 headers={"X-CSRF-Token": csrf, "Idempotency-Key": key})
 
@@ -478,6 +478,58 @@ class VariantTemplateTests(unittest.TestCase):
         self.assertTrue(all(not series["points"] for series in outside.values()))
         original = inputs(variant_id=f["variant"]["id"])
         self.assertEqual([p["value"] for p in original["load_north", "load_demand_mw"]["points"]], [10, 12])
+
+    def test_table_edits_are_sparse_and_survive_reimport_into_the_same_variant(self):
+        f = seed_executable_hydraulic_mesa(self.store)
+        book = self.open_download(self.download(f))
+        book["Aporte natural"]["B2"], book["Aporte natural"]["B3"] = 3, 5
+        book["Cota de embalse"]["B2"] = 706
+        response = self.upload(f, book)
+        self.assertEqual(response.status_code, 201, response.text)
+        imported = response.json()
+        path = f"/api/scenarios/{f['scenario']['id']}/mesa"
+        params = {"case_id": f["case"]["id"], "variant_id": imported["variant_id"]}
+
+        def series(signal):
+            data = self.client.get(path, params=params).json()
+            return next(s for c in data["components"] for s in [c["series"], *c["additional_series"]]
+                        if s["signal_key"] == signal and s["role"] == "input")
+
+        def edit(column, values):
+            return post_json_with_csrf(self.client, path + "/table-adjustments", {**params,
+                "input_key": column["adjustment_key"], "expected": column["adjustment_version"],
+                "changes": [{"start": row["start"], "end": row["end"], "value": value}
+                            for row, value in zip(column["real_layer_rows"], values)]})
+
+        inflow = series("natural_inflow_m3s")
+        self.assertEqual(edit(inflow, [0]).status_code, 200)
+        self.assertEqual(edit(inflow, [17]).status_code, 409)
+        level = edit(series("hydro_reservoir_elevation_masl"), [708])
+        self.assertEqual(level.status_code, 200, level.text)
+        preview = post_json_with_csrf(self.client, path + "/hydraulic-execution/preview", {**params,
+            "range_start": "2026-10-20T00:00:00Z", "range_end": "2026-10-20T02:00:00Z", "resolution_hours": 1})
+        self.assertEqual(preview.status_code, 200, preview.text)
+        self.assertEqual([p["natural_inflow_m3s"]["reservoir"] for p in preview.json()["preview_periods"]], [0, 5])
+        self.assertEqual(preview.json()["generation_metadata"]["initial_states"][0]["effective"], 8)
+        book["Aporte natural"]["B2"] = 9
+        replaced = self.upload(f, book, key="replace", target_variant_id=params["variant_id"], expected_revision_id=level.json())
+        self.assertEqual(replaced.status_code, 201, replaced.text)
+        self.assertEqual(replaced.json()["variant_id"], imported["variant_id"])
+        column = series("natural_inflow_m3s")
+        self.assertEqual([(r["original"], r["manual"], r["effective"]) for r in column["real_layer_rows"][:2]],
+                         [(9, 0, 0), (5, None, 5)])
+        self.assertEqual(edit(column, [None]).status_code, 200)
+        self.assertEqual(series("natural_inflow_m3s")["points"][0]["value"], 9)
+        next_day = self.open_download(self.download(f, day="2026-10-21"))
+        next_day["Cota de embalse"]["B2"] = 704
+        revision = ensure_revision(self.store, f["scenario"]["id"], params["variant_id"])
+        result = self.upload(f, next_day, key="next-day", target_variant_id=params["variant_id"],
+                             expected_revision_id=revision["id"])
+        self.assertEqual(result.status_code, 201, result.text)
+        self.assertEqual(series("hydro_reservoir_elevation_masl")["real_layer_rows"][0]["manual"], None)
+        from app.mesa_excel_inputs import ExcelInputs
+        historic = ExcelInputs(self.store, revision["configuration"]["excel_inputs"], revision["configuration"]["table_adjustments"])
+        self.assertEqual(historic.columns["hydraulic_node", "reservoir", "hydro_reservoir_elevation_masl"][1][0], 708)
 
     def test_shared_electrical_price_cannot_silently_replace_another_grids_excel_value(self):
         f = seed_executable_mesa(self.store)

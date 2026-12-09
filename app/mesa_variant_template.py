@@ -5,7 +5,9 @@ from datetime import date, datetime, time, timedelta, timezone
 from io import BytesIO
 from itertools import chain
 import hashlib
+import json
 import math
+import uuid
 from xml.etree.ElementTree import ParseError
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from zipfile import BadZipFile
@@ -30,7 +32,8 @@ from app.rule_applications import snapshot_transaction
 from app.time_series_catalog import TIME_SERIES_SIGNAL_CATALOG
 from app.time_series_ingestion import XLSX_MEDIA_TYPE
 from app.variant_preparation import inherited_value, plant_price_reference, source_for_reference
-from app.variant_revisions import create_excel_variant, ensure_revision, fingerprint, lock_execution, model_for_revision, revision_by_id
+from app.variant_revisions import (_record, assert_revision, create_excel_variant, ensure_revision, fingerprint,
+                                   lock_execution, model_for_revision, revision_by_id, VariantRevisionConflict)
 
 
 REFERENCE_KEYS = ("scenario_id", "scenario_name", "variant_id", "variant_name", "revision_id", "timezone",
@@ -49,6 +52,7 @@ class VariantTemplateContext(BaseModel):
     variant_name: str
     revision_id: int
     timezone: str
+    can_reimport: bool = False
 
 
 class VariantImportResult(BaseModel):
@@ -87,6 +91,7 @@ def template_context(store, scenario_id, variant_id):
             "scenario_id": scenario_id, "scenario_name": store.get_scenario(scenario_id)["name"],
             "variant_id": variant_id, "variant_name": variant["display_name"], "revision_id": revision["id"],
             "timezone": zones.pop() if len(zones) == 1 else "UTC",
+            "can_reimport": bool(revision["configuration"].get("excel_inputs")),
         }
         return context, revision, model
     except KeyError as exc:
@@ -477,9 +482,10 @@ def template_workbook(context, columns, start_date, end_date, resolution_minutes
     workbook = Workbook(write_only=True)
     manifest = workbook.create_sheet("Referencia")
     manifest.sheet_state = "hidden"
-    for key, value in {**context, "start_date": start_date.isoformat(), "end_date": end_date.isoformat(),
-                       "resolution_minutes": resolution_minutes}.items():
-        append_labels(manifest, [key, value])
+    metadata = {**context, "start_date": start_date.isoformat(), "end_date": end_date.isoformat(),
+                "resolution_minutes": resolution_minutes}
+    for key in REFERENCE_KEYS:
+        append_labels(manifest, [key, metadata[key]])
     manifest.append(COLUMN_FIELDS)
     for signal, entries in columns.items():
         sheet = workbook.create_sheet(SHEET_NAMES[signal])
@@ -656,7 +662,7 @@ def project_excel_inputs(store, components, dataset, range_start, range_end, doc
             key = input_key(*entity, signal)
             originals = excel.originals[(*entity, signal)]
             annotate(inputs[entity][-1], key, excel.adjustments.get(key, {}),
-                     dataset["dataset_variant_id"],
+                     dataset.get("import_id") or dataset["dataset_variant_id"],
                      [{**period, "original": originals[i]} for i, period in intervals])
         if signal == ELEVATION and entity in curves:
             level_series = inputs[entity][-1]
@@ -696,19 +702,47 @@ def import_receipt(store, scope, digest):
         return {"variant_id": row["variant_id"], "revision_id": row["revision_id"]}
 
 
+def replace_excel_inputs(store, revision, actor, grid, definitions, values):
+    variant_id = revision["variant_id"]
+    config = dict(revision["configuration"])
+    import_id = uuid.uuid4().hex
+    store.connection.execute("INSERT INTO mesa_excel_reimports (import_id, variant_id, values_json) VALUES (?, ?, ?)",
+                             (import_id, variant_id, json.dumps(values, allow_nan=False, separators=(",", ":"))))
+    config["excel_inputs"] = {**grid, "columns": definitions, "dataset_variant_id": variant_id, "import_id": import_id}
+    start = datetime.fromisoformat(grid["start"])
+    step = timedelta(minutes=grid["resolution_minutes"])
+    allowed = {input_key(c["entity_type"], c["entity_id"], c["signal_key"]) for c in definitions}
+    kept = {}
+    for key, points in config.pop("table_adjustments", {}).items():
+        if key not in allowed:
+            continue
+        for interval_id, value in points.items():
+            left, right = map(datetime.fromisoformat, interval_id.split("/"))
+            index, remainder = divmod(left - start, step)
+            if not remainder and right - left == step and 0 <= index < grid["count"]:
+                kept.setdefault(key, {})[interval_id] = value
+    if kept:
+        config["table_adjustments"] = kept
+    return _record(store, variant_id, config, actor, revision)
+
+
 def register_routes(app, store):
     path = "/api/scenarios/{scenario_id}/case/variants/{variant_id}/excel-template"
 
     @app.post("/api/scenarios/{scenario_id}/case/variants/import-excel", status_code=201, response_model=VariantImportResult)
-    def import_excel(scenario_id: int, request: Request, file: UploadFile = File(), display_name: str = Form(max_length=160),
+    def import_excel(scenario_id: int, request: Request, file: UploadFile = File(), display_name: str = Form("", max_length=160),
+                     target_variant_id: int | None = Form(None), expected_revision_id: int | None = Form(None),
                      request_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=160)):
         user = getattr(request.state, "current_user", None) or {}
         actor = user.get("email", "internal_analyst")
         scope = (scenario_id, str(user.get("id") or actor), request_key)
         name = display_name.strip()
-        if not name:
+        if not name and target_variant_id is None:
             raise HTTPException(400, "Indica un nombre para la nueva variante.")
-        digest = fingerprint([name, hashlib.file_digest(file.file, "sha256").hexdigest()])
+        identity = [name, hashlib.file_digest(file.file, "sha256").hexdigest()]
+        if target_variant_id is not None:
+            identity.append(target_variant_id)
+        digest = fingerprint(identity)
         file.file.seek(0)
         try:
             with store._lock:
@@ -721,6 +755,11 @@ def register_routes(app, store):
                 with store._lock:
                     case = store._get_case_for_schedule(scenario_id=scenario_id, case_input_variant_id=meta["variant_id"])
                     source = revision_by_id(store, meta["variant_id"], meta["revision_id"])
+                    if target_variant_id is not None:
+                        store.get_case_input_variant_for_case(case["id"], target_variant_id)
+                        source = assert_revision(store, target_variant_id, expected_revision_id)
+                        if not source["configuration"].get("excel_inputs"):
+                            raise ValueError("La variante seleccionada debe tener una importación Excel.")
                     model = model_for_revision(store, source)
                     check_template_model(store, scenario_id, model)
                     curves = reservoir_curves(model)
@@ -733,7 +772,12 @@ def register_routes(app, store):
                         return receipt
                     # The diagram may have been saved while reading the Excel rows.
                     check_template_model(store, scenario_id, model)
-                    result = create_excel_variant(store, case["id"], name, source, actor, grid, definitions, values)
+                    if target_variant_id is None:
+                        result = create_excel_variant(store, case["id"], name, source, actor, grid, definitions, values)
+                    else:
+                        store._lock_canonical_run_inputs(variant_id=target_variant_id)
+                        current = assert_revision(store, target_variant_id, expected_revision_id)
+                        result = replace_excel_inputs(store, current, actor, grid, definitions, values)
                     store.connection.execute("""INSERT INTO mesa_excel_import_receipts
                         (scenario_id, actor_key, request_key, request_hash, revision_id) VALUES (?, ?, ?, ?, ?)""",
                         (*scope, digest, result["id"]))
@@ -742,6 +786,8 @@ def register_routes(app, store):
                 book.close()
         except (KeyError, BadZipFile, OSError, ParseError) as exc:
             raise HTTPException(400, "Usa una plantilla Excel válida descargada de este escenario.") from exc
+        except VariantRevisionConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
 

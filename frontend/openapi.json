@@ -26,19 +26,41 @@
       "Body_import_excel_api_scenarios__scenario_id__case_variants_import_excel_post": {
         "properties": {
           "display_name": {
+            "default": "",
             "maxLength": 160,
             "title": "Display Name",
             "type": "string"
+          },
+          "expected_revision_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision Id"
           },
           "file": {
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "type": "string"
+          },
+          "target_variant_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Variant Id"
           }
         },
         "required": [
-          "file",
-          "display_name"
+          "file"
         ],
         "title": "Body_import_excel_api_scenarios__scenario_id__case_variants_import_excel_post",
         "type": "object"
@@ -10177,6 +10199,11 @@
       },
       "VariantTemplateContext": {
         "properties": {
+          "can_reimport": {
+            "default": false,
+            "title": "Can Reimport",
+            "type": "boolean"
+          },
           "revision_id": {
             "title": "Revision Id",
             "type": "integer"

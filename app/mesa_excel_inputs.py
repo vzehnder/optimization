@@ -60,12 +60,17 @@ def excel_preparation(document, dataset, revision_id):
 
 class ExcelInputs:
     def __init__(self, store, dataset, adjustments=None):
-        row = store.connection.execute("SELECT values_json FROM mesa_excel_values WHERE variant_id = ?",
-                                       (dataset["dataset_variant_id"],)).fetchone()
+        if dataset.get("import_id"):
+            row = store.connection.execute("SELECT values_json FROM mesa_excel_reimports WHERE import_id = ?",
+                                           (dataset["import_id"],)).fetchone()
+        else:
+            row = store.connection.execute("SELECT values_json FROM mesa_excel_values WHERE variant_id = ?",
+                                           (dataset["dataset_variant_id"],)).fetchone()
         self.start = datetime.fromisoformat(dataset["start"])
         self.step = timedelta(minutes=dataset["resolution_minutes"])
         self.zone = ZoneInfo(dataset["timezone"])
         self.variant_id = dataset["dataset_variant_id"]
+        self.import_id = dataset.get("import_id")
         self.volume_from_elevation = dataset.get("reservoir_input") == ELEVATION
         self.columns = {(c["entity_type"], c["entity_id"], c["signal_key"]): (c, values)
                         for c, values in zip(dataset["columns"], json.loads(row["values_json"]), strict=True)}
@@ -130,6 +135,8 @@ class ExcelInputs:
         source = {"mode": "excel", "dataset_variant_id": self.variant_id, "signal_key": signal,
                 "entity_type": kind, "entity_id": entity, "linkable_object_id": column["object_id"],
                 "timezone": self.zone.key}
+        if self.import_id:
+            source["import_id"] = self.import_id
         if changes := self.adjustments.get(input_key(kind, entity, signal)):
             source["table_adjustments"] = changes
         return source

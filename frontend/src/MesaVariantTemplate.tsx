@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { getCsrfToken, requestDownload, requestJson } from "./api/client";
 import type { components } from "./api/schema";
@@ -7,13 +7,18 @@ type TemplateContext = components["schemas"]["VariantTemplateContext"];
 
 function ImportVariantForm({
   scenarioId,
+  target,
   onImported,
 }: {
   scenarioId: number;
+  target?: TemplateContext;
   onImported: (variantId: number) => void;
 }) {
   const [pending, setPending] = useState(false);
+  const [replace, setReplace] = useState(false);
+  const client = useQueryClient();
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const key = useRef<string | null>(null);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -22,11 +27,16 @@ function ImportVariantForm({
     event.preventDefault();
     if (pending) return;
     const body = new FormData(event.currentTarget);
+    if (replace && target) {
+      body.set("target_variant_id", String(target.variant_id));
+      body.set("expected_revision_id", String(target.revision_id));
+    }
     const controller = new AbortController();
     request.current = controller;
     key.current ??= crypto.randomUUID();
     setPending(true);
     setError("");
+    setNotice("");
     try {
       const result = await requestJson<
         components["schemas"]["VariantImportResult"]
@@ -39,7 +49,22 @@ function ImportVariantForm({
           "X-CSRF-Token": await getCsrfToken(),
         },
       });
-      if (!controller.signal.aborted) onImported(result.variant_id);
+      if (!controller.signal.aborted) {
+        onImported(result.variant_id);
+        if (replace) {
+          await client.invalidateQueries({
+            queryKey: [
+              `/api/scenarios/${scenarioId}/case/variants/${result.variant_id}/excel-template`,
+            ],
+          });
+          await client.invalidateQueries({
+            queryKey: ["optimization-mesa", scenarioId],
+          });
+          setNotice(
+            "Originales actualizados. Se conservaron los ajustes de los intervalos coincidentes.",
+          );
+        }
+      }
     } catch (cause) {
       if (!controller.signal.aborted)
         setError(cause instanceof Error ? cause.message : "Error de conexión.");
@@ -60,20 +85,43 @@ function ImportVariantForm({
       <fieldset disabled={pending}>
         <legend>Importar variante de análisis</legend>
         <div className="field-row">
-          <label>
-            Nombre de la variante{" "}
-            <input name="display_name" required maxLength={160} />
-          </label>
+          {target?.can_reimport && (
+            <label>
+              Destino del archivo
+              <select
+                value={replace ? "replace" : "create"}
+                onChange={(event) =>
+                  setReplace(event.target.value === "replace")
+                }
+              >
+                <option value="create">Crear variante de análisis</option>
+                <option value="replace">
+                  Actualizar originales de {target.variant_name}
+                </option>
+              </select>
+            </label>
+          )}
+          {!replace && (
+            <label>
+              Nombre de la variante{" "}
+              <input name="display_name" required maxLength={160} />
+            </label>
+          )}
           <label>
             Archivo Excel{" "}
             <input name="file" type="file" accept=".xlsx" required />
           </label>
           <button type="submit">
-            {pending ? "Importando…" : "Crear variante de análisis"}
+            {pending
+              ? "Importando…"
+              : replace
+                ? "Actualizar originales"
+                : "Crear variante de análisis"}
           </button>
         </div>
       </fieldset>
       {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
     </form>
   );
 }
@@ -245,7 +293,12 @@ export function MesaVariantTemplate({
         </form>
       )}
       {open && (
-        <ImportVariantForm scenarioId={scenarioId} onImported={onImported} />
+        <ImportVariantForm
+          key={referenceId}
+          scenarioId={scenarioId}
+          target={referenceId === variantId ? context.data : undefined}
+          onImported={onImported}
+        />
       )}
     </div>
   );

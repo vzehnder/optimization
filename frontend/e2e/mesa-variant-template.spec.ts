@@ -79,6 +79,44 @@ async function openHydraulicTemplate(page: Page) {
   return { fixture, form, download, importAndSelect };
 }
 
+test("reimporta los originales en la variante activa", async ({ page }) => {
+  const { fixture, download, importAndSelect } =
+    await openHydraulicTemplate(page);
+  const book = await download(60);
+  XLSX.utils.sheet_add_aoa(book.Sheets["Aporte natural"], [[2]], {
+    origin: "B2",
+  });
+  await importAndSelect(book, "Serie para actualizar");
+  const variantId = await page.getByLabel("Variante activa").inputValue();
+  const upload = page.getByRole("form", {
+    name: "Importar variante de análisis",
+  });
+  await upload.getByLabel("Destino del archivo").selectOption("replace");
+  XLSX.utils.sheet_add_aoa(book.Sheets["Aporte natural"], [[7]], {
+    origin: "B2",
+  });
+  await upload.getByLabel("Archivo Excel").setInputFiles({
+    name: "actualizada.xlsx",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: XLSX.write(book, { type: "buffer", bookType: "xlsx" }),
+  });
+  await upload.getByRole("button", { name: "Actualizar originales" }).click();
+  await expect(upload.getByRole("status")).toContainText(
+    "Originales actualizados",
+  );
+  await expect(page.getByLabel("Variante activa")).toHaveValue(variantId);
+  const data = await (
+    await page.request.get(
+      `/api/scenarios/${fixture.scenario.id}/mesa?case_id=${fixture.case.id}&variant_id=${variantId}`,
+    )
+  ).json();
+  const reservoir = data.components.find(
+    (c: { entity_id: string }) => c.entity_id === "reservoir",
+  );
+  expect(reservoir.series.real_layer_rows[0].original).toBe(7);
+});
+
 test("revisa el Excel y ejecuta su red hidráulica desde Datos", async ({
   page,
 }) => {

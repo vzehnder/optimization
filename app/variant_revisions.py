@@ -72,6 +72,11 @@ def initialize(store):
             variant_id INTEGER PRIMARY KEY REFERENCES case_input_variants(id) ON DELETE CASCADE,
             values_json TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS mesa_excel_reimports (
+            import_id TEXT PRIMARY KEY,
+            variant_id INTEGER NOT NULL REFERENCES case_input_variants(id) ON DELETE CASCADE,
+            values_json TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS mesa_excel_import_receipts (
             scenario_id INTEGER NOT NULL REFERENCES scenarios(id) ON DELETE CASCADE,
             actor_key TEXT NOT NULL,

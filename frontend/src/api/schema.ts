@@ -3837,10 +3837,17 @@ export interface components {
         };
         /** Body_import_excel_api_scenarios__scenario_id__case_variants_import_excel_post */
         Body_import_excel_api_scenarios__scenario_id__case_variants_import_excel_post: {
-            /** Display Name */
+            /**
+             * Display Name
+             * @default
+             */
             display_name: string;
+            /** Expected Revision Id */
+            expected_revision_id?: number | null;
             /** File */
             file: string;
+            /** Target Variant Id */
+            target_variant_id?: number | null;
         };
         /** Body_import_prices_api_scenarios__scenario_id__hydraulic_simulation_prices_post */
         Body_import_prices_api_scenarios__scenario_id__hydraulic_simulation_prices_post: {
@@ -7276,6 +7283,11 @@ export interface components {
         };
         /** VariantTemplateContext */
         VariantTemplateContext: {
+            /**
+             * Can Reimport
+             * @default false
+             */
+            can_reimport: boolean;
             /** Revision Id */
             revision_id: number;
             /** Scenario Id */
