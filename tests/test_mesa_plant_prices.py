@@ -3,6 +3,7 @@ import unittest
 
 from tests import test_mesa_hydraulic_execution as execution_tests
 from tests.mesa_hydraulic_fixture import seed_hydraulic_mesa, bind_hydraulic_plant_price
+from tests.mesa_initial_state_fixture import seed_initial_reading
 from tests.auth_test_helpers import post_json_with_csrf
 from app.variant_revisions import ensure_revision, save_variant, VariantSaveRequest
 
@@ -23,6 +24,7 @@ class PlantPriceTests(unittest.TestCase):
         revision = ensure_revision(self.store, self.scenario, self.variant)
         save_variant(self.store, self.scenario, self.variant, VariantSaveRequest(case_id=self.case,
             expected_revision_id=revision["id"], base_scenario_version_id=self.base["id"], parameters={"objective": "market_value"}), "mesa-fixture")
+        seed_initial_reading(self.store, f, hydraulic=True)
 
     def preview(self):
         return post_json_with_csrf(self.client, self.path + "/hydraulic-execution/preview", {
@@ -72,6 +74,25 @@ class PlantPriceTests(unittest.TestCase):
         response = self.preview()
         self.assertEqual(response.status_code, 400, response.text)
         self.assertIn("plant_2", response.text)
+
+    def test_table_override_on_plant_price_is_shared_with_its_unit_only(self):
+        bind_hydraulic_plant_price(self.store, self.fixture, self.fixture["variant"], values=(-5, 90))
+        bind_hydraulic_plant_price(self.store, self.fixture, self.fixture["variant"], "plant_2", (80, 20))
+        def prices():
+            mesa = self.client.get(self.path, params=self.params).json()
+            return {c["entity_id"]: s for c in mesa["components"] for s in c["additional_series"]
+                    if s["signal_key"] == "price_usd_per_mwh"}
+        column = prices()["plant_1"]
+        row = column["real_layer_rows"][0]
+        edited = post_json_with_csrf(self.client, self.path + "/table-adjustments", {**self.params,
+            "input_key": column["adjustment_key"], "expected": column["adjustment_version"],
+            "changes": [{"start": row["start"], "end": row["end"], "value": -12}]})
+        self.assertEqual(edited.status_code, 200, edited.text)
+        updated = prices()
+        self.assertEqual(updated["unit_1"]["real_layer_rows"][0]["original"], -5)
+        self.assertEqual(updated["unit_1"]["points"][0]["value"], -12)
+        self.assertEqual(updated["unit_2"]["points"][0]["value"], 80)
+        self.assertEqual(self.preview().json()["preview_periods"][0]["plant_price_usd_per_mwh"], {"plant_1": -12, "plant_2": 80})
 
 
 if __name__ == "__main__":

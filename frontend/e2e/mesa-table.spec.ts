@@ -22,6 +22,61 @@ async function openMesa(page: Page) {
   return fixture;
 }
 
+test("pega ajustes por intervalo y recupera el original al borrar una celda", async ({
+  page,
+}) => {
+  await openMesa(page);
+  const panel = page.getByRole("region", {
+    name: "Demanda · Demanda Norte",
+    exact: true,
+  });
+  await panel.getByRole("button", { name: "Tabla", exact: true }).click();
+  await panel
+    .getByRole("button", { name: /Mostrar original y ajuste manual/ })
+    .click();
+  const cells = panel.getByRole("textbox", { name: /Ajuste manual ·/ });
+  async function paste(index: number, text: string) {
+    await cells.nth(index).evaluate((input, value) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", value);
+      input.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }, text);
+  }
+  const save = panel.getByRole("button", {
+    name: "Guardar cambios",
+    exact: true,
+  });
+  await paste(0, "0\r\n14,5\r\n");
+  await expect(cells.nth(1)).toHaveValue("14,5");
+  await save.click();
+  await expect(panel.getByText("Cambios guardados.")).toBeVisible();
+  await expect(cells.nth(1)).toHaveValue("14.5");
+  await paste(1, "7\r\n8");
+  await expect(panel.getByText(/solo caben 1/)).toBeVisible();
+  await expect(cells.nth(1)).toHaveValue("14.5");
+  await expect(save).toBeDisabled();
+  await paste(0, "\r\n");
+  await save.click();
+  await expect(panel.getByText("Cambios guardados.")).toBeVisible();
+  await expect(cells.first()).toHaveValue("");
+  await expect(
+    panel.locator("tbody tr").first().locator("td").nth(1),
+  ).toContainText("10");
+  await expect(cells.nth(1)).toHaveValue("14.5");
+  await page.reload();
+  await panel.getByRole("button", { name: "Tabla", exact: true }).click();
+  await panel
+    .getByRole("button", { name: /Mostrar original y ajuste manual/ })
+    .click();
+  await expect(cells.nth(1)).toHaveValue("14.5");
+});
+
 test("una columna por serie, fechas compartidas, salidas de lectura y desplazamiento horizontal", async ({
   page,
 }, testInfo) => {
@@ -61,7 +116,7 @@ test("una columna por serie, fechas compartidas, salidas de lectura y desplazami
   await expect(table.locator("tbody tr")).toHaveCount(2);
   await expect(table.locator("tbody tr").first().getByRole("cell")).toHaveText([
     "2026-10-20T00:00:00-03:00",
-    "10",
+    "10Real · Original",
     "20",
     "21",
     "22",
@@ -129,7 +184,7 @@ test("edita el período seleccionado, guarda en la variante y conserva las fecha
   const editor = page.getByRole("dialog", {
     name: "Editar entrada · Demanda medida",
   });
-  await expect(editor).toContainText(`(#${fixture.variant.id})`);
+  await expect(editor).toContainText(fixture.variant.display_name);
   await expect(editor.getByLabel("Valor del intervalo 1 (MW)")).toHaveCount(0);
   await expect(editor.getByLabel("Valor del intervalo 2 (MW)")).toBeFocused();
   await editor.getByLabel("Valor del intervalo 2 (MW)").fill("18");
@@ -151,7 +206,9 @@ test("edita el período seleccionado, guarda en la variante y conserva las fecha
   expect(series.points.map((point: { value: number }) => point.value)).toEqual([
     10, 18,
   ]);
-  expect(series.revision_id).not.toBe(fixture.receipt.revision_id);
+  expect(series.revision_id).toBe(fixture.receipt.revision_id);
+  expect(series.real_layer_rows[1].original).toBe(12);
+  expect(series.real_layer_rows[1].manual).toBe(18);
   await page.getByLabel("Inicio de ejecución", { exact: true }).fill("");
   await page.getByLabel("Fin de ejecución (exclusivo)").fill("");
   await expect(table.locator("tbody tr")).toHaveCount(2);

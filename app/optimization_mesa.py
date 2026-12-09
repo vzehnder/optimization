@@ -96,6 +96,8 @@ class MesaSeries(BaseModel):
     data_class_key: str | None = None
     unit: str = "MW"
     editable: bool = False
+    adjustment_key: str | None = None
+    adjustment_version: str | None = None
     real_layers: bool = False
     input_sources: bool = False
     input_policy: Literal["prefer_real", "projected_only"] | None = None
@@ -747,7 +749,11 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
                    variant_id=variant_id, revision=variant_revision, range_start=range_start, range_end=range_end)
     if excel_inputs:
         from app.mesa_variant_template import project_excel_inputs
-        project_excel_inputs(store, components, excel_inputs, range_start, range_end, effective, with_run=selected is not None)
+        project_excel_inputs(store, components, excel_inputs, range_start, range_end, effective, with_run=selected is not None,
+                             adjustments=config.get("table_adjustments"))
+    else:
+        from app.mesa_table_adjustments import project_references
+        project_references(components, variant_revision)
     return {
         "context": {"project_id": project["id"], "project_name": project["name"],
                     "scenario_id": scenario_id, "scenario_name": scenario["name"],

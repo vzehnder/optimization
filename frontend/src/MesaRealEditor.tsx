@@ -78,6 +78,7 @@ function LayerForm({
   target,
   context,
   range,
+  start,
   onClose,
   onSaved,
   closeRef,
@@ -234,6 +235,9 @@ function LayerForm({
                   <td>
                     <input
                       aria-label={`Valor del intervalo ${index + 1} (${data.unit})`}
+                      autoFocus={
+                        !!start && Date.parse(start) === Date.parse(row.start)
+                      }
                       type="text"
                       inputMode="decimal"
                       placeholder="Sin ajuste"

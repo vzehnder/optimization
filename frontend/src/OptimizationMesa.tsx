@@ -52,6 +52,7 @@ function positiveId(value: string | null | undefined) {
 }
 
 function SeriesPanel({
+  context,
   component,
   title,
   mode,
@@ -65,6 +66,7 @@ function SeriesPanel({
   comparisonMode,
   editingDisabled = false,
 }: {
+  context: Mesa["context"];
   component: Mesa["components"][number];
   title: string;
   mode: "chart" | "table";
@@ -166,7 +168,9 @@ function SeriesPanel({
                     ? "Medición"
                     : "Entrada"}{" "}
               ·{" "}
-              {series.editable || series.role === "support"
+              {series.editable ||
+              series.adjustment_key ||
+              series.role === "support"
                 ? "Editable"
                 : "Solo lectura"}
             </p>
@@ -327,6 +331,7 @@ function SeriesPanel({
         )}
         {mode === "table" && !comparisonMode && (
           <MesaSeriesTable
+            context={context}
             title={title}
             series={seriesKeys.flatMap((key) => {
               const series = available.find((item) => item.signal_key === key);
@@ -784,6 +789,7 @@ function MesaContent({
           );
           return component ? (
             <SeriesPanel
+              context={context}
               component={component}
               title={panel.title}
               mode={panel.mode}
@@ -945,7 +951,7 @@ export function OptimizationMesaView({
           key={`${scenarioId}:${caseId}:${variantId}`}
           data={query.data}
           canSchedule={canSchedule}
-          busy={query.isFetching}
+          busy={query.isPlaceholderData}
         />
       )}
     </section>

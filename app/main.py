@@ -5138,6 +5138,7 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(error)) from error
 
     from app.mesa_real_layers import register_routes as register_real_layer_routes
+    from app.mesa_table_adjustments import register_routes as register_table_adjustments
     from app.mesa_production_outputs import register_routes as register_production_output_routes
     from app.mesa_operational_comparison import register_routes as register_operational_comparison_routes
     register_operational_comparison_routes(app, store)
@@ -5149,6 +5150,7 @@ def create_app(
     from app.mesa_input_sources import register_routes as register_input_source_routes
     register_input_source_routes(app, analyst_store)
     register_real_layer_routes(app, analyst_store)
+    register_table_adjustments(app, analyst_store)
 
     @app.get("/api/scenarios/{scenario_id}/mesa/inputs/{object_id}/{signal_key}", response_model=MesaEditContext)
     async def get_mesa_input_edit(scenario_id: int, object_id: int, signal_key: str, case_id: int, variant_id: int):

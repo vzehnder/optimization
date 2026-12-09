@@ -40,6 +40,8 @@ class InputSelectionRow(BaseModel):
     real: float | None
     projected: float | None
     effective: float | None
+    original: float | None = None
+    manual: float | None = None
     selected_class: Literal["real", "projected"] | None
     provenance: str
 
@@ -99,6 +101,9 @@ def resolve_input(store, *, scenario_id, case_id, variant_id, object_id, signal_
     intervals = sorted(set().union(*(set(rows) for rows in indexed.values())))
     previous_end = None
     rows = []
+    from app.mesa_table_adjustments import reference_key
+    key = reference_key(ref)
+    adjustments = revision["configuration"].get("table_adjustments", {}).get(key, {})
     for item in intervals:
         values = {key: indexed.get(key, {}).get(item, {}) for key in ("real", "projected")}
         point = next(v for v in values.values() if v)
@@ -107,11 +112,15 @@ def resolve_input(store, *, scenario_id, case_id, variant_id, object_id, signal_
         previous_end = instant(point["end"])
         chosen = "real" if selected["policy"] == "prefer_real" and values["real"].get("effective") is not None else "projected"
         value = values[chosen].get("effective")
+        manual = adjustments.get(item)
         rows.append({"start": point["start"], "end": point["end"],
             "real": values["real"].get("effective"), "projected": values["projected"].get("effective"),
-            "effective": value, "selected_class": chosen if value is not None else None,
-            "provenance": values[chosen].get("provenance", "missing") if value is not None else "missing"})
+            "original": values[chosen].get("original"), "manual": manual,
+            "effective": manual if manual is not None else value, "selected_class": chosen if value is not None else None,
+            "provenance": "manual" if manual is not None else values[chosen].get("provenance", "missing")})
     return {"policy": selected["policy"], "layers": layers, "rows": rows,
+            "adjustment_key": key, "adjustment_version": fingerprint([selected["policy"], adjustments,
+                {k: [v["original_content_hash"], v["manual_content_hash"]] for k, v in layers.items()}]),
             "unit": next(iter(layers.values()))["unit"], "timezone": next(iter(layers.values()))["timezone"]}
 
 

@@ -111,6 +111,29 @@ class MesaInputSourcesTests(unittest.TestCase):
         return {**self.params, "range_start": "2026-10-20T00:00:00-03:00", "range_end": "2026-10-20T02:00:00-03:00",
                 "timezone": "America/Santiago", "resolution_hours": 1}
 
+    def test_table_adjustment_wins_across_source_policies_until_cleared(self):
+        def series():
+            data = self.client.get(self.path, params=self.params).json()
+            return next(c["series"] for c in data["components"] if c["entity_id"] == "load_north")
+        def edit(value):
+            current = series()
+            row = current["real_layer_rows"][0]
+            return post_json_with_csrf(self.client, self.path + "/table-adjustments", {**self.params,
+                "input_key": current["adjustment_key"], "expected": current["adjustment_version"],
+                "changes": [{"start": row["start"], "end": row["end"], "value": value}]})
+        self.assertEqual(self.configure().status_code, 201)
+        self.assertEqual(edit(0).status_code, 200)
+        self.assertEqual(self.configure("projected_only").status_code, 201)
+        self.publish_real()
+        row = series()["real_layer_rows"][0]
+        self.assertEqual((row["original"], row["manual"], row["effective"]), (20, 0, 0))
+        preview = post_json_with_csrf(self.client, self.path + "/execution/preview", self.execution_payload())
+        self.assertEqual(preview.status_code, 200, preview.text)
+        demand = next(s for s in preview.json()["series_bindings"] if s["signal_key"] == "load_demand_mw")
+        self.assertEqual([r["effective"] for r in demand["input_selection"]["rows"]], [0, 30])
+        self.assertEqual(edit(None).status_code, 200)
+        self.assertEqual([r["value"] for r in series()["points"]], [20, 30])
+
     def wait_run(self, run_id):
         deadline = time.monotonic() + 240
         while time.monotonic() < deadline:

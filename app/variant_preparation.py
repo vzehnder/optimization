@@ -10,10 +10,11 @@ from app.required_signals import discover_required_signals, evaluate_variant_com
 from app.variant_revisions import VariantRevisionConflict, model_for_revision, fingerprint
 
 
-def source_for_reference(store, scenario_id, variant_id, ref):
+def source_for_reference(store, scenario_id, variant_id, ref, *, apply_adjustments=True):
     from app.mesa_real_layers import is_layered_reference, effective_source
     from app.variant_revisions import current
-    if is_layered_reference(store, ref, current(store, variant_id)):
+    saved = current(store, variant_id)
+    if is_layered_reference(store, ref, saved):
         return effective_source(store, scenario_id, variant_id, ref)
     label = f"{ref.get('entity_id') or 'sistema'} / {ref['signal_key']}"
     if ref["mode"] == "canonical":
@@ -46,6 +47,15 @@ def source_for_reference(store, scenario_id, variant_id, ref):
         provenance["data_class_key"] = source.get("data_kind")
     else:
         raise ValueError(f"Entrada {label}: modo de fuente desconocido.")
+    from app.mesa_table_adjustments import reference_key, interval_key
+    changes = (saved or {}).get("configuration", {}).get("table_adjustments", {}).get(reference_key(ref), {})
+    if changes and apply_adjustments:
+        by_period = {p["period_index"]: interval_key(p["timestamp_start"], p["timestamp_end"]) for p in source["periods"]}
+        for value in source["values"]:
+            key = by_period[value["period_index"]]
+            if value["signal_key"] == ref["signal_key"] and key in changes:
+                value["value_numeric"] = changes[key]
+        provenance["table_adjustments"] = changes
     return source, provenance
 
 
@@ -86,7 +96,7 @@ def electrical_document(store, scenario_id, variant_id, revision, start, end, zo
     document = model_for_revision(store, revision)
     if dataset := revision["configuration"].get("excel_inputs"):
         document["time_series"], provenance = electrical_excel_periods(
-            ExcelInputs(store, dataset), document, start, end, zone, resolution)
+            ExcelInputs(store, dataset, revision["configuration"].get("table_adjustments")), document, start, end, zone, resolution)
         return document, provenance
     refs = revision["configuration"]["series_references"]
     required = discover_required_signals(document, separate_grid_prices=any(r["mode"] == "canonical" for r in refs))
@@ -135,7 +145,7 @@ def hydraulic_document(store, scenario_id, variant_id, revision, payload):
     references = revision["configuration"]["series_references"]
     dataset = revision["configuration"].get("excel_inputs")
     if dataset:
-        excel = ExcelInputs(store, dataset)
+        excel = ExcelInputs(store, dataset, revision["configuration"].get("table_adjustments"))
         targets = {(r.entity_type, r.entity_id, r.signal_key) for r in discover_required_signals(document)}
         targets.update(configured_hydraulic_flows(document, dataset["columns"]))
         for field, entity in required:
@@ -176,6 +186,13 @@ def hydraulic_document(store, scenario_id, variant_id, revision, payload):
                 rows = [{**p, "value": inherited_value(p, field, entity)} for p in document["time_series"]]
             except KeyError as error:
                 raise ValueError(f"Entrada {entity or 'sistema'} / {key}: faltan valores heredados de la base.") from error
+            from app.mesa_table_adjustments import reference_key, interval_key
+            changes = revision["configuration"].get("table_adjustments", {}).get(reference_key(ref), {})
+            if changes:
+                for row in rows:
+                    left = _instant(row["timestamp"])
+                    period_key = interval_key(left.isoformat(), (left + timedelta(hours=row["duration_hours"])).isoformat())
+                    row["value"] = changes.get(period_key, row["value"])
             lineage = {**ref, "source_scenario_version_id": revision["configuration"]["base_scenario_version_id"],
                 "content_hash": fingerprint(rows), "timezone": "UTC"}
         else:
@@ -288,7 +305,7 @@ def projected_series(store, scenario_id, revision, ref, document, key):
             points.append({"start": start.isoformat(), "end": (start + timedelta(hours=period["duration_hours"])).isoformat(), "value": value})
         return {**series, "status": "available", "message": "", "source": "inherited_base", "points": points}
     try:
-        source, lineage = source_for_reference(store, scenario_id, revision["variant_id"], ref)
+        source, lineage = source_for_reference(store, scenario_id, revision["variant_id"], ref, apply_adjustments=False)
     except (ValueError, KeyError) as error:
         return {**series, "status": "unavailable", "message": str(error)}
     values = {v["period_index"]: v["value_numeric"] for v in source["values"] if v["signal_key"] == ref["signal_key"]}

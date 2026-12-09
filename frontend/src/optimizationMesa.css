@@ -1204,6 +1204,7 @@ body:has(.mesa-expanded-dialog[open]) {
   accent-color: var(--theme-deep);
 }
 .mesa-wide-table-scroll {
+  container-type: size;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
@@ -1250,6 +1251,16 @@ body:has(.mesa-expanded-dialog[open]) {
   z-index: 3;
   background: var(--theme-table-heading);
 }
+@container (max-height: 9rem) {
+  .mesa-wide-table-scroll thead th {
+    position: relative;
+    top: auto;
+  }
+  .mesa-wide-table-scroll thead tr > :first-child {
+    position: sticky;
+    top: auto;
+  }
+}
 .mesa-wide-table-scroll .mesa-edit-cell {
   min-width: 72px;
   width: 100%;
@@ -1262,6 +1273,18 @@ body:has(.mesa-expanded-dialog[open]) {
   background: var(--theme-surface);
   border: 1px solid var(--theme-control-border);
   border-radius: 3px;
+}
+
+.mesa-adjustment-heading span[role="status"] {
+  max-width: 20rem;
+  white-space: normal;
+}
+.mesa-wide-table-scroll .mesa-adjustment-value {
+  width: 100%;
+  min-width: 7rem;
+  text-align: right;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
 }
 
 .mesa-real-editor.mesa-input-editor {

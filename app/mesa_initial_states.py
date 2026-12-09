@@ -157,7 +157,7 @@ def read_states(store, scenario_id, case_id, variant_id, at, *, include_candidat
     revision = ensure_revision(store, scenario_id, variant_id)
     timestamp = instant(at).isoformat()
     dataset = revision["configuration"].get("excel_inputs")
-    excel = ExcelInputs(store, dataset) if dataset else None
+    excel = ExcelInputs(store, dataset, revision["configuration"].get("table_adjustments")) if dataset else None
     items = []
     if document is None:
         document = model_for_revision(store, revision)
@@ -176,9 +176,14 @@ def read_states(store, scenario_id, case_id, variant_id, at, *, include_candidat
                     error = limit_error(target, volume)
                 except ValueError as exc:
                     error = f"{target['entity_id']}: {exc}"
-            items.append({**target, "at": timestamp, "original": volume, "effective": volume,
-                "provenance": "excel_elevation", "error": error, "manual_content_hash": fingerprint({}),
-                "source": {"signal_key": ELEVATION, "value": level, "unit": "m", "dataset_variant_id": excel.variant_id}})
+            raw = excel.sample_at(kind, target["entity_id"], ELEVATION, instant(at), original=True)
+            correction = excel.manual_at(kind, target["entity_id"], ELEVATION, instant(at))
+            original_volume = curves[(kind, target["entity_id"])].volume(raw) if raw is not None else None
+            items.append({**target, "at": timestamp, "original": original_volume, "effective": volume,
+                "manual": volume if correction is not None else None, "provenance": "excel_elevation", "error": error,
+                "manual_content_hash": fingerprint({timestamp: correction} if correction is not None else {}),
+                "source": {"signal_key": ELEVATION, "value": level, "original": raw, "manual": correction,
+                           "unit": "m", "dataset_variant_id": excel.variant_id}})
             continue
         key = identity(target["object_id"], target["signal_key"])
         manual = revision["configuration"].get("real_adjustments", {}).get(key, {})
@@ -200,8 +205,12 @@ def read_states(store, scenario_id, case_id, variant_id, at, *, include_candidat
                 source_error = f"{target['entity_id']} / {target['signal_key']}: {error}"
                 source = {**selected, "error": source_error}
         elif excel:
-            original = excel.sample_at(kind, target["entity_id"], target["signal_key"], instant(at))
+            original = excel.sample_at(kind, target["entity_id"], target["signal_key"], instant(at), original=True)
             origin = "excel"
+        if excel:
+            table_value = excel.manual_at(kind, target["entity_id"], target["signal_key"], instant(at))
+            if table_value is not None:
+                value = table_value
         effective = value if value is not None else original
         missing = f"Falta estado inicial real: {target['entity_id']} / {target['signal_key']} en {timestamp}."
         if excel and not selected:

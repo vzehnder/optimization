@@ -3273,6 +3273,28 @@
             "title": "End",
             "type": "string"
           },
+          "manual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual"
+          },
+          "original": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original"
+          },
           "projected": {
             "anyOf": [
               {
@@ -5705,6 +5727,28 @@
       },
       "MesaSeries": {
         "properties": {
+          "adjustment_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjustment Key"
+          },
+          "adjustment_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjustment Version"
+          },
           "binding_state": {
             "anyOf": [
               {
@@ -9389,6 +9433,45 @@
           "system_case_json"
         ],
         "title": "SystemCaseValidationRequest",
+        "type": "object"
+      },
+      "TableAdjustmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "integer"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/RealLayerPoint"
+            },
+            "maxItems": 100000,
+            "minItems": 1,
+            "title": "Changes",
+            "type": "array"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "input_key": {
+            "title": "Input Key",
+            "type": "string"
+          },
+          "variant_id": {
+            "title": "Variant Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "case_id",
+          "variant_id",
+          "input_key",
+          "expected",
+          "changes"
+        ],
+        "title": "TableAdjustmentRequest",
         "type": "object"
       },
       "TimeSeriesCatalogImportRequest": {
@@ -22611,6 +22694,56 @@
           }
         },
         "summary": "Update"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/table-adjustments": {
+      "post": {
+        "operationId": "save_api_scenarios__scenario_id__mesa_table_adjustments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableAdjustmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Save Api Scenarios  Scenario Id  Mesa Table Adjustments Post",
+                  "type": "integer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save"
       }
     },
     "/api/scenarios/{scenario_id}/mesa/variants": {

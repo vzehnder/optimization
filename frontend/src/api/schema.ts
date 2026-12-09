@@ -3336,6 +3336,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scenarios/{scenario_id}/mesa/table-adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save */
+        post: operations["save_api_scenarios__scenario_id__mesa_table_adjustments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scenarios/{scenario_id}/mesa/variants": {
         parameters: {
             query?: never;
@@ -4947,6 +4964,10 @@ export interface components {
             effective: number | null;
             /** End */
             end: string;
+            /** Manual */
+            manual?: number | null;
+            /** Original */
+            original?: number | null;
             /** Projected */
             projected: number | null;
             /** Provenance */
@@ -5765,6 +5786,10 @@ export interface components {
         };
         /** MesaSeries */
         MesaSeries: {
+            /** Adjustment Key */
+            adjustment_key?: string | null;
+            /** Adjustment Version */
+            adjustment_version?: string | null;
             /** Binding State */
             binding_state?: string | null;
             /** Content Hash */
@@ -7017,6 +7042,19 @@ export interface components {
         SystemCaseValidationRequest: {
             /** System Case Json */
             system_case_json: string;
+        };
+        /** TableAdjustmentRequest */
+        TableAdjustmentRequest: {
+            /** Case Id */
+            case_id: number;
+            /** Changes */
+            changes: components["schemas"]["RealLayerPoint"][];
+            /** Expected */
+            expected: string;
+            /** Input Key */
+            input_key: string;
+            /** Variant Id */
+            variant_id: number;
         };
         /** TimeSeriesCatalogImportRequest */
         TimeSeriesCatalogImportRequest: {
@@ -15183,6 +15221,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductionSchedule"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_api_scenarios__scenario_id__mesa_table_adjustments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableAdjustmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": number;
                 };
             };
             /** @description Validation Error */

@@ -32117,7 +32117,7 @@ class AnalystStore:
         from app.variant_revisions import current
         revision = current(self, variant_id)
         from app.mesa_initial_states import uses_initial_states
-        if uses_initial_states(self, variant_id) or (revision and any(revision["configuration"].get(key) for key in ("real_adjustments", "projected_adjustments", "input_sources"))):
+        if uses_initial_states(self, variant_id) or (revision and any(revision["configuration"].get(key) for key in ("real_adjustments", "projected_adjustments", "input_sources", "table_adjustments"))):
             prepared = self.materialize_run_from_canonical_bindings(
                 scenario_id=scenario_id, variant_id=variant_id, range_start=range_start, range_end=range_end,
                 expected_bindings_revision=expected_bindings_revision, prepare_only=True,

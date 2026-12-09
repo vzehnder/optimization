@@ -4,6 +4,7 @@ import json
 from zoneinfo import ZoneInfo
 
 from app.reservoir_curves import ELEVATION
+from app.mesa_table_adjustments import input_key, interval_key
 from app.required_signals import discover_required_signals, evaluate_variant_completeness, required_signal_status_to_dict
 
 
@@ -58,7 +59,7 @@ def excel_preparation(document, dataset, revision_id):
 
 
 class ExcelInputs:
-    def __init__(self, store, dataset):
+    def __init__(self, store, dataset, adjustments=None):
         row = store.connection.execute("SELECT values_json FROM mesa_excel_values WHERE variant_id = ?",
                                        (dataset["dataset_variant_id"],)).fetchone()
         self.start = datetime.fromisoformat(dataset["start"])
@@ -68,13 +69,31 @@ class ExcelInputs:
         self.volume_from_elevation = dataset.get("reservoir_input") == ELEVATION
         self.columns = {(c["entity_type"], c["entity_id"], c["signal_key"]): (c, values)
                         for c, values in zip(dataset["columns"], json.loads(row["values_json"]), strict=True)}
+        self.originals = {key: values for key, (_, values) in self.columns.items()}
+        self.adjustments = adjustments or {}
+        for key, (column, original) in self.columns.items():
+            points = self.adjustments.get(input_key(*key))
+            if not points:
+                continue
+            values = original.copy()
+            for period, value in points.items():
+                left, right = map(datetime.fromisoformat, period.split("/"))
+                index, remainder = divmod(left - self.start, self.step)
+                if not remainder and right - left == self.step and 0 <= index < len(values):
+                    values[index] = value
+            self.columns[key] = column, values
 
-    def sample_at(self, kind, entity, signal, at):
-        _, values = self.columns.get((kind, entity, signal), ({}, []))
+    def sample_at(self, kind, entity, signal, at, *, original=False):
+        key = (kind, entity, signal)
+        values = self.originals.get(key, []) if original else self.columns.get(key, ({}, []))[1]
         index, remainder = divmod(at - self.start, self.step)
         if not remainder and 0 <= index < len(values):
             return values[index]
         return None
+
+    def manual_at(self, kind, entity, signal, at):
+        points = self.adjustments.get(input_key(kind, entity, signal), {})
+        return points.get(interval_key(at.isoformat(), (at + self.step).isoformat()))
 
     def mean_generation(self, kind, entity, start, end):
         """Measured mean MW, only when the Excel readings cover the entire interval."""
@@ -108,6 +127,9 @@ class ExcelInputs:
 
     def lineage(self, kind, entity, signal):
         column, _ = self.columns[(kind, entity, signal)]
-        return {"mode": "excel", "dataset_variant_id": self.variant_id, "signal_key": signal,
+        source = {"mode": "excel", "dataset_variant_id": self.variant_id, "signal_key": signal,
                 "entity_type": kind, "entity_id": entity, "linkable_object_id": column["object_id"],
                 "timezone": self.zone.key}
+        if changes := self.adjustments.get(input_key(kind, entity, signal)):
+            source["table_adjustments"] = changes
+        return source

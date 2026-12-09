@@ -11,9 +11,11 @@ export function selectionLabel(
   return [
     ...new Set(
       rows.map((r) =>
-        r.selected_class === null
-          ? "Ausente"
-          : `${r.selected_class === "real" ? "Real" : "Proyección"} · ${r.provenance === "manual" ? "Ajuste manual" : "Original"}`,
+        r.manual != null
+          ? "Ajuste manual"
+          : r.selected_class === null
+            ? "Ausente"
+            : `${r.selected_class === "real" ? "Real" : "Proyección"} · ${r.provenance === "manual" ? "Ajuste manual" : "Original"}`,
       ),
     ),
   ].join(" / ");

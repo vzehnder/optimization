@@ -21,6 +21,7 @@ from app.mesa_initial_states import state_source
 from app.mesa_modes import production_for_case
 from app.mesa_operational_comparison import measurement
 from app.mesa_input_sources import resolve_input
+from app.mesa_table_adjustments import annotate, input_key, interval_key, reference_key
 from app.mesa_real_layers import identity, instant, interval, is_layered_reference
 from app.optimization_mesa import _instant, diagram_flow_series
 from app.required_signals import discover_required_signals
@@ -247,7 +248,7 @@ def bound_cells(store, scenario_id, revision, ref, grid):
     return interval_cells(rows, grid, signal)
 
 
-def inherited_intervals(periods, ref):
+def inherited_intervals(periods, ref, adjustments=None):
     field = "plant_price_usd_per_mwh" if ref.get("entity_type") == "hydraulic_plant" else ref["signal_key"]
     for period in periods:
         try:
@@ -255,7 +256,10 @@ def inherited_intervals(periods, ref):
         except KeyError:
             continue
         start = _instant(period["timestamp"], "UTC")
-        yield start, start + timedelta(hours=period["duration_hours"]), value
+        end = start + timedelta(hours=period["duration_hours"])
+        if adjustments:
+            value = adjustments.get(interval_key(start.isoformat(), end.isoformat()), value)
+        yield start, end, value
 
 
 def sample_cells(samples, grid):
@@ -338,6 +342,7 @@ def reference_cells(store, scenario_id, revision, columns, grid):
     result = {}
     refs = revision["configuration"]["series_references"]
     document = model_for_revision(store, revision)
+    adjustments = revision["configuration"].get("table_adjustments", {})
     bindings = {(r.get("entity_type"), r.get("entity_id"), r["signal_key"]): r for r in refs}
     destinations = defaultdict(list)
     for signal, entries in columns.items():
@@ -353,7 +358,7 @@ def reference_cells(store, scenario_id, revision, columns, grid):
     for ref_key, targets in destinations.items():
         ref = bindings[ref_key]
         if ref["mode"] == "inherit":
-            cells = interval_cells(inherited_intervals(document["time_series"], ref), grid, ref["signal_key"])
+            cells = interval_cells(inherited_intervals(document["time_series"], ref, adjustments.get(reference_key(ref))), grid, ref["signal_key"])
         else:
             cells = bound_cells(store, scenario_id, revision, ref, grid)
         result.update(dict.fromkeys(targets, cells))
@@ -369,7 +374,9 @@ def reference_cells(store, scenario_id, revision, columns, grid):
                 item = inventory.get(key[:2], {})
                 if key not in result and item.get("is_active") and item.get(field):
                     series = diagram_flow_series(store, project_id, item[field])
-                    rows = ((_instant(p["start"], series["timezone"]), _instant(p["end"], series["timezone"]), p["value"])
+                    manual = adjustments.get(input_key(*key), {})
+                    rows = ((_instant(p["start"], series["timezone"]), _instant(p["end"], series["timezone"]),
+                             manual.get(interval_key(p["start"], p["end"]), p["value"]) if manual else p["value"])
                             for p in series["points"])
                     result[key] = interval_cells(rows, grid, signal)
     return result
@@ -378,7 +385,7 @@ def reference_cells(store, scenario_id, revision, columns, grid):
 def prefilled_values(store, scenario_id, revision, columns, grid, curves):
     config = revision["configuration"]
     dataset = config.get("excel_inputs")
-    excel = ExcelInputs(store, dataset) if dataset else None
+    excel = ExcelInputs(store, dataset, config.get("table_adjustments")) if dataset else None
     result = (imported_interval_cells(excel, grid) if excel
               else reference_cells(store, scenario_id, revision, columns, grid))
     for column in columns.get(ACTUAL_GENERATION, []):
@@ -613,10 +620,10 @@ def validate_elevations(curve, levels, legacy_volumes, column, entity):
             raise ValueError(f"{SHEET_NAMES[ELEVATION]}!{column}{i+2} ({entity}): {error}") from error
 
 
-def project_excel_inputs(store, components, dataset, range_start, range_end, document, *, with_run=False):
+def project_excel_inputs(store, components, dataset, range_start, range_end, document, *, with_run=False, adjustments=None):
     if with_run and not any(column["signal_key"] == ACTUAL_GENERATION for column in dataset["columns"]):
         return
-    excel = ExcelInputs(store, dataset)
+    excel = ExcelInputs(store, dataset, adjustments)
     zone, start, step = excel.zone, excel.start, excel.step
     lower = datetime.fromisoformat(range_start) if range_start else start
     upper = datetime.fromisoformat(range_end) if range_end else start + dataset["count"] * step
@@ -645,6 +652,12 @@ def project_excel_inputs(store, components, dataset, range_start, range_end, doc
             "source": "excel", "timezone": dataset["timezone"], "status": "available",
             "points": [{**interval, "value": samples[i]} for i, interval in intervals if samples[i] is not None],
             "missing_intervals": [interval for i, interval in intervals if samples[i] is None]})
+        if signal != ACTUAL_GENERATION:
+            key = input_key(*entity, signal)
+            originals = excel.originals[(*entity, signal)]
+            annotate(inputs[entity][-1], key, excel.adjustments.get(key, {}),
+                     dataset["dataset_variant_id"],
+                     [{**period, "original": originals[i]} for i, period in intervals])
         if signal == ELEVATION and entity in curves:
             level_series = inputs[entity][-1]
             volumes = []
@@ -656,6 +669,7 @@ def project_excel_inputs(store, components, dataset, range_start, range_end, doc
                     message = f"{entity[1]} · {point['start']}: {error}"
                     break
             inputs[entity].append({**level_series, "signal_key": VOLUME, "name": "Volumen calculado", "unit": "hm³",
+                "adjustment_key": None, "adjustment_version": None, "real_layer_rows": None,
                 "role": "support", "source": "derived:reservoir_elevation", "points": [] if message else volumes,
                 "status": "unavailable" if message else "available", "message": message})
     for entity, component in by_entity.items():

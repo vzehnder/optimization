@@ -268,6 +268,10 @@ def project_layers(store, components, *, scenario_id, case_id, variant_id, revis
         for series in [component["series"], *component.get("additional_series", [])]:
             key = identity(component["linkable_object_id"], series["signal_key"])
             ref = refs.get(key)
+            if not ref and series["signal_key"] == "price_usd_per_mwh" and series.get("role") == "input":
+                from app.variant_preparation import plant_price_reference
+                ref = plant_price_reference(revision["configuration"]["series_references"],
+                                            component.get("parent_entity_id") or component["entity_id"])
             if (not ref or series.get("role", "input") != "input" or series.get("run_id")
                     or not component.get("is_active", True) or not is_layered_reference(store, ref, revision)):
                 continue
@@ -275,7 +279,7 @@ def project_layers(store, components, *, scenario_id, case_id, variant_id, revis
             try:
                 from app.mesa_input_sources import resolve_input
                 selection = resolve_input(store, scenario_id=scenario_id, case_id=case_id, variant_id=variant_id,
-                                     object_id=component["linkable_object_id"], signal_key=series["signal_key"],
+                                     object_id=ref["linkable_object_id"], signal_key=ref["signal_key"],
                                      range_start=range_start, range_end=range_end)
             except (ValueError, KeyError) as error:
                 series.update(points=[], editable=False, status="unavailable" if isinstance(error, (KeyError, VariantRevisionConflict)) else "no_coverage", message=str(error))
@@ -284,11 +288,17 @@ def project_layers(store, components, *, scenario_id, case_id, variant_id, revis
             original = store.read_canonical_revision(layers["original_revision_id"], with_values=False)
             series.update(points=[{"start": r["start"], "end": r["end"], "value": r["effective"]}
                                   for r in selection["rows"] if r["effective"] is not None],
-                          source="selected_effective" if "projected" in selection["layers"] else "real_effective", status="available", message="", editable=True,
+                          source="selected_effective" if "projected" in selection["layers"] else "real_effective", status="available", message="",
+                          editable=(component["linkable_object_id"] == ref["linkable_object_id"]
+                                    and series["signal_key"] == ref["signal_key"]),
                           revision_id=original["id"], revision_number=original["revision_number"],
                           content_hash=original["content_hash"], signal_id=ref["signal_id"],
                           time_series_set_id=ref["time_series_set_id"], timezone=original["timezone"],
-                          real_layer_rows=[{**r, "original": None, "manual": None} for r in selection["rows"]],
+                          real_layer_rows=[{**r, "manual": r["effective"] if r["provenance"] == "manual" else None}
+                                           for r in selection["rows"]], adjustment_key=selection["adjustment_key"],
+                          adjustment_rules=layers["validation_rules"], adjustment_object_id=ref["linkable_object_id"],
+                          adjustment_signal_key=ref["signal_key"],
+                          adjustment_version=selection["adjustment_version"],
                           input_sources=True, input_policy=selection["policy"], input_selection_rows=selection["rows"],
                           manual_revision_id=layers["manual_revision_id"])
             if not series["points"]:
@@ -351,12 +361,16 @@ def effective_source(store, scenario_id, variant_id, ref):
 def adjusted_variant_sources(store, scenario_id, variant_id):
     """Keep older run/rule entry points from bypassing saved mesa corrections."""
     revision = ensure_revision(store, scenario_id, variant_id)
-    if not any(revision["configuration"].get(key) for key in ("real_adjustments", "projected_adjustments", "input_sources")):
+    if not any(revision["configuration"].get(key) for key in ("real_adjustments", "projected_adjustments", "input_sources", "table_adjustments")):
         return {}
     try:
         assert_bindings_executable(store, scenario_id, variant_id)
-        return {ref["binding_id"]: effective_source(store, scenario_id, variant_id, ref)
-                for ref in revision["configuration"]["series_references"] if is_layered_reference(store, ref, revision)}
+        from app.mesa_table_adjustments import reference_key
+        from app.variant_preparation import source_for_reference
+        return {ref["binding_id"]: source_for_reference(store, scenario_id, variant_id, ref)
+                for ref in revision["configuration"]["series_references"] if ref["mode"] == "canonical"
+                and (is_layered_reference(store, ref, revision)
+                     or reference_key(ref) in revision["configuration"].get("table_adjustments", {}))}
     except (ValueError, KeyError) as error:
         raise BindingMutationError("TS_BINDING_EXECUTION_BLOCKED", details=[{"reason": str(error)}]) from error
 
