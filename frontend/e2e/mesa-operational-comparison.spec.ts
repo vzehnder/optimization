@@ -72,6 +72,13 @@ test("Comparar operación real conserva capas, diferencias y huecos al corregir 
   await output.getByRole("button", { name: "Gráfico", exact: true }).click();
   await expect(output.getByRole("img")).toBeVisible();
   await expect(output.getByRole("img")).toContainText("Real efectiva");
+  const chart = output.getByRole("img");
+  await expect(
+    chart.locator('[data-series="effective"] g line').first(),
+  ).not.toHaveCSS("stroke-dasharray", "none");
+  await expect(
+    chart.locator('[data-series="optimal"] g line').first(),
+  ).toHaveCSS("stroke-dasharray", "none");
   await page.screenshot({
     path: testInfo.outputPath("comparacion-real-1440.png"),
     fullPage: true,

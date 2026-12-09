@@ -8,13 +8,14 @@
 } from "react";
 import type { components } from "./api/schema";
 import { selectionLabel } from "./mesaInputSelection";
-import { seriesAxis, type MesaAxis } from "./mesaChartData";
+import { measuredStroke, seriesAxis, type MesaAxis } from "./mesaChartData";
 import {
   aggregateChartPoints,
   chartAggregation,
   chartPointAt,
   chartPoints,
   chartSegments,
+  isRealSeries,
   type ChartRange,
 } from "./mesaChartAggregation";
 
@@ -38,6 +39,39 @@ const colors = [
   "#a12e72",
   "#557523",
 ];
+const referenceColors = [
+  "#ab5918",
+  "#3375a6",
+  "#388261",
+  "#a14475",
+  "#735b19",
+  "#62519a",
+];
+
+function LineSample({
+  color,
+  real,
+}: {
+  color: string;
+  real: boolean | "mixed";
+}) {
+  return (
+    <svg aria-hidden="true" width="24" height="8" viewBox="0 0 24 8">
+      <line
+        x1="1"
+        x2={real === "mixed" ? 12 : 23}
+        y1="4"
+        y2="4"
+        stroke={color}
+        strokeWidth="2"
+        {...(real && measuredStroke)}
+      />
+      {real === "mixed" && (
+        <line x1="12" x2="23" y1="4" y2="4" stroke={color} strokeWidth="2" />
+      )}
+    </svg>
+  );
+}
 const axisName = (axis: MesaAxis) =>
   axis === "primary" ? "Eje Y primario" : "Eje Y secundario";
 const numberLabel = (value: number) =>
@@ -105,7 +139,9 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
     return entries.map((entry) => ({
       ...entry,
       axis: seriesAxis(entry.signalKey, axes),
-      color: colors[signals.indexOf(entry.signalKey) % colors.length],
+      color: (entry.side === "Antes" ? referenceColors : colors)[
+        signals.indexOf(entry.signalKey) % colors.length
+      ],
       aggregation: chartAggregation(entry.series.unit, entry.signalKey),
       points: chartPoints(entry.series),
     }));
@@ -136,16 +172,25 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
   const bottom = size.height - Math.min(28, size.height * 0.3);
   const visible = useMemo(
     () =>
-      source.map((entry) => ({
-        ...entry,
-        ...aggregateChartPoints(
+      source.map((entry) => {
+        const aggregated = aggregateChartPoints(
           entry.points,
           { start, end },
           width,
           entry.aggregation,
           domain.start,
-        ),
-      })),
+        );
+        const points = aggregated.points;
+        const real = points[0]?.real ?? isRealSeries(entry.series);
+        return {
+          ...entry,
+          ...aggregated,
+          segments: chartSegments(points),
+          sample: points.some((p) => p.real !== real)
+            ? ("mixed" as const)
+            : real,
+        };
+      }),
     [source, start, end, width, domain.start],
   );
   const hasData = visible.some((entry) => entry.points.length > 0);
@@ -426,8 +471,20 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
           ))}
           {visible
             .filter((entry) => entry.points.length > 0)
+            // Paint dots over solid lines when measured and simulated values coincide.
+            .sort(
+              (a, b) => Number(a.sample !== false) - Number(b.sample !== false),
+            )
             .map(
-              ({ id, points, axis, color, side, bucketSize, sourceCount }) => (
+              ({
+                id,
+                points,
+                segments,
+                axis,
+                color,
+                bucketSize,
+                sourceCount,
+              }) => (
                 <g
                   key={id}
                   data-series={id}
@@ -436,24 +493,30 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
                   data-point-count={points.length}
                   data-bucket-size={bucketSize ?? 0}
                 >
-                  {chartSegments(points).map((segment) => (
-                    <polyline
-                      key={segment[0].segment}
-                      points={segment
-                        .map((p) => `${x(p.start)},${y(p.value, axis)}`)
-                        .join(" ")}
-                      fill="none"
-                      stroke={color}
-                      strokeWidth="2"
-                      strokeLinejoin="round"
-                      strokeDasharray={side === "Antes" ? "7 4" : undefined}
-                    />
-                  ))}
+                  {segments.map((segment, index) => {
+                    const next = segments[index + 1]?.[0];
+                    // Join a change of source at its boundary, but leave gaps empty.
+                    const line =
+                      next && next.start === segment.at(-1)!.end
+                        ? [...segment, next]
+                        : segment;
+                    return (
+                      <polyline
+                        key={segment[0].segment}
+                        points={line
+                          .map((p) => `${x(p.start)},${y(p.value, axis)}`)
+                          .join(" ")}
+                        fill="none"
+                        stroke={color}
+                        strokeWidth="2"
+                        strokeLinejoin="round"
+                        {...(segment[0].real && measuredStroke)}
+                      />
+                    );
+                  })}
                   {(points.length <= width / 16
                     ? points
-                    : chartSegments(points)
-                        .filter((s) => s.length === 1)
-                        .flat()
+                    : segments.filter((s) => s.length === 1).flat()
                   ).map((p, index) => (
                     <circle
                       key={index}
@@ -552,12 +615,19 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
               {timeZone ? ` · ${timeZone}` : ""}
             </strong>
             {hovered.map(
-              ({ id, series, side, color, point, aggregation, bucketSize }) => (
+              ({
+                id,
+                series,
+                side,
+                color,
+                point,
+                sample,
+                aggregation,
+                bucketSize,
+              }) => (
                 <div key={id} className="mesa-chart-tooltip-series">
                   <span>
-                    <span style={{ color }} aria-hidden="true">
-                      ━{" "}
-                    </span>
+                    <LineSample color={color} real={point?.real ?? sample} />{" "}
                     {series.name}
                     {side ? ` · ${side}` : ""}
                   </span>
@@ -596,12 +666,9 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
         role="group"
         aria-label="Leyenda del gráfico"
       >
-        {visible.map(({ id, series, axis, color, side, points }) => (
+        {visible.map(({ id, series, axis, color, side, points, sample }) => (
           <span key={id}>
-            <span aria-hidden="true" style={{ color }}>
-              {side === "Antes" ? "┄" : "━"}
-            </span>{" "}
-            {series.name}
+            <LineSample color={color} real={sample} /> {series.name}
             {side ? ` · ${side}` : ""} ({series.unit}) ·{" "}
             {axis === "primary" ? "Primario" : "Secundario"}
             {!points.length && " · Sin datos"}

@@ -32,7 +32,8 @@ def source_for_reference(store, scenario_id, variant_id, ref):
         source = {"id": ref["time_series_set_id"], "periods": canonical_variant_periods(revision), "timezone": revision["timezone"],
             "values": [{"period_index": p["period_index"], "signal_key": ref["signal_key"], "value_numeric": v}
                 for p, v in zip(revision["periods"], values)]}
-        provenance = {**ref, "revision_number": revision["revision_number"], "timezone": revision["timezone"]}
+        provenance = {**ref, "revision_number": revision["revision_number"], "timezone": revision["timezone"],
+                      "data_class_key": revision["data_class_key"]}
     elif ref["mode"] == "legacy":
         project_id = store.get_scenario(scenario_id)["project_id"]
         live = store.get_time_series_set(project_id, ref["time_series_set_id"])
@@ -42,6 +43,7 @@ def source_for_reference(store, scenario_id, variant_id, ref):
         source = deepcopy(ref["snapshot"])
         provenance = {key: value for key, value in ref.items() if key != "snapshot"}
         provenance["timezone"] = source["timezone"]
+        provenance["data_class_key"] = source.get("data_kind")
     else:
         raise ValueError(f"Entrada {label}: modo de fuente desconocido.")
     return source, provenance
@@ -291,6 +293,7 @@ def projected_series(store, scenario_id, revision, ref, document, key):
         return {**series, "status": "unavailable", "message": str(error)}
     values = {v["period_index"]: v["value_numeric"] for v in source["values"] if v["signal_key"] == ref["signal_key"]}
     return {**series, "status": "available", "message": "", "source": "variant_revision", "timezone": source["timezone"],
+        "data_class_key": lineage.get("data_class_key"),
         "revision_id": ref.get("set_revision_id"), "revision_number": lineage.get("revision_number"),
         "content_hash": ref["content_hash"], "time_series_set_id": ref["time_series_set_id"], "signal_id": ref.get("signal_id"),
         "binding_state": "valid_pinned" if ref.get("revision_mode") == "pinned" else "valid_current" if ref["mode"] == "canonical" else "legacy",

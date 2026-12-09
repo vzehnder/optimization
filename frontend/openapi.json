@@ -5727,6 +5727,17 @@
             ],
             "title": "Content Hash"
           },
+          "data_class_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Class Key"
+          },
           "editable": {
             "default": false,
             "title": "Editable",

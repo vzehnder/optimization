@@ -11,6 +11,7 @@ test("series densas se agregan por ancho, muestran valores y recuperan detalle c
     const body = await (await route.fetch()).json();
     const component = body.components[0];
     component.series.timezone = "UTC";
+    component.series.role = "observation";
     component.series.points = Array.from({ length: 2208 }, (_, i) => ({
       start: new Date(start + i * hour).toISOString(),
       end: new Date(start + (i + 1) * hour).toISOString(),
@@ -19,6 +20,7 @@ test("series densas se agregan por ancho, muestran valores y recuperan detalle c
     component.additional_series = [
       {
         ...component.series,
+        role: "output",
         signal_key: "generation_energy_mwh",
         name: "Energía generada",
         unit: "MWh",
@@ -45,6 +47,21 @@ test("series densas se agregan por ancho, muestran valores y recuperan detalle c
   const chart = panel.locator(".mesa-chart");
   const line = chart.locator('g[data-series="load_demand_mw"]');
   await expect(line).toHaveAttribute("data-source-count", "2208");
+  const measuredLine = line.locator("polyline");
+  const outputLine = chart.locator(
+    '[data-series="generation_energy_mwh"] polyline',
+  );
+  await expect(measuredLine).toHaveAttribute("stroke-dasharray", /\d/);
+  await expect(outputLine).toHaveCSS("stroke-dasharray", "none");
+  const legend = panel.getByRole("group", { name: "Leyenda del gráfico" });
+  await expect(legend.locator("line").first()).toHaveCSS(
+    "stroke-dasharray",
+    await measuredLine.evaluate((el) => getComputedStyle(el).strokeDasharray),
+  );
+  await expect(legend.locator("line").last()).toHaveCSS(
+    "stroke-dasharray",
+    "none",
+  );
   const bucketSize = Number(await line.getAttribute("data-bucket-size"));
   const originalCount = Number(await line.getAttribute("data-point-count"));
   expect(originalCount).toBeLessThan(150);

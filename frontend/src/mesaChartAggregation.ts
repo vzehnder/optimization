@@ -6,6 +6,7 @@ export type ChartPoint = ChartRange & {
   value: number;
   count: number;
   segment: number;
+  real: boolean;
 };
 export type ChartAggregation = "mean" | "sum";
 
@@ -27,12 +28,39 @@ export function chartAggregation(
     : "mean";
 }
 
-export function chartPoints(
-  series: Pick<Series, "points" | "status">,
-): ChartPoint[] {
+type ChartSource = Pick<Series, "points" | "status"> &
+  Partial<
+    Pick<Series, "role" | "source" | "data_class_key" | "input_selection_rows">
+  >;
+
+export function isRealSeries(series: ChartSource): boolean {
+  return (
+    series.role === "observation" ||
+    (series.role !== "output" &&
+      (series.source === "real_effective" || series.data_class_key === "real"))
+  );
+}
+
+export function chartPoints(series: ChartSource): ChartPoint[] {
   if (series.status !== "available") return [];
+  const selections =
+    series.role === "input" ? series.input_selection_rows : null;
+  const realRanges: ChartRange[] = [];
+  // Selection rows are chronological. Merge adjacent readings so a snapshot
+  // covering several measured intervals still gets a dotted line.
+  for (const row of selections ?? []) {
+    if (row.selected_class !== "real") continue;
+    const start = Date.parse(row.start),
+      end = Date.parse(row.end);
+    const last = realRanges.at(-1);
+    if (last && last.end === start) last.end = end;
+    else realRanges.push({ start, end });
+  }
+  const seriesReal = isRealSeries(series);
+  let rangeIndex = 0;
   let segment = 0;
   let previousEnd = -Infinity;
+  let previousReal = false;
   return (series.points ?? [])
     .map((point) => ({
       start: Date.parse(point.start),
@@ -48,9 +76,19 @@ export function chartPoints(
     )
     .sort((a, b) => a.start - b.start)
     .map((p) => {
-      if (p.start > previousEnd) segment++;
+      while (
+        rangeIndex < realRanges.length &&
+        realRanges[rangeIndex].end <= p.start
+      )
+        rangeIndex++;
+      const range = realRanges[rangeIndex];
+      const real = selections?.length
+        ? !!range && range.start <= p.start && range.end >= p.end
+        : seriesReal;
+      if (p.start > previousEnd || previousReal !== real) segment++;
       previousEnd = Math.max(previousEnd, p.end);
-      return { ...p, count: 1, segment };
+      previousReal = real;
+      return { ...p, count: 1, segment, real };
     });
 }
 
@@ -117,6 +155,7 @@ export function aggregateChartPoints(
         value: 0,
         count: 0,
         segment: point.segment,
+        real: point.real,
         weight: 0,
       };
       bucket.end = Math.max(bucket.end, partEnd);

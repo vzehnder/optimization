@@ -1,6 +1,11 @@
 import type { components } from "./api/schema";
 
 export type MesaAxis = "primary" | "secondary";
+export const measuredStroke = {
+  strokeDasharray: "0.5 5",
+  strokeLinecap: "round",
+} as const;
+
 export function seriesAxis(
   key: string,
   axes?: Record<string, MesaAxis>,

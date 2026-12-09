@@ -4,6 +4,7 @@ import { useBlocker } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getCsrfToken, requestJson } from "./api/client";
 import type { components } from "./api/schema";
+import { measuredStroke } from "./mesaChartData";
 
 type Comparison = components["schemas"]["OperationalComparison"];
 type Context = components["schemas"]["MesaContext"];
@@ -358,9 +359,25 @@ function OperationalChart({
         <path d="M65 35 V225 H965" fill="none" stroke="#626b75" />
         {series.map((s, index) => (
           <g key={s.key} fill={s.color} stroke={s.color}>
-            <text x={70 + index * 300} y="270" stroke="none">
+            {data.temporal_convention === "period_end" ? (
+              <circle cx={81 + index * 300} cy="265" r="4" />
+            ) : (
+              <line
+                x1={70 + index * 300}
+                x2={92 + index * 300}
+                y1="265"
+                y2="265"
+                strokeWidth="2.5"
+                {...(s.key === "effective" && measuredStroke)}
+              />
+            )}
+            <text x={99 + index * 300} y="270" stroke="none">
               {s.label}
             </text>
+          </g>
+        ))}
+        {[...series].reverse().map((s) => (
+          <g key={s.key} data-series={s.key} fill={s.color} stroke={s.color}>
             {data.rows.map((r) =>
               r[s.key] == null ? null : (
                 <g key={r.start}>
@@ -378,6 +395,7 @@ function OperationalChart({
                       y1={y(r[s.key]!)}
                       y2={y(r[s.key]!)}
                       strokeWidth="2.5"
+                      {...(s.key === "effective" && measuredStroke)}
                     />
                   )}
                 </g>

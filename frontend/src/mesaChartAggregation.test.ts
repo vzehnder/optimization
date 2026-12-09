@@ -15,6 +15,7 @@ const point = (start: number, end: number, value: number): ChartPoint => ({
   value,
   count: 1,
   segment: 1,
+  real: false,
 });
 
 describe("agregación visual de la mesa", () => {
@@ -48,6 +49,47 @@ describe("agregación visual de la mesa", () => {
     const sum = aggregateChartPoints(source, range, 16, "sum", 0);
     expect(sum.points.map((p) => p.value)).toEqual([50, 70]);
     expect(source.map((p) => p.value)).toEqual([10, 40, 20, 50]);
+  });
+
+  it("mantiene la procedencia al agrupar lecturas reales y proyecciones en un mismo bloque", () => {
+    const points = Array.from({ length: 4 }, (_, i) => ({
+      start: new Date(i * hour).toISOString(),
+      end: new Date((i + 1) * hour).toISOString(),
+      value: i,
+    }));
+    const source = chartPoints({
+      role: "input",
+      status: "available",
+      data_class_key: "real",
+      points,
+      input_selection_rows: points.map(({ start, end, value }, i) => ({
+        start,
+        end,
+        effective: value,
+        real: i === 0 ? value : null,
+        projected: value,
+        provenance: "original",
+        selected_class: i === 0 ? "real" : "projected",
+      })),
+    });
+    const { points: grouped } = aggregateChartPoints(
+      source,
+      { start: 0, end: 4 * hour },
+      16,
+      "mean",
+      0,
+    );
+    expect(
+      chartSegments(grouped).map((segment) =>
+        segment.map((p) => [p.real, p.value]),
+      ),
+    ).toEqual([
+      [[true, 0]],
+      [
+        [false, 1],
+        [false, 2.5],
+      ],
+    ]);
   });
 
   it("distribuye cantidades al cruzar bloques y recortar un intervalo", () => {

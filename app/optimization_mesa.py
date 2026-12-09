@@ -93,6 +93,7 @@ class MesaSeries(BaseModel):
     signal_key: str = "load_demand_mw"
     name: str = "Demanda"
     role: Literal["input", "output", "support", "observation"] = "input"
+    data_class_key: str | None = None
     unit: str = "MW"
     editable: bool = False
     real_layers: bool = False
@@ -313,6 +314,7 @@ def _hydraulic_input(store, item, project_id, range_start, range_end, *, obj, bi
     if binding:
         revision = store.read_canonical_revision(binding["set_revision_id"])
         return _cover_series({**series, "status": "available", "message": "", "source": "canonical_binding",
+            "data_class_key": revision["data_class_key"],
             "name": binding["signal"]["display_name"], "timezone": revision["timezone"],
             "revision_id": binding["set_revision_id"], "revision_number": revision["revision_number"],
             "content_hash": binding["bound_content_hash"], "time_series_set_id": binding["time_series_set_id"],
@@ -325,6 +327,7 @@ def _hydraulic_input(store, item, project_id, range_start, range_end, *, obj, bi
         catalog = store.get_time_series_set(project_id, legacy["time_series_set_id"])
         values = {v["period_index"]: v["value_numeric"] for v in catalog["values"] if v["signal_key"] == signal}
         return _cover_series({**series, "status": "available", "message": "", "source": "legacy_variant",
+            "data_class_key": catalog["data_kind"],
             "name": catalog["name"], "timezone": catalog["timezone"], "time_series_set_id": catalog["id"],
             "revision_number": catalog["revision_number"], "content_hash": catalog["content_hash"],
             "points": [{"start": p["timestamp_start"], "end": p["timestamp_end"], "value": values[p["period_index"]]}
@@ -354,7 +357,7 @@ def diagram_flow_series(store, project_id, source):
         end = ((start.astimezone(timezone.utc) + duration).astimezone(start.tzinfo) if start.tzinfo else start + duration)
         points.append({"start": start.isoformat(), "end": end.isoformat(), "value": row["value_m3s"]})
     return {"status": "available", "message": "", "points": points,
-            "timezone": zone, "source": kind, "time_series_set_id": source["time_series_set_id"],
+            "timezone": zone, "source": kind, "data_class_key": catalog.get("data_kind"), "time_series_set_id": source["time_series_set_id"],
             "revision_number": source["version_number"], "content_hash": catalog.get("content_hash")}
 
 
@@ -490,6 +493,7 @@ def _current_market_price(store, preparation, bindings, project_id, range_start,
         binding = candidates[0]
         revision = store.read_canonical_revision(binding["set_revision_id"])
         return _cover_series({**series, "status": "available", "message": "", "source": "canonical_binding",
+            "data_class_key": revision["data_class_key"],
             "timezone": revision["timezone"], "revision_id": binding["set_revision_id"],
             "revision_number": revision["revision_number"], "content_hash": binding["bound_content_hash"],
             "time_series_set_id": binding["time_series_set_id"], "signal_id": binding["signal"]["id"],
@@ -505,6 +509,7 @@ def _current_market_price(store, preparation, bindings, project_id, range_start,
             source = store.get_time_series_set(project_id, ref["time_series_set_id"])
             values = {v["period_index"]: v["value_numeric"] for v in source["values"] if v["signal_key"] == ref["signal_key"]}
             return _cover_series({**series, "status": "available", "message": "", "source": "legacy_variant",
+                "data_class_key": source["data_kind"],
                 "timezone": source["timezone"], "revision_number": source["revision_number"],
                 "content_hash": source["content_hash"], "time_series_set_id": source["id"],
                 "points": [{"start": p["timestamp_start"], "end": p["timestamp_end"], "value": values[p["period_index"]]}
@@ -587,6 +592,7 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
             values = revision["values"].get(binding["signal"]["series_key"], [])
             series = {
                 "status": "available", "name": binding["signal"]["display_name"],
+                "data_class_key": revision["data_class_key"],
                 "timezone": revision["timezone"], "revision_id": binding["set_revision_id"],
                 "revision_number": revision["revision_number"], "content_hash": binding["bound_content_hash"],
                 "time_series_set_id": binding["time_series_set_id"], "signal_id": binding["signal"]["id"],
@@ -606,6 +612,7 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
                           if value["signal_key"] == signal_key}
                 series = {
                     "status": "available", "name": source["name"], "timezone": source["timezone"],
+                    "data_class_key": source["data_kind"],
                     "revision_number": source["revision_number"], "content_hash": source["content_hash"],
                     "time_series_set_id": source["id"], "binding_state": "legacy",
                     "points": [{"start": period["timestamp_start"], "end": period["timestamp_end"], "value": values[period["period_index"]]}

@@ -58,6 +58,13 @@ test("Comparar conserva entradas congeladas y sincroniza antes, después y delta
   await expect(
     battery.locator('.mesa-chart g[data-axis="secondary"]'),
   ).toHaveCount(2);
+  const outputs = battery.locator(".mesa-chart polyline");
+  await expect(outputs).toHaveCount(2);
+  for (const output of await outputs.all())
+    await expect(output).toHaveCSS("stroke-dasharray", "none");
+  expect(await outputs.first().getAttribute("stroke")).not.toBe(
+    await outputs.last().getAttribute("stroke"),
+  );
   await battery.getByRole("button", { name: "Tabla", exact: true }).click();
   const table = battery.getByRole("table", { name: "Descarga BESS · MW" });
   await expect(

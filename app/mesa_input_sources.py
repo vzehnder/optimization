@@ -125,9 +125,10 @@ def attach_snapshot_selection(series, metadata):
             and source.get("entity_id", source.get("object_key")) == signal["entity_id"]
             and source.get("entity_type", source.get("object_type_key")) == signal["entity_type"]), {})
         selection = source.get("input_selection")
-        if selection:
-            for side in ("before", "after"):
-                if signal.get(side):
+        for side in ("before", "after"):
+            if signal.get(side):
+                signal[side]["data_class_key"] = source.get("data_class_key", source.get("data_kind"))
+                if selection:
                     signal[side].update(input_policy=selection["policy"], input_selection_rows=selection["rows"])
 
 

@@ -5769,6 +5769,8 @@ export interface components {
             binding_state?: string | null;
             /** Content Hash */
             content_hash?: string | null;
+            /** Data Class Key */
+            data_class_key?: string | null;
             /**
              * Editable
              * @default false
