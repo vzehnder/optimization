@@ -1,9 +1,13 @@
 """Read the immutable grid and values of an imported analysis variant."""
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 from zoneinfo import ZoneInfo
 
+from app.reservoir_curves import ELEVATION
+from app.required_signals import discover_required_signals, evaluate_variant_completeness, required_signal_status_to_dict
 
+
+ACTUAL_GENERATION = "hydro_actual_generation_mw"
 SHEET_NAMES = {
     "price_usd_per_mwh": "Precio",
     "import_price_usd_per_mwh": "Precio de compra",
@@ -11,6 +15,7 @@ SHEET_NAMES = {
     "load_demand_mw": "Demanda",
     "renewable_available_power_mw": "Potencia disponible",
     "hydro_inflow_m3s": "Aporte hidro",
+    ACTUAL_GENERATION: "Generación real",
     "natural_inflow_m3s": "Aporte natural",
     "minimum_flow_m3s": "Caudal mínimo",
     "reservoir_volume_hm3": "Volumen de embalse",
@@ -33,6 +38,25 @@ def configured_hydraulic_flows(document, references):
                 yield kind, ref["entity_id"], signal
 
 
+def excel_preparation(document, dataset, revision_id):
+    columns = dataset["columns"]
+    separate_prices = any(c["entity_type"] == "grid" and c["signal_key"] in
+                          {"import_price_usd_per_mwh", "export_price_usd_per_mwh"} for c in columns)
+    required = discover_required_signals(document, separate_grid_prices=separate_prices)
+    statuses = evaluate_variant_completeness(required, [{**c, "time_series_set_id": None} for c in columns])
+    zone = ZoneInfo(dataset["timezone"])
+    start = datetime.fromisoformat(dataset["start"]).astimezone(timezone.utc)
+    end = start + timedelta(minutes=dataset["resolution_minutes"] * dataset["count"])
+    return {
+        "binding_mode": "excel", "model_status": "available", "model_contract": document["schema_version"],
+        "bindings_revision": revision_id, "sources": [],
+        "required_signals": [required_signal_status_to_dict(status) for status in statuses],
+        "available_coverage": {"start": start.astimezone(zone).isoformat(), "end": end.astimezone(zone).isoformat()},
+        "excel_inputs": {"timezone": dataset["timezone"], "resolution_minutes": dataset["resolution_minutes"],
+                         "count": dataset["count"]},
+    }
+
+
 class ExcelInputs:
     def __init__(self, store, dataset):
         row = store.connection.execute("SELECT values_json FROM mesa_excel_values WHERE variant_id = ?",
@@ -41,6 +65,7 @@ class ExcelInputs:
         self.step = timedelta(minutes=dataset["resolution_minutes"])
         self.zone = ZoneInfo(dataset["timezone"])
         self.variant_id = dataset["dataset_variant_id"]
+        self.volume_from_elevation = dataset.get("reservoir_input") == ELEVATION
         self.columns = {(c["entity_type"], c["entity_id"], c["signal_key"]): (c, values)
                         for c, values in zip(dataset["columns"], json.loads(row["values_json"]), strict=True)}
 
@@ -50,6 +75,19 @@ class ExcelInputs:
         if not remainder and 0 <= index < len(values):
             return values[index]
         return None
+
+    def mean_generation(self, kind, entity, start, end):
+        """Measured mean MW, only when the Excel readings cover the entire interval."""
+        _, values = self.columns.get((kind, entity, ACTUAL_GENERATION), ({}, []))
+        i = (start - self.start) // self.step
+        cursor, mean = start, 0.0
+        while cursor < end:
+            if not 0 <= i < len(values) or values[i] is None:
+                return None
+            right = min(end, self.start + (i + 1) * self.step)
+            mean += values[i] * ((right - cursor) / (end - start))
+            cursor, i = right, i + 1
+        return mean
 
     def rows(self, kind, entity, signal, start, end):
         """Return only source intervals needed by this run, reporting the first uncovered one."""

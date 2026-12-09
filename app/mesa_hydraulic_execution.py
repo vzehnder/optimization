@@ -96,13 +96,14 @@ def prepare(store, scenario_id, payload, *, compiling_rules=False):
         revision = ensure_revision(store, scenario_id, payload.variant_id)
         if payload.variant_revision_id is not None:
             assert_revision(store, payload.variant_id, payload.variant_revision_id)
-        source_id = revision["configuration"]["base_scenario_version_id"]
-        if source_id is None:
+        config = revision["configuration"]
+        source_id = config["base_scenario_version_id"]
+        saved_excel_network = config.get("excel_inputs") and (config.get("base_model") or {}).get("hydraulic_network")
+        if source_id is None and not saved_excel_network:
             raise ValueError("La variante todavía no tiene base. Elige una red promovida compatible y guarda la asociación.")
         if payload.source_scenario_version_id is not None and payload.source_scenario_version_id != source_id:
             raise VariantRevisionConflict("La versión fuente no coincide con la base guardada de la variante.")
-        source = store.get_scenario_version(source_id)
-        if source["scenario_id"] != scenario_id:
+        if source_id is not None and store.get_scenario_version(source_id, include_document=False)["scenario_id"] != scenario_id:
             raise HTTPException(404, "La base de la variante no pertenece al escenario.")
         document, series, options = hydraulic_document(store, scenario_id, payload.variant_id, revision, payload)
         from app.mesa_initial_states import apply_initial_states
@@ -115,7 +116,7 @@ def prepare(store, scenario_id, payload, *, compiling_rules=False):
             if key in payload.model_fields_set and getattr(payload, key) != parameters.get(key, default):
                 raise VariantRevisionConflict("Hay cambios de CMg sin guardar. Guarda o descarta antes de validar.")
         metadata = {"kind": "case_input_variant", "input_variant": {"id": variant["id"], "display_name": variant["display_name"]},
-            "variant_revision_id": revision["id"], "variant_base": source_id, "source_scenario_version_id": source_id,
+            "variant_revision_id": revision["id"], "variant_base": source_id or digest(config["base_model"]), "source_scenario_version_id": source_id,
             "series_bindings": series, "date_range": {"start": document["time_series"][0]["timestamp"],
                 "end": (datetime.fromisoformat(document["time_series"][-1]["timestamp"]) + timedelta(hours=payload.resolution_hours)).isoformat()},
             "hydraulic_simulation": options, "initial_states": initial_states,

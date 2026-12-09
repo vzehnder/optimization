@@ -92,7 +92,7 @@ class MesaPoint(MesaInterval):
 class MesaSeries(BaseModel):
     signal_key: str = "load_demand_mw"
     name: str = "Demanda"
-    role: Literal["input", "output", "support"] = "input"
+    role: Literal["input", "output", "support", "observation"] = "input"
     unit: str = "MW"
     editable: bool = False
     real_layers: bool = False
@@ -738,9 +738,9 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
     from app.mesa_real_layers import project_layers
     project_layers(store, components, scenario_id=scenario_id, case_id=case_id,
                    variant_id=variant_id, revision=variant_revision, range_start=range_start, range_end=range_end)
-    if excel_inputs and not selected:
+    if excel_inputs:
         from app.mesa_variant_template import project_excel_inputs
-        project_excel_inputs(store, components, excel_inputs, range_start, range_end)
+        project_excel_inputs(store, components, excel_inputs, range_start, range_end, effective, with_run=selected is not None)
     return {
         "context": {"project_id": project["id"], "project_name": project["name"],
                     "scenario_id": scenario_id, "scenario_name": scenario["name"],

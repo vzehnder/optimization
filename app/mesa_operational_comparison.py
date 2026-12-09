@@ -11,6 +11,8 @@ from app.mesa_modes import case_context, production_for_case, _validate_grid
 from app.mesa_production_outputs import read_outputs, ProductionOutputPoint
 from app.mesa_real_layers import instant, identity, interval, RealLayerPoint
 from app.mesa_measurements import measurement_detail, local_measurement_ids
+from app.mesa_excel_inputs import ExcelInputs
+from app.reservoir_curves import ELEVATION
 from app.input_variants import canonical_variant_periods
 from app.variant_revisions import ensure_revision, fingerprint, VariantRevisionConflict, revisions, model_for_revision, _record
 
@@ -168,16 +170,24 @@ def read_comparison(store, scenario_id, case_id, object_id, signal_key, range_st
                         zip(canonical_variant_periods(original), original["values"][source["source_signal_key"]])}
         except (KeyError, ValueError) as exc:
             error, source = str(exc), selected
+    dataset = revision["configuration"].get("excel_inputs")
+    excel = ExcelInputs(store, dataset) if dataset and not selected and signal_key in ("hydro_generation_power_mw", ELEVATION) else None
+    original_origin = "excel" if excel else "original"
     rows = []
     for point in target["points"]:
         position = point_key(target, point["start"], point["end"])
         real = observed.get(position)
+        if excel:
+            if signal_key == ELEVATION:
+                real = excel.sample_at(target["entity_type"], target["entity_id"], ELEVATION, instant(point["end"]))
+            else:
+                real = excel.mean_generation(target["entity_type"], target["entity_id"], instant(point["start"]), instant(point["end"]))
         correction = corrections.get(position)
         effective = correction if correction is not None else real
         rows.append({"start": point["start"], "end": point["end"],
                      "at": point["end"] if target["temporal_convention"] == "period_end" else None,
                      "original": real, "manual": correction, "effective": effective,
-                     "provenance": "manual" if correction is not None else "original" if real is not None else "missing",
+                     "provenance": "manual" if correction is not None else original_origin if real is not None else "missing",
                      "optimal": point["value"], "optimal_origin": point,
                      "difference": point["value"] - effective if effective is not None and point["value"] is not None and not error else None})
     history, seen = [], set()

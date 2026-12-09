@@ -8,14 +8,17 @@ import type { components } from "./api/schema";
 type Context = components["schemas"]["MesaContext"];
 type States = components["schemas"]["InitialStates"];
 type State = components["schemas"]["InitialState"];
+const fromElevation = (state: State) => state.provenance === "excel_elevation";
 const origin = (state: State) =>
-  state.provenance === "manual"
-    ? "Ajuste manual"
-    : state.provenance === "excel"
-      ? "Variante Excel"
-      : state.provenance === "original"
-        ? "Medición original"
-        : "Sin dato";
+  fromElevation(state)
+    ? "Calculado desde la cota del Excel"
+    : state.provenance === "manual"
+      ? "Ajuste manual"
+      : state.provenance === "excel"
+        ? "Variante Excel"
+        : state.provenance === "original"
+          ? "Medición original"
+          : "Sin dato";
 const value = (v: number | null | undefined, unit: string) =>
   v == null ? "Sin dato" : `${v} ${unit}`;
 
@@ -54,14 +57,21 @@ export function MesaInitialStates({
     refetchOnWindowFocus: false,
   });
   const [opened, setOpened] = useState<States | null>(null);
+  const hasElevation = query.data?.items.some(fromElevation);
   return (
     <section
       className="mesa-initial-states"
       aria-label="Estado inicial de ejecución"
     >
-      <h3>Estado inicial real</h3>
+      <h3>
+        {hasElevation
+          ? "Estado inicial de la ejecución"
+          : "Estado inicial real"}
+      </h3>
       <p>
-        Se requiere una medición o un ajuste para el instante exacto de inicio.
+        {hasElevation
+          ? "El volumen inicial se calcula con la cota del Excel en el instante de inicio."
+          : "Se requiere una medición o un ajuste para el instante exacto de inicio."}
       </p>
       {query.isError && (
         <p role="alert">
@@ -72,7 +82,7 @@ export function MesaInitialStates({
         </p>
       )}
       {query.data?.items.map((state) => (
-        <p key={state.object_id}>
+        <p key={state.object_id ?? state.entity_id}>
           <span>
             {state.error ||
               `${state.entity_id}: ${value(state.effective, state.unit)} · ${origin(state)}`}
@@ -88,7 +98,9 @@ export function MesaInitialStates({
           setOpened(query.data ?? null);
         }}
       >
-        Editar estados iniciales
+        {hasElevation && query.data?.items.every(fromElevation)
+          ? "Ver estados iniciales"
+          : "Editar estados iniciales"}
       </button>
       {opened && (
         <StateDialog
@@ -242,7 +254,11 @@ function StateDialog({
         close();
       }}
     >
-      <h2 id="mesa-state-title">Estados iniciales reales</h2>
+      <h2 id="mesa-state-title">
+        {data.items.some(fromElevation)
+          ? "Estados iniciales"
+          : "Estados iniciales reales"}
+      </h2>
       <p>
         Variante «{context.variant_name}». Cada ajuste vale solo para su
         instante. Cambiar de horizonte requiere otro estado.
@@ -260,14 +276,27 @@ function StateDialog({
             }}
           >
             {current.items.map((item, i) => (
-              <option key={item.object_id} value={i}>
+              <option key={item.object_id ?? item.entity_id} value={i}>
                 {item.name} · {item.entity_id}
               </option>
             ))}
           </select>
         </label>
       )}
-      {state && (
+      {state && fromElevation(state) && (
+        <>
+          <h3>{state.name}</h3>
+          <p>
+            Cota al inicio: {value(state.source?.value as number | null, "m")}
+          </p>
+          <p>Volumen calculado: {value(state.effective, state.unit)}</p>
+          <p>
+            Para cambiar este estado, importa la planilla con la cota corregida.
+          </p>
+          {state.error && <p role="status">{state.error}</p>}
+        </>
+      )}
+      {state && !fromElevation(state) && (
         <>
           <h3>
             {state.name} · {state.entity_id}

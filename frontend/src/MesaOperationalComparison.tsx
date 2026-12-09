@@ -266,7 +266,9 @@ export function MesaOperationalComparison({
                           ? "Ajuste manual"
                           : r.provenance === "original"
                             ? "Medición original"
-                            : "Sin medición"}
+                            : r.provenance === "excel"
+                              ? "Medición del Excel"
+                              : "Sin medición"}
                         {r.optimal_origin.run_id && (
                           <details>
                             <summary>

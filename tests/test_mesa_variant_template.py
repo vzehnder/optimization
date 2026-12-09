@@ -1,4 +1,5 @@
 from io import BytesIO
+from tempfile import TemporaryDirectory
 import unittest
 
 from fastapi.testclient import TestClient
@@ -12,8 +13,8 @@ from app.variant_revisions import VariantSaveRequest, ensure_revision, save_vari
 from tests.auth_test_helpers import login_json_with_csrf, post_json_with_csrf
 from tests.mesa_fixture import seed_mesa_case
 from tests.mesa_execution_fixture import seed_executable_mesa
-from tests.mesa_hydraulic_fixture import bind_hydraulic_mesa_inflow, seed_hydraulic_mesa
-from tests.mesa_hydraulic_execution_fixture import seed_executable_hydraulic_mesa
+from tests.mesa_hydraulic_fixture import bind_hydraulic_mesa_inflow, seed_hydraulic_mesa, seed_hydraulic_mesa_run
+from tests.mesa_hydraulic_execution_fixture import add_unbound_electrical_draft, seed_executable_hydraulic_mesa
 from tests.test_ts3_case_variant_api import StubValidationService
 
 
@@ -203,11 +204,14 @@ class VariantTemplateTests(unittest.TestCase):
         book = self.open_download(self.download({**f, "variant": {"id": imported["variant_id"]}}, prefill=True))
         self.assertEqual([r[1] for r in list(book["Energía almacenada"].values)[1:5]], [None, 0, 6, None])
 
-    def test_imported_reservoir_volume_interpolates_to_the_corrected_reading(self):
+    def test_imported_elevation_drives_volume_and_cannot_be_overridden_by_a_second_input(self):
         f = seed_hydraulic_mesa(self.store)
         book = self.open_download(self.download(f))
-        volume = book["Volumen de embalse"]
-        volume["B2"], volume["B3"], volume["B5"] = 12, 18, 6
+        levels = book["Cota de embalse"]
+        levels["B2"], levels["B3"], levels["B5"] = 712, 700, 706
+        # Older downloads carried display sheets. Their contents are ignored on import.
+        book.create_sheet("Volumen calculado")["B3"] = 19
+        book.create_sheet("Curvas de embalse")["B2"] = 19
         created = self.upload(f, book)
         self.assertEqual(created.status_code, 201, created.text)
         variant_id = created.json()["variant_id"]
@@ -215,13 +219,15 @@ class VariantTemplateTests(unittest.TestCase):
         params = {"case_id": f["case"]["id"], "variant_id": variant_id, "at": "2026-10-20T01:00:00Z"}
         states = self.client.get(path, params=params).json()
         target = states["items"][0]
+        self.assertEqual((target["effective"], target["source"]["value"]), (0, 700))
         saved = post_json_with_csrf(self.client, f"{path}/{target['object_id']}/reservoir_volume_hm3/manual",
             {**params, "expected": states["expected"], "value": 0, "unit": "hm³",
              "reason": "Lectura corregida del embalse", "confirm": True})
-        self.assertEqual(saved.status_code, 201, saved.text)
+        self.assertEqual(saved.status_code, 400, saved.text)
+        self.assertIn("Cota de embalse", saved.text)
         copy = self.open_download(self.download({**f, "variant": {"id": variant_id}}, minutes=15, prefill=True))
-        self.assertEqual([r[1] for r in list(copy["Volumen de embalse"].values)[1:15]],
-                         [12, 9, 6, 3, 0, None, None, None, None, None, None, None, 6, None])
+        self.assertEqual([r[1] for r in list(copy["Cota de embalse"].values)[1:15]],
+                         [712, 709, 706, 703, 700, None, None, None, None, None, None, None, 706, None])
 
     def test_reservoir_measurements_interpolate_only_across_contiguous_source_periods(self):
         f = seed_hydraulic_mesa(self.store)
@@ -250,7 +256,134 @@ class VariantTemplateTests(unittest.TestCase):
                     "signal_id": source["signal_ids"]["volume"], "timestamp_convention": convention, "confirm": True})
                 self.assertEqual(saved.status_code, 201, saved.text)
                 book = self.open_download(self.download(f, minutes=30, prefill=True))
-                self.assertEqual([r[1] for r in list(book["Volumen de embalse"].values)[1:13]], expected)
+                self.assertEqual([r[1] for r in list(book["Cota de embalse"].values)[1:13]],
+                                 [None if v is None else 700 + v for v in expected])
+
+    def test_existing_simple_hydro_variant_uses_the_objects_of_a_subsequently_saved_network(self):
+        project = self.store.create_project(name="Red hidro")
+        scenario = self.store.create_scenario(project_id=project["id"], name="Transición a red")
+        sid = scenario["id"]
+        case = self.store.get_or_create_case_for_scenario(sid)
+        f = {"scenario": scenario, "variant": self.store.get_or_create_default_input_variant(case["id"])}
+        add_unbound_electrical_draft(self.store, f)
+        old = self.open_download(self.download(f))
+        self.assertIn("[hydro_1]", old["Cota de embalse"]["B1"].value)
+        old_id = old["Referencia"]["B5"].value
+        empty = self.store.get_or_create_hydraulic_diagram(sid)
+        nodes = [
+            {"component_type": "reservoir", "technical_key": key, "display_name": key, "x": x, "y": 0,
+             "reservoir": {"storage_min_hm3": 1, "storage_max_hm3": 4, "initial_storage_hm3": 3,
+                           "terminal_condition": "none"},
+             "storage_elevation_curve": {"version_label": "v1", "points": [
+                 {"x_value": 1, "y_value": level}, {"x_value": 4, "y_value": level + 1}]}}
+            for x, (key, level) in enumerate([("reservoir_1", 100), ("reservoir_2", 200)])]
+        diagram = self.store.save_hydraulic_diagram(scenario_id=sid, revision=empty["revision"], nodes=nodes)
+        generated = f"/api/scenarios/{sid}/draft/generated-system-case"
+        for response in (self.client.get(generated), post_json_with_csrf(self.client, generated + "/validate", {}),
+                         post_json_with_csrf(self.client, generated + "/promote", {})):
+            self.assertEqual(response.status_code, 409, response.text)
+            self.assertIn("diagrama hidráulico", response.json()["detail"])
+        old["Cota de embalse"]["B2"] = 100.684
+        rejected = self.upload(f, old)
+        self.assertEqual(rejected.status_code, 400)
+        self.assertIn("modelo hidro simple anterior", rejected.json()["detail"])
+        preparation = self.store.read_input_variant_preparation(scenario_id=sid, variant_id=f["variant"]["id"])
+        self.assertEqual({r["entity_id"] for r in preparation["required_signals"]}, {"reservoir_1", "reservoir_2"})
+        book = self.open_download(self.download(f))
+        new_id = book["Referencia"]["B5"].value
+        self.assertNotEqual(old_id, new_id)
+        self.assertEqual(self.client.get(self.template_path(f)).json()["revision_id"], new_id)
+        rows = [r for r in book["Referencia"].values if r[0] == "Cota de embalse"]
+        self.assertEqual([(r[2], r[3]) for r in rows],
+                         [("hydraulic_node", "reservoir_1"), ("hydraulic_node", "reservoir_2")])
+        self.assertNotIn("Aporte hidro", book.sheetnames)
+        levels = book["Cota de embalse"]
+        levels["B2"], levels["C2"] = 100.684, 100.684
+        misplaced = self.upload(f, book)
+        self.assertEqual(misplaced.status_code, 400)
+        self.assertIn("Cota de embalse!C2 (reservoir_2)", misplaced.json()["detail"])
+        levels["C2"] = 200.5
+        # An unpromoted default uses the latest saved curve on the next download.
+        # Workbooks already issued for this network retain their own dated revision.
+        for point in nodes[0]["storage_elevation_curve"]["points"]:
+            point["y_value"] += 10
+        self.store.save_hydraulic_diagram(scenario_id=sid, revision=diagram["revision"], nodes=nodes)
+        fresh = self.open_download(self.download(f))
+        self.assertNotEqual(fresh["Referencia"]["B5"].value, new_id)
+        fresh["Cota de embalse"]["B2"] = 100.684
+        self.assertIn("110 a 111", self.upload(f, fresh).json()["detail"])
+        uploaded = self.upload(f, book)
+        self.assertEqual(uploaded.status_code, 201, uploaded.text)
+        copy = self.open_download(self.download({**f, "variant": {"id": uploaded.json()["variant_id"]}}, prefill=True))
+        self.assertEqual(list(copy["Cota de embalse"].values)[1][1:], (100.684, 200.5))
+
+    def test_simple_hydro_uses_its_own_curve_without_a_catalog_object(self):
+        project = self.store.create_project(name="Hidro")
+        scenario = self.store.create_scenario(project_id=project["id"], name="Solo cota")
+        case = self.store.get_or_create_case_for_scenario(scenario["id"])
+        f = {"scenario": scenario, "variant": self.store.get_or_create_default_input_variant(case["id"])}
+        draft = add_unbound_electrical_draft(self.store, f)
+        # A second hydro uses different slopes and has a plateau at the upper end.
+        second = {**draft["assets"][0], "id": "hydro_2", "reservoir_curve": [
+            {"storage_hm3": v, "elevation_masl": h} for v, h in [(1, 690), (2, 700), (4, 705), (5, 705)]]}
+        draft["assets"].append(second)
+        self.store.create_or_replace_scenario_draft(scenario_id=scenario["id"], document=draft)
+        book = self.open_download(self.download(f))
+        book["Precio"]["B2"] = 1
+        book["Aporte hidro"]["B2"], book["Aporte hidro"]["C2"] = 0, 0
+        levels = book["Cota de embalse"]
+        levels["B2"], levels["C2"] = 705, 705
+        for invalid, diagnostic in [(705, "varios volúmenes"), (706, "fuera de la curva")]:
+            levels["C2"] = invalid
+            response = self.upload(f, book)
+            self.assertEqual(response.status_code, 400, response.text)
+            self.assertIn("Cota de embalse!C2 (hydro_2)", response.json()["detail"])
+            self.assertIn(diagnostic, response.json()["detail"])
+        levels["C2"] = 703
+        uploaded = self.upload(f, book)
+        self.assertEqual(uploaded.status_code, 201, uploaded.text)
+        params = {"case_id": case["id"], "variant_id": uploaded.json()["variant_id"], "timezone": "UTC",
+                  "range_start": "2026-10-20T00:00", "range_end": "2026-10-20T01:00", "resolution_hours": 1}
+        preview = post_json_with_csrf(self.client, f"/api/scenarios/{scenario['id']}/mesa/execution/preview", params)
+        self.assertEqual(preview.status_code, 200, preview.text)
+        self.assertEqual([(s["entity_id"], s["effective"]) for s in preview.json()["initial_states"]],
+                         [("hydro_1", 2), ("hydro_2", 3.2)])
+        # Both observation tabs may be omitted. Only the starting state matters at execution.
+        del book["Cota de embalse"]
+        del book["Generación real"]
+        sparse = self.upload(f, book, name="Sin mediciones", key="sparse")
+        self.assertEqual(sparse.status_code, 201, sparse.text)
+        missing = post_json_with_csrf(self.client, f"/api/scenarios/{scenario['id']}/mesa/execution/preview",
+                                      {**params, "variant_id": sparse.json()["variant_id"]})
+        self.assertEqual(missing.status_code, 400, missing.text)
+        self.assertIn("Falta Cota de embalse", missing.text)
+        self.assertNotIn("Generación real", missing.text)
+
+    def test_legacy_workbook_converts_a_volume_only_reading_and_rejects_conflicts(self):
+        f = seed_hydraulic_mesa(self.store)
+        book = self.open_download(self.download(f))
+        levels = book["Cota de embalse"]
+        volumes = book.copy_worksheet(levels)
+        volumes.title = "Volumen de embalse"
+        volumes["B1"] = "Embalse Alto [reservoir] (hm³)"
+        volumes["B2"] = 8
+        manifest = book["Referencia"]
+        del book["Generación real"]
+        row = next(c.row for c in manifest["A"] if c.value == "Cota de embalse")
+        manifest.delete_rows(row + 1, manifest.max_row - row)
+        object_id = manifest.cell(row, 7).value
+        manifest.insert_rows(row)
+        for j, field in enumerate([volumes.title, "B", "hydraulic_node", "reservoir", "reservoir_volume_hm3", "hm³", object_id], 1):
+            manifest.cell(row, j, field)
+        levels["B2"] = 710
+        bad = self.upload(f, book)
+        self.assertEqual(bad.status_code, 400, bad.text)
+        self.assertIn("difiere del calculado", bad.json()["detail"])
+        levels["B2"].value = None
+        created = self.upload(f, book)
+        self.assertEqual(created.status_code, 201, created.text)
+        copy = self.open_download(self.download({**f, "variant": {"id": created.json()["variant_id"]}}, prefill=True))
+        self.assertEqual(copy["Cota de embalse"]["B2"].value, 708)
 
     def test_blank_workbook_creates_an_analysis_variant_from_the_downloaded_revision(self):
         f = seed_mesa_case(self.store)
@@ -385,7 +518,7 @@ class VariantTemplateTests(unittest.TestCase):
         book["Precio"]["B2"], book["Precio"]["B3"] = -6, 0
         book["Precio"]["C2"], book["Precio"]["C3"] = 2, 6
         book["Aporte natural"]["B2"], book["Aporte natural"]["B3"] = 0, 18
-        book["Volumen de embalse"]["B2"] = 8
+        book["Cota de embalse"]["B2"] = 708
         imported = self.upload(f, book).json()
         preview = post_json_with_csrf(self.client, f"/api/scenarios/{scenario}/mesa/hydraulic-execution/preview", {
             "case_id": f["case"]["id"], "variant_id": imported["variant_id"], "variant_revision_id": imported["revision_id"],
@@ -406,7 +539,7 @@ class VariantTemplateTests(unittest.TestCase):
         book = self.open_download(self.download(f))
         book["Aporte natural"]["B2"], book["Aporte natural"]["B3"] = 6, 10
         book["Caudal mínimo"]["B2"], book["Caudal mínimo"]["B3"] = 0, 8
-        book["Volumen de embalse"]["B2"] = 9
+        book["Cota de embalse"]["B2"] = 709
         imported = self.upload(f, book).json()
         mesa = f"/api/scenarios/{scenario}/mesa"
         payload = {"case_id": f["case"]["id"], "variant_id": imported["variant_id"],
@@ -510,7 +643,7 @@ class VariantTemplateTests(unittest.TestCase):
             expected_revision_id=ensure_revision(self.store, scenario, variant)["id"],
             base_scenario_version_id=base["id"], parameters={"objective": "market_value"}), "analyst")
         book = self.open_download(self.download(f))
-        self.assertEqual(set(book.sheetnames), {"Referencia", "Precio", "Aporte natural", "Cota de embalse", "Volumen de embalse"})
+        self.assertEqual(set(book.sheetnames), {"Referencia", "Precio", "Aporte natural", "Cota de embalse", "Generación real"})
         self.assertEqual(list(book["Precio"].values)[0][1:],
                          ("Central Norte [plant_1] (USD/MWh)", "Central Norte [plant_2] (USD/MWh)"))
         rows = list(book["Referencia"].values)
@@ -521,10 +654,17 @@ class VariantTemplateTests(unittest.TestCase):
         self.assertEqual(context["scenario_name"], "=1+1")
         destinations = [r[:6] for r in rows]
         self.assertIn(("Precio", "C", "hydraulic_plant", "plant_2", "price_usd_per_mwh", "USD/MWh"), destinations)
-        self.assertIn(("Volumen de embalse", "B", "hydraulic_node", "reservoir", "reservoir_volume_hm3", "hm³"), destinations)
+        self.assertNotIn("reservoir_volume_hm3", [r[4] for r in destinations])
         self.assertIn(("Cota de embalse", "B", "hydraulic_node", "reservoir", "hydro_reservoir_elevation_masl", "m"), destinations)
         book["Precio"]["B2"], book["Precio"]["C2"] = -4, 0
         book["Cota de embalse"]["B2"] = 708.5
+        actuals = book["Generación real"]
+        self.assertIn("opcional", actuals["B1"].value)
+        actuals["B2"], actuals["C2"] = 0, -1
+        bad = self.upload(f, book)
+        self.assertEqual(bad.status_code, 400, bad.text)
+        self.assertIn("Generación real!C2", bad.json()["detail"])
+        actuals["C2"] = 4.5
         uploaded = self.upload(f, book)
         self.assertEqual(uploaded.status_code, 201, uploaded.text)
         desk = self.client.get(f"/api/scenarios/{scenario}/mesa", params={
@@ -532,9 +672,25 @@ class VariantTemplateTests(unittest.TestCase):
         self.assertEqual(desk.status_code, 200, desk.text)
         inputs = {(c["entity_id"], s["signal_key"]): s for c in desk.json()["components"]
                   for s in [c["series"], *c["additional_series"]] if s["role"] == "input"}
+        reservoir = next(c for c in desk.json()["components"] if c["entity_id"] == "reservoir")
+        volume = next(s for s in reservoir["additional_series"] if s["signal_key"] == "reservoir_volume_hm3")
+        self.assertEqual((volume["role"], volume["points"][0]["value"]), ("support", 8.5))
         for target, expected in [(("plant_1", "price_usd_per_mwh"), -4), (("plant_2", "price_usd_per_mwh"), 0),
                                  (("reservoir", "hydro_reservoir_elevation_masl"), 708.5)]:
             self.assertEqual([p["value"] for p in inputs[target]["points"]], [expected])
+        variant_id = uploaded.json()["variant_id"]
+        copy = self.open_download(self.download({**f, "variant": {"id": variant_id}}, prefill=True))
+        self.assertEqual(list(copy["Generación real"].values)[1][1:], (0, 4.5))
+        with TemporaryDirectory() as root:
+            run = seed_hydraulic_mesa_run(self.store, f, root, variant_id=variant_id)
+            compared = self.client.get(f"/api/scenarios/{scenario}/mesa", params={
+                "case_id": f["case"]["id"], "variant_id": variant_id, "run_id": run["id"]})
+            self.assertEqual(compared.status_code, 200, compared.text)
+            plant = next(c for c in compared.json()["components"] if c["entity_id"] == "plant_1")
+            series = {s["signal_key"]: s for s in [plant["series"], *plant["additional_series"]]}
+            self.assertEqual(series["hydro_generation_power_mw"]["points"][0]["value"], 3)
+            self.assertEqual(series["hydro_actual_generation_mw"]["points"][0]["value"], 0)
+            self.assertEqual(series["hydro_actual_generation_mw"]["role"], "observation")
 
     def test_initial_hydraulic_variant_can_export_its_saved_network_without_promotion(self):
         f = seed_hydraulic_mesa(self.store)

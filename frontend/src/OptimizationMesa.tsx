@@ -162,7 +162,9 @@ function SeriesPanel({
                 ? "Salida"
                 : series.role === "support"
                   ? "Apoyo manual"
-                  : "Entrada"}{" "}
+                  : series.role === "observation"
+                    ? "Medición"
+                    : "Entrada"}{" "}
               ·{" "}
               {series.editable || series.role === "support"
                 ? "Editable"

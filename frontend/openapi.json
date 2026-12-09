@@ -3173,8 +3173,15 @@
             "type": "string"
           },
           "object_id": {
-            "title": "Object Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Id"
           },
           "original": {
             "anyOf": [
@@ -5847,7 +5854,8 @@
             "enum": [
               "input",
               "output",
-              "support"
+              "support",
+              "observation"
             ],
             "title": "Role",
             "type": "string"

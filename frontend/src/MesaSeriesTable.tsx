@@ -86,7 +86,9 @@ export function MesaSeriesTable({
                       ? "Salida"
                       : item.role === "support"
                         ? "Apoyo manual"
-                        : "Entrada"}{" "}
+                        : item.role === "observation"
+                          ? "Medición"
+                          : "Entrada"}{" "}
                     · {item.editable ? "Editable" : "Solo lectura"}
                   </small>
                   {item.editable && (

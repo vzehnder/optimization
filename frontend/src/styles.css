@@ -2486,6 +2486,54 @@ button:focus-visible,
   margin-top: 1rem;
 }
 
+.variant-actions button:disabled {
+  color: var(--theme-muted);
+  background: var(--theme-grid);
+  cursor: not-allowed;
+  outline: none;
+}
+
+.variant-actions button[aria-busy="true"] {
+  color: var(--theme-on-deep);
+  background: var(--theme-deep);
+  cursor: progress;
+}
+
+.variant-actions button[aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-inline-end: 0.5em;
+  vertical-align: -0.1em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .variant-actions button[aria-busy="true"]::before {
+    animation: variant-action-spin 0.8s linear infinite;
+  }
+}
+
+@keyframes variant-action-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.workspace-view .workspace-section .variant-action-status {
+  margin: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+.variant-action-status p {
+  margin: 0.75rem 0 0;
+  font-weight: 650;
+}
+
 @media (max-width: 900px) {
   .variant-period-grid {
     grid-template-columns: 1fr;

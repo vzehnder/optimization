@@ -10,13 +10,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.mesa_real_layers import instant, identity
 from app.mesa_excel_inputs import ExcelInputs, SHEET_NAMES
+from app.reservoir_curves import ELEVATION, VOLUME, reservoir_curves
 from app.mesa_measurements import measurement_detail, local_measurement_ids
 from app.input_variants import canonical_variant_periods
 from app.variant_revisions import ensure_revision, model_for_revision, fingerprint, VariantRevisionConflict, revisions, _record
 
 
 class InitialState(BaseModel):
-    object_id: int
+    object_id: int | None
     entity_id: str
     name: str
     signal_key: str
@@ -65,7 +66,7 @@ class InitialSourceRequest(BaseModel):
     confirm: bool = False
 
 
-def state_targets(store, scenario_id, document):
+def state_targets(store, scenario_id, document, *, volume_from_elevation=False):
     objects = {(o["object_type_key"], o["object_key"]): o for o in store.list_linkable_objects(
         project_id=store.get_scenario(scenario_id)["project_id"])}
     targets = []
@@ -80,10 +81,10 @@ def state_targets(store, scenario_id, document):
     result = []
     for node, parameters, kind, field, signal_key, unit, prefix in targets:
         obj = objects.get((kind, node["id"]))
-        if obj is None:
+        if obj is None and not (volume_from_elevation and signal_key == VOLUME):
             raise ValueError(f"El activo {node['id']} no tiene identidad vinculable en el caso.")
-        result.append(({"object_id": obj["id"], "entity_id": node["id"], "entity_type": kind,
-            "name": node.get("display_name", node.get("name", obj["display_name"])),
+        result.append(({"object_id": obj["id"] if obj else None, "entity_id": node["id"], "entity_type": kind,
+            "name": node.get("display_name") or node.get("name") or (obj["display_name"] if obj else node["id"]),
             "signal_key": signal_key, "unit": unit,
             "minimum": parameters[f"{prefix}_min_{'mwh' if prefix == 'energy' else 'hm3'}"],
             "maximum": parameters[f"{prefix}_max_{'mwh' if prefix == 'energy' else 'hm3'}"],
@@ -158,8 +159,27 @@ def read_states(store, scenario_id, case_id, variant_id, at, *, include_candidat
     dataset = revision["configuration"].get("excel_inputs")
     excel = ExcelInputs(store, dataset) if dataset else None
     items = []
-    for target, _, _ in state_targets(store, scenario_id, document if document is not None else model_for_revision(store, revision)):
+    if document is None:
+        document = model_for_revision(store, revision)
+    derived = bool(excel and excel.volume_from_elevation)
+    curves = reservoir_curves(document) if derived else {}
+    for target, _, _ in state_targets(store, scenario_id, document, volume_from_elevation=derived):
         kind = target.pop("entity_type")
+        if derived and target["signal_key"] == VOLUME:
+            level = excel.sample_at(kind, target["entity_id"], ELEVATION, instant(at))
+            volume = None
+            local = instant(at).astimezone(excel.zone).isoformat()
+            error = f"Falta Cota de embalse de {target['entity_id']} al inicio {local} ({excel.zone.key})."
+            if level is not None:
+                try:
+                    volume = curves[(kind, target["entity_id"])].volume(level)
+                    error = limit_error(target, volume)
+                except ValueError as exc:
+                    error = f"{target['entity_id']}: {exc}"
+            items.append({**target, "at": timestamp, "original": volume, "effective": volume,
+                "provenance": "excel_elevation", "error": error, "manual_content_hash": fingerprint({}),
+                "source": {"signal_key": ELEVATION, "value": level, "unit": "m", "dataset_variant_id": excel.variant_id}})
+            continue
         key = identity(target["object_id"], target["signal_key"])
         manual = revision["configuration"].get("real_adjustments", {}).get(key, {})
         points = manual.get("points", {})
@@ -202,7 +222,8 @@ def read_states(store, scenario_id, case_id, variant_id, at, *, include_candidat
     expected = fingerprint({"revision": revision["id"], "items": items})
     if include_candidates:
         for state in items:
-            state["candidates"] = state_candidates(store, scenario_id, state)
+            if state["provenance"] != "excel_elevation":
+                state["candidates"] = state_candidates(store, scenario_id, state)
     return {"expected": expected, "items": items}
 
 
@@ -215,6 +236,8 @@ def save_source(store, scenario_id, object_id, signal_key, payload, actor):
         state = next((s for s in current["items"] if s["object_id"] == object_id and s["signal_key"] == signal_key), None)
         if state is None:
             raise KeyError("El estado no pertenece al caso y variante.")
+        if state["provenance"] == "excel_elevation":
+            raise ValueError("El volumen se calcula desde la hoja Cota de embalse de la variante Excel.")
         if not payload.confirm:
             raise ValueError("Confirma la medición y su convención temporal.")
         source = state_source(store, scenario_id, state, payload.signal_id, payload.timestamp_convention)[0] if payload.signal_id else None
@@ -237,6 +260,8 @@ def save_manual(store, scenario_id, object_id, signal_key, payload, actor):
         state = next((s for s in current["items"] if s["object_id"] == object_id and s["signal_key"] == signal_key), None)
         if state is None:
             raise KeyError("El estado no pertenece al caso y variante.")
+        if state["provenance"] == "excel_elevation":
+            raise ValueError("El volumen se calcula desde la hoja Cota de embalse de la variante Excel.")
         if payload.unit != state["unit"] or not payload.confirm or not payload.reason.strip():
             raise ValueError("Conserva la unidad, confirma el ajuste e indica su motivo.")
         if error := limit_error(state, payload.value):
@@ -265,9 +290,10 @@ def apply_initial_states(store, scenario_id, variant_id, document, at):
     errors = [state["error"] for state in states if state["error"]]
     if errors:
         raise ValueError(" ".join(errors))
-    values = {(state["object_id"], state["signal_key"]): state for state in states}
-    for target, parameters, field in state_targets(store, scenario_id, document):
-        parameters[field] = values[(target["object_id"], target["signal_key"])]["effective"]
+    derived = any(state["provenance"] == "excel_elevation" for state in states)
+    targets = state_targets(store, scenario_id, document, volume_from_elevation=derived)
+    for (_, parameters, field), state in zip(targets, states, strict=True):
+        parameters[field] = state["effective"]
     return states
 
 
@@ -277,7 +303,7 @@ def uses_initial_states(store, variant_id):
     from app.mesa_modes import operating_mode
     revision = current(store, variant_id)
     config = revision["configuration"] if revision else {}
-    return ("initial_state_sources" in config or any(
+    return (config.get("excel_inputs", {}).get("reservoir_input") == ELEVATION or "initial_state_sources" in config or any(
         key.endswith((":battery_energy_mwh", ":reservoir_volume_hm3")) for key in config.get("real_adjustments", {}))
         or operating_mode(store, store.get_case_input_variant(variant_id)["case_id"], variant_id) == "production")
 

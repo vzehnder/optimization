@@ -196,6 +196,90 @@ function serveBoundPreparation(
 }
 
 describe("variant preparation", () => {
+  it("uses the imported electrical grid and submits the reviewed Excel revision", async () => {
+    window.history.replaceState({}, "", "/react/scenarios/10?section=data");
+    const request = {
+      case_id: 2,
+      variant_id: 3,
+      variant_revision_id: 17,
+      range_start: priceSet.horizon.start,
+      range_end: priceSet.horizon.end,
+      timezone: "America/Santiago",
+      resolution_hours: 0.5,
+    };
+    const run = {
+      id: 55,
+      scenario_version_id: 8,
+      status: "queued",
+      artifacts: [],
+    };
+    serveBoundPreparation((path, init) => {
+      if (path.endsWith("/case/variants"))
+        return Response.json({
+          default_variant_id: 3,
+          variants: [
+            {
+              ...boundVariant,
+              variant: {
+                ...boundVariant.variant,
+                case_id: 2,
+                current_revision_id: 17,
+              },
+              bindings: [],
+              preparation: {
+                binding_mode: "excel",
+                model_contract: "bess_system_dispatch.v2",
+                model_status: "available",
+                bindings_revision: 17,
+                sources: [],
+                required_signals: [
+                  {
+                    ...boundVariant.required_signals[0],
+                    time_series_set_id: null,
+                  },
+                ],
+                available_coverage: priceSet.horizon,
+                excel_inputs: {
+                  timezone: "America/Santiago",
+                  resolution_minutes: 30,
+                  count: 4,
+                },
+              },
+            },
+          ],
+        });
+      if (path.endsWith("/mesa/execution/preview")) {
+        expect(JSON.parse(String(init?.body))).toEqual(request);
+        return Response.json({ preparation_hash: "excel-preview-hash" });
+      }
+      if (path.endsWith("/mesa/execution/runs")) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          ...request,
+          expected_preparation_hash: "excel-preview-hash",
+          idempotency_key: expect.any(String),
+        });
+        return Response.json(run, { status: 201 });
+      }
+      if (path === "/api/runs/55") return Response.json({ run });
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    const review = await screen.findByRole("button", {
+      name: "Revisar preparación",
+    });
+    expect(
+      screen.queryByRole("button", { name: "Confirmar fuentes" }),
+    ).toBeNull();
+    expect(screen.queryByText(/falta vincular/i)).toBeNull();
+    await user.click(review);
+    const execute = screen.getByRole("button", { name: "Ejecutar variante" });
+    await waitFor(() => expect(execute).toBeEnabled());
+    await user.click(execute);
+    expect(
+      await screen.findByRole("heading", { name: "Ejecución 55" }),
+    ).toBeVisible();
+  });
+
   it.each(["import", "export"])(
     "shows the missing %s price separately and links to its exact role",
     async (missing) => {
@@ -672,6 +756,17 @@ describe("variant preparation", () => {
     await user.dblClick(
       screen.getByRole("button", { name: "Ejecutar variante" }),
     );
+    expect(
+      await screen.findByRole("button", {
+        name: "Enviando ejecución…",
+        busy: true,
+      }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("status", {
+        name: "Estado de las acciones de la variante",
+      }),
+    ).toHaveTextContent("Esperando la confirmación del envío…");
     expect(screen.getByLabelText("Inicio del período")).toBeDisabled();
     expect(
       screen.getByLabelText("Serie de precio (price_usd_per_mwh)"),
@@ -682,6 +777,11 @@ describe("variant preparation", () => {
     expect(
       await screen.findByRole("heading", { name: "Ejecución 77" }),
     ).toBeVisible();
+    expect(
+      within(
+        screen.getByRole("heading", { name: "Ejecución 77" }).parentElement!,
+      ).getByRole("status"),
+    ).toHaveTextContent("En cola");
   });
   it("explains an unavailable model and directs the analyst to correct it before reviewing", async () => {
     window.history.replaceState({}, "", "/react/scenarios/10?section=data");
@@ -964,6 +1064,14 @@ describe("variant preparation", () => {
   it("confirms sources, reviews two hours and opens the accepted run without binding again or promoting manually", async () => {
     window.history.replaceState({}, "", "/react/scenarios/10?section=data");
     let saved = false;
+    let acceptSources!: () => void;
+    const saving = new Promise<void>((resolve) => {
+      acceptSources = resolve;
+    });
+    let finishReview!: () => void;
+    const reviewing = new Promise<void>((resolve) => {
+      finishReview = resolve;
+    });
     const run = {
       id: 77,
       scenario_id: 10,
@@ -981,14 +1089,18 @@ describe("variant preparation", () => {
             { status: 409 },
           );
         saved = true;
-        return Response.json({ id: 8, time_series_set_id: 5 }, { status: 201 });
+        return saving.then(() =>
+          Response.json({ id: 8, time_series_set_id: 5 }, { status: 201 }),
+        );
       }
       if (path.endsWith("/validate"))
-        return Response.json(
-          saved
-            ? { status: "valid", series_bindings: [] }
-            : { detail: "Falta confirmar" },
-          { status: saved ? 200 : 400 },
+        return reviewing.then(() =>
+          Response.json(
+            saved
+              ? { status: "valid", series_bindings: [] }
+              : { detail: "Falta confirmar" },
+            { status: saved ? 200 : 400 },
+          ),
         );
       if (path.endsWith("/run")) {
         expect(JSON.parse(String(init?.body))).toEqual({
@@ -1009,17 +1121,41 @@ describe("variant preparation", () => {
     await user.click(
       await screen.findByRole("button", { name: "Confirmar fuentes" }),
     );
+    const feedback = screen.getByRole("status", {
+      name: "Estado de las acciones de la variante",
+    });
+    expect(
+      await screen.findByRole("button", {
+        name: "Confirmando fuentes…",
+        busy: true,
+      }),
+    ).toBeDisabled();
+    expect(feedback).toHaveTextContent("Guardando las fuentes seleccionadas…");
+    await act(async () => acceptSources());
     expect(
       await screen.findByText(
         "Fuentes confirmadas. Revisa la preparación antes de ejecutar.",
       ),
     ).toBeVisible();
     expect(
+      screen.getByRole("button", { name: "Fuentes confirmadas" }),
+    ).toBeDisabled();
+    expect(
       screen.getByRole("button", { name: "Ejecutar variante" }),
     ).toBeDisabled();
     await user.click(
       screen.getByRole("button", { name: "Revisar preparación" }),
     );
+    expect(
+      await screen.findByRole("button", {
+        name: "Revisando preparación…",
+        busy: true,
+      }),
+    ).toBeDisabled();
+    expect(feedback).toHaveTextContent(
+      "Comprobando los datos del período seleccionado…",
+    );
+    await act(async () => finishReview());
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: "Ejecutar variante" }),

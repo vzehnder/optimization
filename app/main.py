@@ -5050,8 +5050,16 @@ def create_app(
         return {**draft, **blocked_console_warning(scenario_id)}
 
     def build_case_input_variant_detail(scenario_id: int, variant: dict[str, Any]) -> dict[str, Any]:
-        from app.variant_revisions import current
+        from app.mesa_excel_inputs import excel_preparation
+        from app.variant_revisions import current, model_for_revision
         revision = current(analyst_store, variant["id"])
+        if revision and (dataset := revision["configuration"].get("excel_inputs")):
+            preparation = excel_preparation(model_for_revision(analyst_store, revision), dataset, revision["id"])
+            return {
+                "variant": {**variant, "current_revision_id": revision["id"]},
+                "preparation": preparation, "required_signals": preparation["required_signals"],
+                "bindings": [], "staleness": {"stale": False, "validated": False, "reasons": []},
+            }
         return {
             "preparation": analyst_store.read_input_variant_preparation(scenario_id=scenario_id, variant_id=variant["id"]),
             "variant": {**variant, "current_revision_id": revision["id"] if revision else None},

@@ -1784,7 +1784,7 @@ export async function getCsrfToken(): Promise<string> {
   return response.csrf_token;
 }
 
-async function postJsonWithCsrf<T>(path: string, body?: unknown): Promise<T> {
+export async function postJsonWithCsrf<T>(path: string, body?: unknown): Promise<T> {
   const csrfToken = await getCsrfToken();
   return requestJson<T>(path, {
     method: "POST",
@@ -2164,7 +2164,13 @@ export interface DefaultInputVariantResponse {
 
 export interface CaseInputVariantDetail {
   preparation?: {
-    binding_mode: "legacy" | "protected";
+    binding_mode: "legacy" | "protected" | "excel";
+    model_contract?: string;
+    excel_inputs?: {
+      timezone: string;
+      resolution_minutes: number;
+      count: number;
+    };
     model_status: "available" | "unavailable";
     bindings_revision: number;
     required_signals: RequiredSignalStatus[];

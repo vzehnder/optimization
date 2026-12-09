@@ -4917,7 +4917,7 @@ export interface components {
             /** Name */
             name: string;
             /** Object Id */
-            object_id: number;
+            object_id: number | null;
             /** Original */
             original?: number | null;
             /**
@@ -5815,7 +5815,7 @@ export interface components {
              * @default input
              * @enum {string}
              */
-            role: "input" | "output" | "support";
+            role: "input" | "output" | "support" | "observation";
             /** Run Id */
             run_id?: number | null;
             /** Scenario Version Id */

@@ -47,6 +47,7 @@ import {
   applyTimeSeriesCombination,
   applyTimeSeriesTransformation,
   bindCaseTimeSeries,
+  postJsonWithCsrf,
   cloneCaseInputVariant,
   compareRuns,
   createManualRun,
@@ -8675,6 +8676,9 @@ function CaseInputVariantBindingEditor({
   const [error, setError] = useState("");
   const preparation = variantDetail.preparation;
   const protectedSources = preparation?.binding_mode === "protected";
+  const excel = preparation?.excel_inputs;
+  const savedSources =
+    protectedSources || preparation?.binding_mode === "excel";
   const requiredSignals =
     preparation?.required_signals ?? variantDetail.required_signals ?? [];
   const [selectedSetIds, setSelectedSetIds] = useState<
@@ -8720,7 +8724,6 @@ function CaseInputVariantBindingEditor({
           ]),
         );
   const [reviewedSelection, setReviewedSelection] = useState("");
-  const [saveMessage, setSaveMessage] = useState("");
   const [uncertainSubmission, setUncertainSubmission] = useState(false);
   const [historyOpened, setHistoryOpened] = useState(false);
   const submissionLock = useRef(false);
@@ -8745,7 +8748,7 @@ function CaseInputVariantBindingEditor({
           getProjectTimeSeriesSet(projectId, timeSeriesSetId, signal),
         ),
       ),
-    enabled: !protectedSources && selectedSetIdList.length > 0,
+    enabled: !savedSources && selectedSetIdList.length > 0,
     retry: false,
   });
   const selectedSetDetailsById = new Map(
@@ -8784,14 +8787,17 @@ function CaseInputVariantBindingEditor({
       : NaN;
   const zones = [
     ...new Set(
-      protectedSources
-        ? preparation.sources.map((source) => source.timezone)
-        : orderedSelectedSets.map((source) => source.timezone),
+      excel
+        ? [excel.timezone]
+        : protectedSources
+          ? preparation.sources.map((source) => source.timezone)
+          : orderedSelectedSets.map((source) => source.timezone),
     ),
   ];
   const validRangeInput =
     !!startParts &&
     !!endParts &&
+    (!excel || (!!startParts[2] && !!endParts[2])) &&
     Number.isFinite(durationHours) &&
     durationHours > 0;
   const rangeValidation: InputVariantRangeValidation =
@@ -8800,8 +8806,8 @@ function CaseInputVariantBindingEditor({
           kind: "horizon_mismatch",
           message: "Revisa las fechas y los offsets del período.",
         }
-      : protectedSources
-        ? rangeStart && rangeEnd && rangeStart < rangeEnd
+      : savedSources
+        ? validRangeInput
           ? {
               kind: "valid",
               message:
@@ -8811,7 +8817,7 @@ function CaseInputVariantBindingEditor({
         : validateInputVariantRange(orderedSelectedSets, rangeStart, rangeEnd);
   const allRequiredSignalsSelected = requiredSignals.every(
     (signal: RequiredSignalStatus) =>
-      protectedSources
+      savedSources
         ? signal.bound
         : typeof selectedSetIds[inputVariantRequirementKey(signal)] ===
           "number",
@@ -8834,11 +8840,16 @@ function CaseInputVariantBindingEditor({
     preparation?.sources,
   ]);
   const sourcesConfirmed =
-    protectedSources ||
+    savedSources ||
     JSON.stringify(selectedSetIds) === JSON.stringify(effectiveConfirmedSetIds);
+  const hasConfirmedSources =
+    preparation?.binding_mode === "legacy" &&
+    requiredSignals.length > 0 &&
+    allRequiredSignalsSelected &&
+    sourcesConfirmed;
   const canRun =
     preparationCurrent &&
-    (protectedSources ||
+    (savedSources ||
       (!selectedSetDetailsQuery.isError &&
         !selectedSetDetailsQuery.isFetching)) &&
     !uncertainSubmission &&
@@ -8852,15 +8863,47 @@ function CaseInputVariantBindingEditor({
     !isStale;
 
   const revalidateMutation = useMutation({
-    mutationFn: async () =>
-      validateCaseInputVariant(scenarioId, variantDetail.variant.id, {
+    onMutate: () => setError(""),
+    mutationFn: async () => {
+      if (excel && preparation) {
+        const hydraulic =
+          preparation.model_contract === "bess_system_dispatch.v3";
+        const path = `/api/scenarios/${scenarioId}/mesa/${hydraulic ? "hydraulic-execution" : "execution"}`;
+        const request = {
+          case_id: variantDetail.variant.case_id,
+          variant_id: variantDetail.variant.id,
+          variant_revision_id: preparation.bindings_revision,
+          range_start: rangeStart,
+          range_end: rangeEnd,
+          resolution_hours: excel.resolution_minutes / 60,
+          ...(hydraulic ? {} : { timezone: excel.timezone }),
+        };
+        const preview = await postJsonWithCsrf<{ preparation_hash: string }>(
+          path + "/preview",
+          request,
+        );
+        return {
+          selectionKey,
+          excelRun: {
+            path: path + "/runs",
+            request: {
+              ...request,
+              expected_preparation_hash: preview.preparation_hash,
+              idempotency_key: crypto.randomUUID(),
+            },
+          },
+        };
+      }
+      await validateCaseInputVariant(scenarioId, variantDetail.variant.id, {
         ...(protectedSources
           ? { expected_bindings_revision: preparation.bindings_revision }
           : {}),
         range_start: rangeStart,
         range_end: rangeEnd,
-      }),
-    onSuccess: async () => {
+      });
+      return { selectionKey, excelRun: null };
+    },
+    onSuccess: async (review) => {
       setError("");
       await queryClient.invalidateQueries(
         {
@@ -8868,13 +8911,14 @@ function CaseInputVariantBindingEditor({
         },
         { throwOnError: true },
       );
-      setReviewedSelection(selectionKey);
+      setReviewedSelection(review.selectionKey);
     },
     onError: (mutationError) => setError(errorMessage(mutationError)),
   });
 
   const saveSourcesMutation = useMutation({
     retry: false,
+    onMutate: () => setError(""),
     mutationFn: async () => {
       let expectedVariantRevision = variantDetail.variant.current_revision_id;
       saveProgress.current = {
@@ -8924,9 +8968,6 @@ function CaseInputVariantBindingEditor({
       await queryClient.invalidateQueries({
         queryKey: caseInputVariantsQueryKey(scenarioId),
       });
-      setSaveMessage(
-        "Fuentes confirmadas. Revisa la preparación antes de ejecutar.",
-      );
       const refreshed = queryClient.getQueryData<
         Awaited<ReturnType<typeof listCaseInputVariants>>
       >(caseInputVariantsQueryKey(scenarioId));
@@ -8937,7 +8978,6 @@ function CaseInputVariantBindingEditor({
     },
     onError: async (mutationError) => {
       setReviewedSelection("");
-      setSaveMessage("");
       setError(
         `Confirmación incompleta: ${saveProgress.current.accepted} de ${saveProgress.current.total} cambios aceptados. ${errorMessage(mutationError)}. Consulta el estado actualizado antes de reintentar; el último envío puede no haberse confirmado.`,
       );
@@ -8949,16 +8989,27 @@ function CaseInputVariantBindingEditor({
 
   const runMutation = useMutation({
     retry: false,
-    mutationFn: () =>
-      runCaseInputVariant(scenarioId, variantDetail.variant.id, {
+    onMutate: () => setError(""),
+    mutationFn: () => {
+      if (excel) {
+        const reviewed = revalidateMutation.data?.excelRun;
+        if (!reviewed || revalidateMutation.data?.selectionKey !== selectionKey)
+          throw new Error(
+            "Revisa la preparación para el período seleccionado.",
+          );
+        return postJsonWithCsrf<ScenarioRun>(reviewed.path, reviewed.request);
+      }
+      return runCaseInputVariant(scenarioId, variantDetail.variant.id, {
         ...(protectedSources
           ? { expected_bindings_revision: preparation.bindings_revision }
           : {}),
         range_start: rangeStart,
         range_end: rangeEnd,
-      }),
+      });
+    },
     onSuccess: (run) => {
       setError("");
+      queryClient.setQueryData<ScenarioRun>(runQueryKey(run.id), run);
       void queryClient.invalidateQueries({
         queryKey: caseInputVariantsQueryKey(scenarioId),
       });
@@ -8989,35 +9040,26 @@ function CaseInputVariantBindingEditor({
     },
   });
 
+  const pendingMessage = saveSourcesMutation.isPending
+    ? "Guardando las fuentes seleccionadas…"
+    : revalidateMutation.isPending
+      ? "Comprobando los datos del período seleccionado…"
+      : runMutation.isPending
+        ? "Esperando la confirmación del envío…"
+        : "";
   const preparing =
     !preparationCurrent ||
     saveSourcesMutation.isPending ||
     revalidateMutation.isPending ||
     runMutation.isPending;
+  const resultMessage = canRun
+    ? "Preparado para ejecutar este período"
+    : hasConfirmedSources && saveSourcesMutation.isSuccess
+      ? "Fuentes confirmadas. Revisa la preparación antes de ejecutar."
+      : "";
 
   return (
     <>
-      {error ? <p role="alert">{error}</p> : null}
-      {uncertainSubmission ? (
-        <div>
-          <Link to={`?section=runs`} onClick={() => setHistoryOpened(true)}>
-            Consultar historial de ejecuciones
-          </Link>
-          {historyOpened ? (
-            <button
-              type="button"
-              onClick={() => {
-                setUncertainSubmission(false);
-                submissionLock.current = false;
-                setError("");
-                setReviewedSelection("");
-              }}
-            >
-              Ya consulté el historial: preparar otro intento
-            </button>
-          ) : null}
-        </div>
-      ) : null}
       {!preparation ? (
         <p role="alert">
           No pudimos comprobar la preparación. Actualiza la consulta antes de
@@ -9035,10 +9077,6 @@ function CaseInputVariantBindingEditor({
           </Link>
         </div>
       ) : null}
-      {saveMessage ? <p role="status">{saveMessage}</p> : null}
-      {canRun ? (
-        <p role="status">Preparado para ejecutar este período</p>
-      ) : null}
       {!allRequiredSignalsSelected ? (
         <p>Faltan datos para los componentes indicados abajo.</p>
       ) : !sourcesConfirmed ? (
@@ -9049,7 +9087,7 @@ function CaseInputVariantBindingEditor({
           {variantDetail.variant.display_name} para este período.
         </p>
       ) : null}
-      {!protectedSources && selectedSetDetailsQuery.isError ? (
+      {!savedSources && selectedSetDetailsQuery.isError ? (
         <div role="alert">
           <p>No pudimos consultar las fuentes seleccionadas.</p>
           <button
@@ -9151,14 +9189,14 @@ function CaseInputVariantBindingEditor({
           </ul>
         </div>
       ) : null}
-      {priceSignal && !protectedSources ? (
+      {priceSignal && !savedSources ? (
         <p className="source-note">
           {typeof selectedPriceSetId === "number"
             ? `${sourcesConfirmed ? "Precio vinculado" : "Precio seleccionado"}: set #${selectedPriceSetId}.`
             : "Aun no hay una serie de precio vinculada."}
         </p>
       ) : null}
-      {!protectedSources &&
+      {!savedSources &&
       canonicalCatalogRead &&
       requiredSignals.some((signal) => signal.linkable_object_id) ? (
         <p>
@@ -9185,9 +9223,11 @@ function CaseInputVariantBindingEditor({
                 <strong>{requiredSignalName(signal.signal_key)}</strong>
                 {" · "}
                 <span>
-                  {signal.bound
-                    ? `${signal.signal_key} (${signal.entity_id}): vinculada (set #${signal.time_series_set_id})`
-                    : `${signal.signal_key} (${signal.entity_id}): falta vincular`}
+                  {excel
+                    ? `${signal.signal_key} (${signal.entity_id}) · ${signal.bound ? "Columna importada desde Excel" : "Falta esta columna en el Excel"}`
+                    : signal.bound
+                      ? `${signal.signal_key} (${signal.entity_id}): vinculada (set #${signal.time_series_set_id})`
+                      : `${signal.signal_key} (${signal.entity_id}): falta vincular`}
                 </span>
               </span>
               {source && (
@@ -9233,7 +9273,7 @@ function CaseInputVariantBindingEditor({
                   </>
                 )
               ) : null}
-              {canonicalCatalogRead && signal.linkable_object_id ? (
+              {!excel && canonicalCatalogRead && signal.linkable_object_id ? (
                 <>
                   {" · "}
                   <Link
@@ -9252,7 +9292,7 @@ function CaseInputVariantBindingEditor({
                 </>
               ) : null}
               {!signal.bound &&
-              !protectedSources &&
+              !savedSources &&
               (timeSeriesSets.length > 0 ||
                 !canonicalCatalogRead ||
                 !signal.linkable_object_id) ? (
@@ -9276,7 +9316,7 @@ function CaseInputVariantBindingEditor({
           );
         })}
       </ul>
-      {!protectedSources &&
+      {!savedSources &&
         requiredSignals
           .filter(
             (signal: RequiredSignalStatus) =>
@@ -9302,7 +9342,6 @@ function CaseInputVariantBindingEditor({
                   setRangeStartDraft(rangeStart || null);
                   setRangeEndDraft(rangeEnd || null);
                   setReviewedSelection("");
-                  setSaveMessage("");
                   setSelectedSetIds((current) => ({
                     ...current,
                     [inputVariantRequirementKey(signal)]:
@@ -9371,9 +9410,9 @@ function CaseInputVariantBindingEditor({
           ))}
         </div>
         <p id="period-offset-help">
-          Conserva el offset de los datos (por ejemplo, -03:00 o Z). Si el
-          origen no incluye offset, se usa la zona indicada por la fuente. No se
-          convierten horarios automáticamente.
+          {excel
+            ? `Conserva los offsets del período importado o indica los que correspondan a ${excel.timezone}.`
+            : "Conserva el offset de los datos (por ejemplo, -03:00 o Z). Si el origen no incluye offset, se usa la zona indicada por la fuente. No se convierten horarios automáticamente."}
         </p>
         {rangeStart && rangeEnd ? (
           <p className="source-note">
@@ -9386,8 +9425,10 @@ function CaseInputVariantBindingEditor({
         {preparation?.available_coverage && sourcesConfirmed ? (
           <div>
             <p>
-              Cobertura común comprobada: [
-              {preparation.available_coverage.start},{" "}
+              {excel
+                ? "Período importado desde Excel"
+                : "Cobertura común comprobada"}
+              : [{preparation.available_coverage.start},{" "}
               {preparation.available_coverage.end})
             </p>
             <button
@@ -9440,9 +9481,13 @@ function CaseInputVariantBindingEditor({
         </p>
       ) : null}
       <div className="inline-actions variant-actions">
-        {!protectedSources && (
+        {excel && (
+          <span>Fuentes del Excel importadas · {excel.count} intervalos</span>
+        )}
+        {!savedSources && (
           <button
             type="button"
+            aria-busy={saveSourcesMutation.isPending}
             disabled={
               !allRequiredSignalsSelected ||
               sourcesConfirmed ||
@@ -9454,12 +9499,15 @@ function CaseInputVariantBindingEditor({
             onClick={() => saveSourcesMutation.mutate()}
           >
             {saveSourcesMutation.isPending
-              ? "Confirmando fuentes"
-              : "Confirmar fuentes"}
+              ? "Confirmando fuentes…"
+              : hasConfirmedSources
+                ? "Fuentes confirmadas"
+                : "Confirmar fuentes"}
           </button>
         )}
         <button
           type="button"
+          aria-busy={revalidateMutation.isPending}
           disabled={
             preparation?.model_status !== "available" ||
             !sourcesConfirmed ||
@@ -9467,7 +9515,7 @@ function CaseInputVariantBindingEditor({
             rangeValidation.kind !== "valid" ||
             preparing ||
             uncertainSubmission ||
-            (!protectedSources &&
+            (!savedSources &&
               (selectedSetDetailsQuery.isError ||
                 selectedSetDetailsQuery.isFetching))
           }
@@ -9477,11 +9525,12 @@ function CaseInputVariantBindingEditor({
           }}
         >
           {revalidateMutation.isPending
-            ? "Revisando preparación"
+            ? "Revisando preparación…"
             : "Revisar preparación"}
         </button>
         <button
           type="button"
+          aria-busy={runMutation.isPending}
           disabled={!canRun || preparing}
           onClick={() => {
             if (canRun && !runMutation.isPending && !submissionLock.current) {
@@ -9490,9 +9539,42 @@ function CaseInputVariantBindingEditor({
             }
           }}
         >
-          {runMutation.isPending ? "Corriendo variante" : "Ejecutar variante"}
+          {runMutation.isPending ? "Enviando ejecución…" : "Ejecutar variante"}
         </button>
       </div>
+      <div
+        role="status"
+        aria-label="Estado de las acciones de la variante"
+        className="variant-action-status"
+      >
+        {!error && (pendingMessage || resultMessage) && (
+          <p>
+            {!pendingMessage && <span aria-hidden="true">✓ </span>}
+            <span>{pendingMessage || resultMessage}</span>
+          </p>
+        )}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {uncertainSubmission && (
+        <div>
+          <Link to="?section=runs" onClick={() => setHistoryOpened(true)}>
+            Consultar historial de ejecuciones
+          </Link>
+          {historyOpened && (
+            <button
+              type="button"
+              onClick={() => {
+                setUncertainSubmission(false);
+                submissionLock.current = false;
+                setError("");
+                setReviewedSelection("");
+              }}
+            >
+              Ya consulté el historial: preparar otro intento
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -9548,7 +9630,8 @@ function CaseInputVariantPanel({
   const currentRemap =
     ruleRemap?.variantId === activeVariant?.id ? ruleRemap : undefined;
   const needsLegacyCatalog =
-    activeVariantDetail?.preparation?.binding_mode !== "protected";
+    activeVariantDetail?.preparation?.binding_mode === "legacy" ||
+    !activeVariantDetail?.preparation;
   const timeSeriesSetsQuery = useQuery({
     queryKey: timeSeriesCatalogQueryKey(projectId),
     queryFn: ({ signal }) => listProjectTimeSeriesSets(projectId, signal),

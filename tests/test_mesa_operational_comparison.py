@@ -325,6 +325,45 @@ class HydraulicOperationalComparisonTests(unittest.TestCase):
     bind = OperationalComparisonTests.bind
     adjust = OperationalComparisonTests.adjust
 
+    def test_compares_imported_generation_means_and_end_elevations_to_production(self):
+        from tests.mesa_hydraulic_fixture import seed_hydraulic_mesa_run
+        from tests.test_mesa_variant_template import VariantTemplateTests
+        fixture = self.fixture
+        scenario = fixture["scenario"]["id"]
+        variants = f"/api/scenarios/{scenario}/case/variants"
+        path = f"{variants}/{fixture['variant']['id']}/excel-template"
+        revision = self.client.get(path).json()["revision_id"]
+        template = self.client.get(path + "/download", params={"revision_id": revision, "start_date": "2026-10-20",
+            "end_date": "2026-10-20", "resolution_minutes": 30})
+        book = VariantTemplateTests.open_download(self, template)
+        power = book["Generación real"]
+        power["B2"], power["B3"], power["B4"] = 0, 4, 1
+        levels = book["Cota de embalse"]
+        levels["B2"], levels["B4"] = 708, 710
+        imported = VariantTemplateTests.upload(self, fixture, book)
+        self.assertEqual(imported.status_code, 201, imported.text)
+        production = self.activate(source_variant_id=imported.json()["variant_id"], expected_revision_id=imported.json()["revision_id"],
+                                   timezone="UTC", grid_anchor="2026-10-20T00:00:00Z")["production"]
+        run = seed_hydraulic_mesa_run(self.store, fixture, self.temp.name, variant_id=production["variant_id"])
+        self.assertEqual(self.consolidate(run)["status"], "consolidated")
+        self.window = {"case_id": self.params["case_id"], "range_start": "2026-10-20T00:00:00Z", "range_end": "2026-10-20T02:00:00Z"}
+        outputs = self.output(**{k: self.window[k] for k in ("range_start", "range_end")})["series"]
+        for entity, signal, expected in [("plant_1", "hydro_generation_power_mw", 2), ("reservoir", "hydro_reservoir_elevation_masl", 710)]:
+            target = next(s for s in outputs if s["entity_id"] == entity and s["signal_key"] == signal)
+            self.url = self.mesa + f"/production/comparison/{target['object_id']}/{signal}"
+            first, partial = self.read()["rows"]
+            self.assertEqual((first["original"], first["provenance"]), (expected, "excel"))
+            self.assertAlmostEqual(first["difference"], first["optimal"] - expected)
+            self.assertEqual((partial["original"], partial["difference"], partial["provenance"]), (None, None, "missing"))
+            if signal == "hydro_generation_power_mw":
+                self.assertEqual(self.adjust(3, index=1).status_code, 201)
+        prod_path = f"{variants}/{production['variant_id']}/excel-template"
+        revision = self.client.get(prod_path).json()["revision_id"]
+        copied = self.client.get(prod_path + "/download", params={"revision_id": revision, "start_date": "2026-10-20",
+            "end_date": "2026-10-20", "resolution_minutes": 30, "prefill": True})
+        copy = VariantTemplateTests.open_download(self, copied)
+        self.assertEqual([row[1] for row in list(copy["Generación real"].values)[1:6]], [0, 4, 3, 3, None])
+
     def test_volume_power_and_flows_keep_their_measurement_contract_and_provenance(self):
         from tests.mesa_hydraulic_fixture import seed_hydraulic_mesa_run
         production = self.activate(timezone="UTC", grid_anchor="2026-10-20T00:00:00Z")["production"]
@@ -373,9 +412,10 @@ class HydraulicOperationalComparisonTests(unittest.TestCase):
         book = load_workbook(BytesIO(response.content))
         self.addCleanup(book.close)
         self.assertEqual([r[1] for r in list(book["Cota de embalse"].values)[1:8]],
-                         [None, None, 0, 350.5, 701, None, None])
-        self.assertEqual([r[1] for r in list(book["Volumen de embalse"].values)[1:8]],
-                         [10, 5, 0, 4, 8, None, None])
+                         [710, 705, 0, 350.5, 701, None, None])
+        self.assertEqual([r[1] for r in list(book["Generación real"].values)[1:6]], [0, 0, 0, 0, None])
+        self.assertNotIn("Volumen calculado", book.sheetnames)
+        self.assertNotIn("Curvas de embalse", book.sheetnames)
 
 
 @unittest.skipUnless(os.environ.get("MESA_POSTGRES_TEST_URL"), "MESA_POSTGRES_TEST_URL is not configured")
