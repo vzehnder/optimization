@@ -2870,6 +2870,7 @@ describe("application shell", () => {
       },
       revision: "1",
       nodes: [],
+      reaches: [],
     };
     const fetchMock = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
