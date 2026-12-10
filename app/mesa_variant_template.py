@@ -701,10 +701,10 @@ def validate_elevations(curve, levels, legacy_volumes, column, entity):
             raise ValueError(f"{SHEET_NAMES[ELEVATION]}!{column}{i+2} ({entity}): {error}") from error
 
 
-def project_excel_inputs(store, components, dataset, range_start, range_end, document, *, with_run=False, adjustments=None):
-    if with_run and not any(column["signal_key"] == ACTUAL_GENERATION for column in dataset["columns"]):
+def project_excel_inputs(excel, components, dataset, range_start, range_end, document, *, with_run=False):
+    alongside_run = {"natural_inflow_m3s", "minimum_flow_m3s", ACTUAL_GENERATION}
+    if with_run and not any(column["signal_key"] in alongside_run for column in dataset["columns"]):
         return
-    excel = ExcelInputs(store, dataset, adjustments)
     zone, start, step = excel.zone, excel.start, excel.step
     lower = datetime.fromisoformat(range_start) if range_start else start
     upper = datetime.fromisoformat(range_end) if range_end else start + dataset["count"] * step
@@ -721,7 +721,7 @@ def project_excel_inputs(store, components, dataset, range_start, range_end, doc
     for column, samples in excel.columns.values():
         entity = (column["entity_type"], column["entity_id"])
         signal = column["signal_key"]
-        if with_run and (signal != ACTUAL_GENERATION or entity not in by_entity):
+        if with_run and (signal not in alongside_run or entity not in by_entity or not by_entity[entity].get("is_active", True)):
             continue
         if entity not in by_entity:
             component = {"entity_type": entity[0], "entity_id": entity[1],
@@ -731,14 +731,12 @@ def project_excel_inputs(store, components, dataset, range_start, range_end, doc
         inputs[entity].append({"signal_key": signal, "name": SHEET_NAMES[signal], "unit": column["unit"],
             "role": "observation" if signal == ACTUAL_GENERATION else "input",
             "source": "excel", "timezone": dataset["timezone"], "status": "available",
-            "points": [{**interval, "value": samples[i]} for i, interval in intervals if samples[i] is not None],
             "missing_intervals": [interval for i, interval in intervals if samples[i] is None]})
-        if not with_run:
-            key = input_key(*entity, signal)
-            originals = excel.originals[(*entity, signal)]
-            annotate(inputs[entity][-1], key, excel.adjustments.get(key, {}),
-                     dataset.get("import_id") or dataset["dataset_variant_id"],
-                     [{**period, "original": originals[i]} for i, period in intervals])
+        key = input_key(*entity, signal)
+        originals = excel.originals[(*entity, signal)]
+        annotate(inputs[entity][-1], key, excel.adjustments.get(key, {}),
+                 dataset.get("import_id") or dataset["dataset_variant_id"],
+                 [{**period, "original": originals[i]} for i, period in intervals])
         if signal == ELEVATION and entity in curves:
             level_series = inputs[entity][-1]
             volumes = []
@@ -756,7 +754,12 @@ def project_excel_inputs(store, components, dataset, range_start, range_end, doc
     for entity, component in by_entity.items():
         imported = inputs[entity]
         if with_run:
-            component.setdefault("additional_series", []).extend(imported)
+            if imported:
+                # Keep the component's primary series and replace input placeholders in place.
+                series = {s["signal_key"]: s for s in [component["series"], *component.get("additional_series", [])]}
+                series.update((s["signal_key"], s) for s in imported)
+                primary, *additional = series.values()
+                component["series"], component["additional_series"] = primary, additional
             continue
         keys = {s["signal_key"] for s in imported}
         previous = [component.get("series", {}), *component.get("additional_series", [])]

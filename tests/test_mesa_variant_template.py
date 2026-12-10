@@ -479,6 +479,33 @@ class VariantTemplateTests(unittest.TestCase):
         original = inputs(variant_id=f["variant"]["id"])
         self.assertEqual([p["value"] for p in original["load_north", "load_demand_mw"]["points"]], [10, 12])
 
+    def test_selected_run_keeps_the_current_variants_imported_reservoir_inflow(self):
+        f = seed_hydraulic_mesa(self.store)
+        scenario = f["scenario"]["id"]
+        key = '["hydraulic_node","reservoir","natural_inflow_m3s"]'
+        book = self.open_download(self.download(f, column=key))
+        book["Aporte natural"]["B2"], book["Aporte natural"]["B4"] = 0, 7.25
+        imported = self.upload(f, book)
+        self.assertEqual(imported.status_code, 201, imported.text)
+        with TemporaryDirectory() as root:
+            run = seed_hydraulic_mesa_run(self.store, f, root, variant_id=f["variant"]["id"])
+        path = f"/api/scenarios/{scenario}/mesa"
+        params = {"case_id": f["case"]["id"], "variant_id": imported.json()["variant_id"]}
+        for query in (params, {**params, "run_id": run["id"]}):
+            with self.subTest(query=query):
+                desk = self.client.get(path, params=query)
+                self.assertEqual(desk.status_code, 200, desk.text)
+                reservoir = next(c for c in desk.json()["components"] if c["entity_id"] == "reservoir")
+                signals = [reservoir["series"], *reservoir["additional_series"]]
+                inflow, = [s for s in signals if s["signal_key"] == "natural_inflow_m3s"]
+                self.assertEqual((inflow["source"], inflow["status"]), ("excel", "available"))
+                self.assertEqual([p["value"] for p in inflow["points"]], [0, 7.25])
+                self.assertEqual([r["effective"] for r in inflow["real_layer_rows"][:3]], [0, None, 7.25])
+                if "run_id" in query:
+                    total = next(s for s in signals if s["signal_key"] == "total_inflow_m3s")
+                    self.assertEqual(total["run_id"], run["id"])
+                    self.assertEqual([p["value"] for p in total["points"]], [2, 4])
+
     def test_table_edits_are_sparse_and_survive_reimport_into_the_same_variant(self):
         f = seed_executable_hydraulic_mesa(self.store)
         book = self.open_download(self.download(f))

@@ -748,9 +748,10 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
     project_layers(store, components, scenario_id=scenario_id, case_id=case_id,
                    variant_id=variant_id, revision=variant_revision, range_start=range_start, range_end=range_end)
     if excel_inputs:
+        from app.mesa_excel_inputs import ExcelInputs
         from app.mesa_variant_template import project_excel_inputs
-        project_excel_inputs(store, components, excel_inputs, range_start, range_end, effective, with_run=selected is not None,
-                             adjustments=config.get("table_adjustments"))
+        excel = ExcelInputs(store, excel_inputs, config.get("table_adjustments"))
+        project_excel_inputs(excel, components, excel_inputs, range_start, range_end, effective, with_run=selected is not None)
     else:
         from app.mesa_table_adjustments import project_references
         project_references(components, variant_revision)

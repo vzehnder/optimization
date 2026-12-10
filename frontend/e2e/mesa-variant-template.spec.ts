@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import * as XLSX from "xlsx";
 
-async function openHydraulicTemplate(page: Page) {
+async function openHydraulicTemplate(page: Page, withRun = false) {
   const csrf = await (await page.request.get("/api/auth/csrf")).json();
   await page.request.post("/api/auth/login", {
     data: { email: "mesa@example.local", password: "mesa test pass" },
@@ -10,7 +10,7 @@ async function openHydraulicTemplate(page: Page) {
   });
   const fixture = await (
     await page.request.get(
-      "/api/auth/mesa-fixture?hydraulic=true&case_name=Caudales",
+      `/api/auth/mesa-fixture?hydraulic=true&case_name=Caudales&with_run=${withRun}&market_prices=${withRun}`,
     )
   ).json();
   const { revision, nodes, reaches } = fixture.diagram;
@@ -133,8 +133,10 @@ test("permite seleccionar el CMg de una planta aunque su Excel omita el precio",
 test("edita la generación real desde la tabla y recupera el valor importado", async ({
   page,
 }) => {
-  const { fixture, download, importAndSelect } =
-    await openHydraulicTemplate(page);
+  const { fixture, download, importAndSelect } = await openHydraulicTemplate(
+    page,
+    true,
+  );
   const book = await download(60);
   XLSX.utils.sheet_add_aoa(book.Sheets["Generación real"], [[4.5]], {
     origin: "B2",
@@ -151,6 +153,11 @@ test("edita la generación real desde la tabla y recupera el valor importado", a
   const edit = panel.getByRole("button", {
     name: "Editar medición de Generación real",
   });
+  await expect(edit).toBeVisible();
+  await page
+    .getByLabel("Resultados de ejecución")
+    .selectOption(String(fixture.run.id));
+  await expect(page).toHaveURL(new RegExp(`[?&]run=${fixture.run.id}(?:&|$)`));
   await edit.click();
   const cells = panel.getByRole("textbox", {
     name: /Ajuste manual · Generación real/,
