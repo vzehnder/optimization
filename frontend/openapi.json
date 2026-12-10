@@ -9515,6 +9515,44 @@
         "title": "TableAdjustmentRequest",
         "type": "object"
       },
+      "TemplateSeries": {
+        "properties": {
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "name",
+          "entity_id",
+          "unit",
+          "selected"
+        ],
+        "title": "TemplateSeries",
+        "type": "object"
+      },
       "TimeSeriesCatalogImportRequest": {
         "properties": {
           "data_kind": {
@@ -10223,6 +10261,17 @@
             "title": "Can Reimport",
             "type": "boolean"
           },
+          "resolution_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Minutes"
+          },
           "revision_id": {
             "title": "Revision Id",
             "type": "integer"
@@ -10234,6 +10283,13 @@
           "scenario_name": {
             "title": "Scenario Name",
             "type": "string"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateSeries"
+            },
+            "title": "Series",
+            "type": "array"
           },
           "timezone": {
             "title": "Timezone",
@@ -10254,7 +10310,8 @@
           "variant_id",
           "variant_name",
           "revision_id",
-          "timezone"
+          "timezone",
+          "series"
         ],
         "title": "VariantTemplateContext",
         "type": "object"
@@ -18469,6 +18526,25 @@
               "default": false,
               "title": "Prefill",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "column",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Column"
             }
           }
         ],

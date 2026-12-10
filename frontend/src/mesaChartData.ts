@@ -1,6 +1,35 @@
 import type { components } from "./api/schema";
 
 export type MesaAxis = "primary" | "secondary";
+type MesaComponent = components["schemas"]["MesaComponent"];
+
+export function panelSeries(component: MesaComponent) {
+  const series = [component.series, ...(component.additional_series ?? [])];
+  if (component.entity_type !== "hydraulic_plant") return series;
+
+  const price = series.find((item) => item.signal_key === "price_usd_per_mwh");
+  if (price) {
+    return price.source === "excel"
+      ? series.map((item) => (item === price ? { ...item, name: "CMg" } : item))
+      : series;
+  }
+
+  series.push({
+    signal_key: "price_usd_per_mwh",
+    name: "CMg",
+    unit: "USD/MWh",
+    role: "input",
+    editable: false,
+    real_layers: false,
+    input_sources: false,
+    status: "unbound",
+    message:
+      "Esta planta no tiene una serie de CMg en la variante seleccionada.",
+    points: [],
+  });
+  return series;
+}
+
 export const measuredStroke = {
   strokeDasharray: "0.5 5",
   strokeLinecap: "round",

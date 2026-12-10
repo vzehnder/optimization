@@ -79,6 +79,57 @@ async function openHydraulicTemplate(page: Page) {
   return { fixture, form, download, importAndSelect };
 }
 
+async function addPlantTable(
+  page: Page,
+  fixture: { scenario: { id: number }; case: { id: number } },
+  title: string,
+  series: string,
+) {
+  const variant = await page.getByLabel("Variante activa").inputValue();
+  await page.goto(
+    `/react/scenarios/${fixture.scenario.id}/mesa?case=${fixture.case.id}&variant=${variant}`,
+  );
+  await page
+    .getByRole("button", { name: "Agregar vista", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Configurar vista" });
+  const plant = dialog.getByRole("option").filter({ hasText: " · plant_1 ·" });
+  await dialog
+    .getByLabel("Componente")
+    .selectOption({ label: (await plant.textContent())! });
+  await dialog.getByLabel("Título").fill(title);
+  await dialog.getByLabel(series, { exact: true }).check();
+  await dialog.getByLabel("Presentación").selectOption("table");
+  await dialog.getByRole("button", { name: "Aplicar", exact: true }).click();
+  return page.getByRole("region", {
+    name: `Central · ${title}`,
+    exact: true,
+  });
+}
+
+test("permite seleccionar el CMg de una planta aunque su Excel omita el precio", async ({
+  page,
+}) => {
+  const { fixture, download, importAndSelect } =
+    await openHydraulicTemplate(page);
+  const book = await download(60);
+  expect(book.Sheets["Precio"]).toBeUndefined();
+  await importAndSelect(book, "Generación sin precios");
+  const panel = await addPlantTable(
+    page,
+    fixture,
+    "CMg de mi planta",
+    "CMg · USD/MWh",
+  );
+  await expect(panel.getByRole("columnheader", { name: /CMg/ })).toContainText(
+    "Esta planta no tiene una serie de CMg",
+  );
+  await page.getByRole("button", { name: "Guardar mesa", exact: true }).click();
+  await expect(page.getByText("Mesa guardada", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(panel.getByRole("columnheader", { name: /CMg/ })).toBeVisible();
+});
+
 test("reimporta los originales en la variante activa", async ({ page }) => {
   const { fixture, download, importAndSelect } =
     await openHydraulicTemplate(page);
@@ -115,6 +166,51 @@ test("reimporta los originales en la variante activa", async ({ page }) => {
     (c: { entity_id: string }) => c.entity_id === "reservoir",
   );
   expect(reservoir.series.real_layer_rows[0].original).toBe(7);
+});
+
+test("actualiza solo el CMg elegido desde una plantilla parcial", async ({
+  page,
+}) => {
+  const { form, download, importAndSelect } = await openHydraulicTemplate(page);
+  const original = await download(60);
+  XLSX.utils.sheet_add_aoa(original.Sheets["Aporte natural"], [[7]], {
+    origin: "B2",
+  });
+  await importAndSelect(original, "Análisis horario");
+  const variantId = await page.getByLabel("Variante activa").inputValue();
+  await form.getByRole("button", { name: "Desmarcar todas" }).click();
+  const submit = form.getByRole("button", { name: "Descargar plantilla" });
+  await expect(submit).toBeDisabled();
+  await form.getByRole("checkbox", { name: /CMg.*plant_1/ }).check();
+  await expect(form.getByLabel("Resolución (minutos)")).toHaveValue("60");
+  await expect(form.getByLabel("Resolución (minutos)")).not.toBeEditable();
+  await form.getByLabel("Fecha de inicio").fill("2026-10-20");
+  await form.getByLabel("Fecha de término").fill("2026-10-20");
+  const file = page.waitForEvent("download");
+  await submit.click();
+  const book = XLSX.read(await readFile((await (await file).path())!));
+  expect(book.SheetNames).toEqual(["Referencia", "Precio"]);
+  XLSX.utils.sheet_add_aoa(book.Sheets.Precio, [[0], [47]], { origin: "B2" });
+  const upload = page.getByRole("form", {
+    name: "Importar variante de análisis",
+  });
+  await upload.getByLabel("Destino del archivo").selectOption("replace");
+  await upload.getByLabel("Archivo Excel").setInputFiles({
+    name: "cmg.xlsx",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: XLSX.write(book, { type: "buffer", bookType: "xlsx" }),
+  });
+  await upload.getByRole("button", { name: "Actualizar originales" }).click();
+  await expect(upload.getByRole("status")).toContainText(
+    "Originales actualizados",
+  );
+  await expect(page.getByLabel("Variante activa")).toHaveValue(variantId);
+  await form.getByRole("button", { name: "Seleccionar todas" }).click();
+  const full = await download(60);
+  expect(full.Sheets["Precio"].B2.v).toBe(0);
+  expect(full.Sheets["Precio"].B3.v).toBe(47);
+  expect(full.Sheets["Aporte natural"].B2.v).toBe(7);
 });
 
 test("revisa el Excel y ejecuta su red hidráulica desde Datos", async ({

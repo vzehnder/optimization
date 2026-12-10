@@ -61,7 +61,7 @@ function ImportVariantForm({
             queryKey: ["optimization-mesa", scenarioId],
           });
           setNotice(
-            "Originales actualizados. Se conservaron los ajustes de los intervalos coincidentes.",
+            "Originales actualizados para las series y fechas del archivo.",
           );
         }
       }
@@ -119,6 +119,12 @@ function ImportVariantForm({
                 : "Crear variante de análisis"}
           </button>
         </div>
+        {replace && (
+          <p>
+            Cada celda vacía borra el valor importado de ese intervalo. Los
+            ajustes manuales conservan prioridad.
+          </p>
+        )}
       </fieldset>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
@@ -146,7 +152,11 @@ export function MesaVariantTemplate({
   const [open, setOpen] = useState(false);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
-  const [minutes, setMinutes] = useState("60");
+  const [customMinutes, setCustomMinutes] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{
+    revision: number;
+    keys: string[];
+  } | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
@@ -161,11 +171,39 @@ export function MesaVariantTemplate({
     enabled: open,
     retry: false,
   });
+  const targetPath = `/api/scenarios/${scenarioId}/case/variants/${variantId}/excel-template`;
+  const target = useQuery({
+    queryKey: [targetPath],
+    queryFn: ({ signal }) =>
+      requestJson<TemplateContext>(targetPath, { signal }),
+    enabled: open && referenceId !== variantId,
+    retry: false,
+  });
   const inverted = Boolean(start && end && end < start);
+  const series = context.data?.series ?? [];
+  const customKeys =
+    selection?.revision === context.data?.revision_id ? selection?.keys : null;
+  const selected = new Set(
+    customKeys ?? series.filter((s) => s.selected).map((s) => s.key),
+  );
+  const savedMinutes = context.data?.resolution_minutes;
+  const fixedMinutes =
+    savedMinutes && customKeys && selected.size < series.length
+      ? savedMinutes
+      : null;
+  const minutes =
+    fixedMinutes != null
+      ? String(fixedMinutes)
+      : (customMinutes ?? String(savedMinutes ?? 60));
+
+  function choose(keys: string[]) {
+    if (context.data)
+      setSelection({ revision: context.data.revision_id, keys });
+  }
 
   async function download(event: FormEvent) {
     event.preventDefault();
-    if (!context.data || pending || inverted) return;
+    if (!context.data || pending || inverted || !selected.size) return;
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
@@ -178,6 +216,9 @@ export function MesaVariantTemplate({
         resolution_minutes: minutes,
       });
       if (copy) query.set("prefill", "true");
+      if (customKeys) {
+        for (const key of selected) query.append("column", key);
+      }
       const file = await requestDownload(`${path}/download?${query}`, {
         signal: controller.signal,
       });
@@ -271,13 +312,50 @@ export function MesaVariantTemplate({
                 min="1"
                 step="1"
                 value={minutes}
-                onChange={(event) => setMinutes(event.target.value)}
+                readOnly={fixedMinutes != null}
+                onChange={(event) => setCustomMinutes(event.target.value)}
               />
             </label>
+          </div>
+          {context.data && (
+            <fieldset disabled={pending}>
+              <legend>Series a incluir</legend>
+              <div className="variant-actions">
+                <button
+                  type="button"
+                  onClick={() => choose(series.map((s) => s.key))}
+                >
+                  Seleccionar todas
+                </button>
+                <button type="button" onClick={() => choose([])}>
+                  Desmarcar todas
+                </button>
+              </div>
+              <div className="draft-field-grid">
+                {series.map((s) => (
+                  <label key={s.key} className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(s.key)}
+                      onChange={(event) => {
+                        const keys = new Set(selected);
+                        if (event.target.checked) keys.add(s.key);
+                        else keys.delete(s.key);
+                        choose([...keys]);
+                      }}
+                    />
+                    {s.label} · {s.name}
+                    {s.name !== s.entity_id && ` [${s.entity_id}]`} ({s.unit})
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          <div className="field-row">
             <button
               type="submit"
               disabled={
-                pending || !context.data || context.isFetching || inverted
+                pending || !selected.size || context.isFetching || inverted
               }
             >
               {pending ? "Preparando archivo…" : "Descargar plantilla"}
@@ -294,9 +372,9 @@ export function MesaVariantTemplate({
       )}
       {open && (
         <ImportVariantForm
-          key={referenceId}
+          key={variantId}
           scenarioId={scenarioId}
-          target={referenceId === variantId ? context.data : undefined}
+          target={referenceId === variantId ? context.data : target.data}
           onImported={onImported}
         />
       )}

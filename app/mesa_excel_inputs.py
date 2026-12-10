@@ -39,11 +39,19 @@ def configured_hydraulic_flows(document, references):
                 yield kind, ref["entity_id"], signal
 
 
+def configured_excel_columns(dataset):
+    """Grid price contracts and hydraulic flows can exist before their first upload."""
+    return dataset.get("configured_inputs", dataset["columns"])
+
+
+def separate_excel_prices(dataset):
+    return any(c["entity_type"] == "grid" and c["signal_key"] in
+               {"import_price_usd_per_mwh", "export_price_usd_per_mwh"} for c in configured_excel_columns(dataset))
+
+
 def excel_preparation(document, dataset, revision_id):
     columns = dataset["columns"]
-    separate_prices = any(c["entity_type"] == "grid" and c["signal_key"] in
-                          {"import_price_usd_per_mwh", "export_price_usd_per_mwh"} for c in columns)
-    required = discover_required_signals(document, separate_grid_prices=separate_prices)
+    required = discover_required_signals(document, separate_grid_prices=separate_excel_prices(dataset))
     statuses = evaluate_variant_completeness(required, [{**c, "time_series_set_id": None} for c in columns])
     zone = ZoneInfo(dataset["timezone"])
     start = datetime.fromisoformat(dataset["start"]).astimezone(timezone.utc)
@@ -72,6 +80,7 @@ class ExcelInputs:
         self.variant_id = dataset["dataset_variant_id"]
         self.import_id = dataset.get("import_id")
         self.volume_from_elevation = dataset.get("reservoir_input") == ELEVATION
+        self.separate_grid_prices = separate_excel_prices(dataset)
         self.columns = {(c["entity_type"], c["entity_id"], c["signal_key"]): (c, values)
                         for c, values in zip(dataset["columns"], json.loads(row["values_json"]), strict=True)}
         self.originals = {key: values for key, (_, values) in self.columns.items()}

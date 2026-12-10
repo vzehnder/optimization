@@ -37,6 +37,7 @@ import {
 import {
   comparisonSides,
   comparisonUnaligned,
+  panelSeries,
   type MesaAxis,
 } from "./mesaChartData";
 
@@ -80,7 +81,7 @@ function SeriesPanel({
   comparison?: Comparison;
   comparisonMode?: ComparisonMode;
 }) {
-  const available = [component.series, ...(component.additional_series ?? [])];
+  const available = panelSeries(component);
   const family =
     {
       "component:load": "Demanda",

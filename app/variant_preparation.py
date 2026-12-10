@@ -4,7 +4,7 @@ from datetime import timedelta
 import math
 
 from app.hydraulic_simulation import _instant, _resample
-from app.mesa_excel_inputs import ExcelInputs, SHEET_NAMES, configured_hydraulic_flows
+from app.mesa_excel_inputs import ExcelInputs, SHEET_NAMES, configured_excel_columns, configured_hydraulic_flows
 from app.input_variants import canonical_variant_periods, materialize_variant_time_series, resolve_bound_signal_series
 from app.required_signals import discover_required_signals, evaluate_variant_completeness, MissingRequiredSignalsError
 from app.variant_revisions import VariantRevisionConflict, model_for_revision, fingerprint
@@ -69,9 +69,7 @@ def electrical_excel_periods(excel, document, start, end, zone, resolution):
     resolved, provenance = {}, []
     # Electrical v1/v2 use one market price per direction across all grid connections.
     first_grid = {}
-    separate = any(kind == "grid" and signal in {"import_price_usd_per_mwh", "export_price_usd_per_mwh"}
-                   for kind, _, signal in excel.columns)
-    for req in discover_required_signals(document, separate_grid_prices=separate):
+    for req in discover_required_signals(document, separate_grid_prices=excel.separate_grid_prices):
         kind, entity, signal = req.entity_type, req.entity_id, req.signal_key
         rows = excel.rows(kind, entity, signal, lower, upper)
         provenance.append(excel.lineage(kind, entity, signal))
@@ -147,7 +145,7 @@ def hydraulic_document(store, scenario_id, variant_id, revision, payload):
     if dataset:
         excel = ExcelInputs(store, dataset, revision["configuration"].get("table_adjustments"))
         targets = {(r.entity_type, r.entity_id, r.signal_key) for r in discover_required_signals(document)}
-        targets.update(configured_hydraulic_flows(document, dataset["columns"]))
+        targets.update(configured_hydraulic_flows(document, configured_excel_columns(dataset)))
         for field, entity in required:
             targets.add(("hydraulic_node" if field == "natural_inflow_m3s" else "hydraulic_reach", entity, field))
         references = [{"mode": "excel", "entity_type": kind, "entity_id": entity, "signal_key": signal}

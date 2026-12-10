@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
 import { ApiError, getCsrfToken, requestJson } from "./api/client";
 import type { components } from "./api/schema";
-import { seriesAxis, type MesaAxis } from "./mesaChartData";
+import { panelSeries, seriesAxis, type MesaAxis } from "./mesaChartData";
 import { MesaRow } from "./MesaRow";
 import { MesaExpandedView } from "./MesaExpandedView";
 import { MesaSpacePicker } from "./MesaSpacePicker";
@@ -198,70 +198,65 @@ function PanelDialog({
         <fieldset>
           <legend>Series</legend>
           {component &&
-            [component.series, ...(component.additional_series ?? [])].map(
-              (series) => (
-                <div
-                  className="mesa-series-axis-choice"
-                  key={series.signal_key}
-                >
-                  <label className="mesa-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={draft.series_keys.includes(
+            panelSeries(component).map((series) => (
+              <div className="mesa-series-axis-choice" key={series.signal_key}>
+                <label className="mesa-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={draft.series_keys.includes(
+                      series.signal_key ?? "load_demand_mw",
+                    )}
+                    onChange={(e) => {
+                      const axes = { ...draft.series_axes };
+                      if (!e.target.checked)
+                        delete axes[series.signal_key ?? "load_demand_mw"];
+                      else if (series.signal_key === "price_usd_per_mwh")
+                        axes[series.signal_key] = "secondary";
+                      setDraft({
+                        ...draft,
+                        series_axes: axes,
+                        series_keys: e.target.checked
+                          ? [
+                              ...draft.series_keys,
+                              series.signal_key ?? "load_demand_mw",
+                            ]
+                          : draft.series_keys.filter(
+                              (key) => key !== series.signal_key,
+                            ),
+                      });
+                    }}
+                  />
+                  {series.name} · {series.unit}
+                </label>
+                {draft.series_keys.includes(
+                  series.signal_key ?? "load_demand_mw",
+                ) && (
+                  <label>
+                    Eje Y · {series.name}
+                    <select
+                      aria-label={`Eje Y · ${series.name}`}
+                      value={seriesAxis(
                         series.signal_key ?? "load_demand_mw",
+                        draft.series_axes,
                       )}
-                      onChange={(e) => {
-                        const axes = { ...draft.series_axes };
-                        if (!e.target.checked)
-                          delete axes[series.signal_key ?? "load_demand_mw"];
-                        else if (series.signal_key === "price_usd_per_mwh")
-                          axes[series.signal_key] = "secondary";
+                      onChange={(event) =>
                         setDraft({
                           ...draft,
-                          series_axes: axes,
-                          series_keys: e.target.checked
-                            ? [
-                                ...draft.series_keys,
-                                series.signal_key ?? "load_demand_mw",
-                              ]
-                            : draft.series_keys.filter(
-                                (key) => key !== series.signal_key,
-                              ),
-                        });
-                      }}
-                    />
-                    {series.name} · {series.unit}
+                          series_axes: {
+                            ...draft.series_axes,
+                            [series.signal_key ?? "load_demand_mw"]: event
+                              .target.value as MesaAxis,
+                          },
+                        })
+                      }
+                    >
+                      <option value="primary">Primario · izquierda</option>
+                      <option value="secondary">Secundario · derecha</option>
+                    </select>
                   </label>
-                  {draft.series_keys.includes(
-                    series.signal_key ?? "load_demand_mw",
-                  ) && (
-                    <label>
-                      Eje Y · {series.name}
-                      <select
-                        aria-label={`Eje Y · ${series.name}`}
-                        value={seriesAxis(
-                          series.signal_key ?? "load_demand_mw",
-                          draft.series_axes,
-                        )}
-                        onChange={(event) =>
-                          setDraft({
-                            ...draft,
-                            series_axes: {
-                              ...draft.series_axes,
-                              [series.signal_key ?? "load_demand_mw"]: event
-                                .target.value as MesaAxis,
-                            },
-                          })
-                        }
-                      >
-                        <option value="primary">Primario · izquierda</option>
-                        <option value="secondary">Secundario · derecha</option>
-                      </select>
-                    </label>
-                  )}
-                </div>
-              ),
-            )}
+                )}
+              </div>
+            ))}
         </fieldset>
         <label>
           Presentación

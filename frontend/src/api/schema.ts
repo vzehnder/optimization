@@ -7082,6 +7082,21 @@ export interface components {
             /** Variant Id */
             variant_id: number;
         };
+        /** TemplateSeries */
+        TemplateSeries: {
+            /** Entity Id */
+            entity_id: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Name */
+            name: string;
+            /** Selected */
+            selected: boolean;
+            /** Unit */
+            unit: string;
+        };
         /** TimeSeriesCatalogImportRequest */
         TimeSeriesCatalogImportRequest: {
             /** Data Kind */
@@ -7307,12 +7322,16 @@ export interface components {
              * @default false
              */
             can_reimport: boolean;
+            /** Resolution Minutes */
+            resolution_minutes?: number | null;
             /** Revision Id */
             revision_id: number;
             /** Scenario Id */
             scenario_id: number;
             /** Scenario Name */
             scenario_name: string;
+            /** Series */
+            series: components["schemas"]["TemplateSeries"][];
             /** Timezone */
             timezone: string;
             /** Variant Id */
@@ -12609,6 +12628,7 @@ export interface operations {
                 end_date: string;
                 resolution_minutes: number;
                 prefill?: boolean;
+                column?: string[] | null;
             };
             header?: never;
             path: {

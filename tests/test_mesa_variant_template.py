@@ -512,6 +512,7 @@ class VariantTemplateTests(unittest.TestCase):
         self.assertEqual([p["natural_inflow_m3s"]["reservoir"] for p in preview.json()["preview_periods"]], [0, 5])
         self.assertEqual(preview.json()["generation_metadata"]["initial_states"][0]["effective"], 8)
         book["Aporte natural"]["B2"] = 9
+        book["Cota de embalse"]["B2"].value = None
         replaced = self.upload(f, book, key="replace", target_variant_id=params["variant_id"], expected_revision_id=level.json())
         self.assertEqual(replaced.status_code, 201, replaced.text)
         self.assertEqual(replaced.json()["variant_id"], imported["variant_id"])
@@ -526,10 +527,82 @@ class VariantTemplateTests(unittest.TestCase):
         result = self.upload(f, next_day, key="next-day", target_variant_id=params["variant_id"],
                              expected_revision_id=revision["id"])
         self.assertEqual(result.status_code, 201, result.text)
-        self.assertEqual(series("hydro_reservoir_elevation_masl")["real_layer_rows"][0]["manual"], None)
+        levels = series("hydro_reservoir_elevation_masl")["real_layer_rows"]
+        self.assertEqual((levels[0]["original"], levels[0]["manual"], levels[0]["effective"]), (None, 708, 708))
+        self.assertEqual((levels[24]["original"], levels[24]["manual"]), (704, None))
         from app.mesa_excel_inputs import ExcelInputs
         historic = ExcelInputs(self.store, revision["configuration"]["excel_inputs"], revision["configuration"]["table_adjustments"])
         self.assertEqual(historic.columns["hydraulic_node", "reservoir", "hydro_reservoir_elevation_masl"][1][0], 708)
+
+    def test_partial_price_import_on_energy_variant_supplies_market_run_and_preserves_other_days(self):
+        fixture = seed_executable_hydraulic_mesa(self.store)
+        scenario = fixture["scenario"]["id"]
+        book = self.open_download(self.download(fixture, end_date="2026-10-21"))
+        self.assertNotIn("Precio", book.sheetnames)
+        book["Aporte natural"]["B2"], book["Aporte natural"]["B26"] = 6, 8
+        book["Cota de embalse"]["B2"] = 708
+        created = self.upload(fixture, book).json()
+        variant = created["variant_id"]
+        f = {**fixture, "variant": {"id": variant}}
+        options = self.client.get(self.template_path(f)).json()
+        price = next(s for s in options["series"] if s["label"] == "CMg" and s["entity_id"] == "plant_1")
+        self.assertFalse(price["selected"])
+        revision = created["revision_id"]
+
+        def update(book, key):
+            nonlocal revision
+            result = self.upload(f, book, key=key, target_variant_id=variant, expected_revision_id=revision)
+            self.assertEqual(result.status_code, 201, result.text)
+            revision = result.json()["revision_id"]
+
+        # Patch the last day, then extend before and after the original grid.
+        later = self.open_download(self.download(f, day="2026-10-21", end_date="2026-10-22", column=price["key"]))
+        self.assertEqual(later.sheetnames, ["Referencia", "Precio"])
+        later["Precio"]["B2"], later["Precio"]["B26"] = 41, 56
+        update(later, "later")
+        earlier = self.open_download(self.download(f, day="2026-10-19", end_date="2026-10-20", column=price["key"]))
+        earlier["Precio"]["B2"], earlier["Precio"]["B26"] = -8, 25
+        update(earlier, "earlier")
+        wrong_grid = self.open_download(self.download(f, column=price["key"], minutes=15))
+        rejected = self.upload(f, wrong_grid, key="wrong-grid", target_variant_id=variant, expected_revision_id=revision)
+        self.assertEqual(rejected.status_code, 400)
+        self.assertIn("60 minutos", rejected.text)
+        selected = self.open_download(self.download(f, column=price["key"], prefill=True))
+        self.assertEqual(selected["Precio"]["B2"].value, 25)
+        selected["Precio"]["B2"] = 0
+        update(selected, "zero")
+        next_day = self.open_download(self.download(f, day="2026-10-21", column=price["key"]))
+        update(next_day, "clear")
+        merged = self.open_download(self.download(f, day="2026-10-19", end_date="2026-10-22", prefill=True))
+        self.assertEqual([merged["Precio"][f"B{n}"].value for n in (2, 26, 50, 74)], [-8, 0, None, 56])
+        self.assertEqual([merged["Aporte natural"][f"B{n}"].value for n in (2, 26, 50, 74)], [None, 6, 8, None])
+        self.assertEqual(merged["Cota de embalse"]["B26"].value, 708)
+        save_variant(self.store, scenario, variant, VariantSaveRequest(case_id=f["case"]["id"],
+            expected_revision_id=revision, parameters={"objective": "market_value"}), "analyst")
+        preview = post_json_with_csrf(self.client, f"/api/scenarios/{scenario}/mesa/hydraulic-execution/preview", {
+            "case_id": f["case"]["id"], "variant_id": variant, "resolution_hours": 1,
+            "range_start": "2026-10-20T00:00:00Z", "range_end": "2026-10-20T01:00:00Z"})
+        self.assertEqual(preview.status_code, 200, preview.text)
+        self.assertEqual(preview.json()["preview_periods"][0]["plant_price_usd_per_mwh"], {"plant_1": 0})
+
+    def test_partial_column_on_shared_price_sheet_preserves_the_other_plant(self):
+        f = seed_hydraulic_mesa(self.store)
+        options = self.client.get(self.template_path(f)).json()["series"]
+        prices = {s["entity_id"]: s["key"] for s in options if s["label"] == "CMg"}
+        both = self.open_download(self.download(f, column=list(prices.values())))
+        both["Precio"]["B2"], both["Precio"]["C2"] = 5, 35
+        created = self.upload(f, both).json()
+        target = {**f, "variant": {"id": created["variant_id"]}}
+        second = self.open_download(self.download(target, column=prices["plant_2"], prefill=True))
+        self.assertEqual(second["Precio"].max_column, 2)
+        self.assertIn("[plant_2]", second["Precio"]["B1"].value)
+        self.assertEqual(second["Precio"]["B2"].value, 35)
+        second["Precio"]["B2"].value = None
+        result = self.upload(target, second, key="update-plant-2", target_variant_id=created["variant_id"],
+                             expected_revision_id=created["revision_id"])
+        self.assertEqual(result.status_code, 201, result.text)
+        saved = self.open_download(self.download(target, column=list(prices.values()), prefill=True))
+        self.assertEqual((saved["Precio"]["B2"].value, saved["Precio"]["C2"].value), (5, None))
 
     def test_shared_electrical_price_cannot_silently_replace_another_grids_excel_value(self):
         f = seed_executable_mesa(self.store)
@@ -799,6 +872,11 @@ class VariantTemplateTests(unittest.TestCase):
         self.assertEqual(book["Aporte natural"]["B1"].value, "Embalse Alto [reservoir] (m3/s)")
         self.assertEqual(book["Caudal mínimo"]["B1"].value, "Canal [reach] (m3/s)")
         self.assertIsNone(book["Caudal mínimo"]["B2"].value)
+        del book["Caudal mínimo"]
+        imported = self.upload(f, book)
+        self.assertEqual(imported.status_code, 201, imported.text)
+        options = self.client.get(self.template_path({**f, "variant": {"id": imported.json()["variant_id"]}})).json()
+        self.assertIn(("reach", "Caudal mínimo"), [(s["entity_id"], s["label"]) for s in options["series"]])
 
     def test_electrical_template_includes_the_battery_state_used_to_start_a_run(self):
         f = seed_mesa_case(self.store)
