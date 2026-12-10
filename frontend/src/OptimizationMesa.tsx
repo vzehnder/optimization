@@ -196,7 +196,8 @@ function SeriesPanel({
           ? (mode === "table" || seriesKeys.length > 1) && (
               <p role="status">{series.message || "Sin datos disponibles."}</p>
             )
-          : null}
+          : series.source === "derived:run_plant_revenue" &&
+            series.message && <p role="status">{series.message}</p>}
         <footer className="mesa-panel-footer">
           <span>
             Zona:{" "}

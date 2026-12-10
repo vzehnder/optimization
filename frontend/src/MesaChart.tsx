@@ -16,6 +16,7 @@ import {
   chartPoints,
   chartSegments,
   isRealSeries,
+  type ChartAggregation,
   type ChartRange,
 } from "./mesaChartAggregation";
 
@@ -78,8 +79,8 @@ const numberLabel = (value: number) =>
   new Intl.NumberFormat("es-CL", { maximumSignificantDigits: 4 }).format(value);
 const valueLabel = (value: number) =>
   new Intl.NumberFormat("es-CL", { maximumSignificantDigits: 8 }).format(value);
-const aggregationLabel = (method: "mean" | "sum") =>
-  method === "sum" ? "Suma" : "Promedio";
+const aggregationLabel = (method: ChartAggregation) =>
+  ({ sum: "Suma", mean: "Promedio", last: "Saldo al cierre" })[method];
 const durationLabel = (ms: number) => {
   if (ms >= 86400000) return `${numberLabel(ms / 86400000)} d`;
   if (ms >= 3600000) return `${numberLabel(ms / 3600000)} h`;
@@ -280,7 +281,11 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
       ? []
       : visible.map((entry) => ({
           ...entry,
-          point: chartPointAt(entry.points, hover),
+          point: chartPointAt(
+            entry.points,
+            hover,
+            entry.aggregation === "last",
+          ),
         }));
   const tooltipWidth = Math.min(320, window.innerWidth - 16);
   const resetZoom = () => {
@@ -406,7 +411,13 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
               return;
             event.preventDefault();
             const positions = [
-              ...new Set(visible.flatMap((e) => e.points.map((p) => p.start))),
+              ...new Set(
+                visible.flatMap((e) =>
+                  e.points.map((p) =>
+                    e.aggregation === "last" ? p.end : p.start,
+                  ),
+                ),
+              ),
             ].sort((a, b) => a - b);
             const current = hover ?? positions[0] ?? start;
             const next =
@@ -482,6 +493,7 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
                 segments,
                 axis,
                 color,
+                aggregation,
                 bucketSize,
                 sourceCount,
               }) => (
@@ -504,7 +516,10 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
                       <polyline
                         key={segment[0].segment}
                         points={line
-                          .map((p) => `${x(p.start)},${y(p.value, axis)}`)
+                          .map(
+                            (p) =>
+                              `${x(aggregation === "last" ? p.end : p.start)},${y(p.value, axis)}`,
+                          )
                           .join(" ")}
                         fill="none"
                         stroke={color}
@@ -520,7 +535,7 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
                   ).map((p, index) => (
                     <circle
                       key={index}
-                      cx={x(p.start)}
+                      cx={x(aggregation === "last" ? p.end : p.start)}
                       cy={y(p.value, axis)}
                       r="2.5"
                       fill={color}

@@ -8,12 +8,13 @@ export type ChartPoint = ChartRange & {
   segment: number;
   real: boolean;
 };
-export type ChartAggregation = "mean" | "sum";
+export type ChartAggregation = "mean" | "sum" | "last";
 
 export function chartAggregation(
   unit: string,
   signalKey: string,
 ): ChartAggregation {
+  if (signalKey.endsWith("_cumulative_revenue_usd")) return "last";
   // Stored energy/volume are states, even though their units can also describe totals.
   if (
     signalKey === "battery_energy_mwh" ||
@@ -115,7 +116,10 @@ export function aggregateChartPoints(
   origin: number,
 ): { points: ChartPoint[]; bucketSize: number | null; sourceCount: number } {
   const selected = source.filter(
-    (p) => p.start < range.end && p.end > range.start,
+    (p) =>
+      p.start < range.end &&
+      p.end > range.start &&
+      (aggregation !== "last" || p.end <= range.end),
   );
   const budget = Math.max(2, Math.floor(plotWidth / 8));
   const bucketSize =
@@ -143,6 +147,19 @@ export function aggregateChartPoints(
   for (const point of selected) {
     const start = Math.max(point.start, range.start);
     const end = Math.min(point.end, range.end);
+    if (aggregation === "last") {
+      // A closing balance belongs to the bucket ending at that instant.
+      const index = Math.ceil((end - origin) / bucketSize) - 1;
+      const key = `${point.segment}:${index}`;
+      const previous = buckets.get(key);
+      buckets.set(key, {
+        ...point,
+        start: previous?.start ?? start,
+        count: (previous?.count ?? 0) + 1,
+        weight: 0,
+      });
+      continue;
+    }
     let index = Math.floor((start - origin) / bucketSize);
     while (origin + index * bucketSize < end) {
       const partStart = Math.max(start, origin + index * bucketSize);
@@ -193,15 +210,23 @@ export function chartSegments(points: ChartPoint[]): ChartPoint[][] {
 export function chartPointAt(
   points: ChartPoint[],
   instant: number,
+  closingBalance = false,
 ): ChartPoint | undefined {
-  // Intervals are half-open: gaps must never display a neighbouring value.
+  // Closing balances include the right boundary. Other interval values include the left.
   let lo = 0;
   let hi = points.length;
   while (lo < hi) {
     const mid = Math.floor((lo + hi) / 2);
-    if (points[mid].start <= instant) lo = mid + 1;
+    if (
+      closingBalance
+        ? points[mid].start < instant
+        : points[mid].start <= instant
+    )
+      lo = mid + 1;
     else hi = mid;
   }
   const point = points[lo - 1];
-  return point && instant < point.end ? point : undefined;
+  return point && (closingBalance ? instant <= point.end : instant < point.end)
+    ? point
+    : undefined;
 }

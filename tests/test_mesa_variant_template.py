@@ -844,6 +844,44 @@ class VariantTemplateTests(unittest.TestCase):
             self.assertEqual(series["hydro_actual_generation_mw"]["points"][0]["value"], 0)
             self.assertEqual(series["hydro_actual_generation_mw"]["role"], "observation")
 
+    def test_plant_revenue_uses_frozen_prices_and_integrates_measured_and_dispatched_mw(self):
+        f = seed_hydraulic_mesa(self.store)
+        scenario = f["scenario"]["id"]
+        book = self.open_download(self.download(f, minutes=15))
+        for row, (first, second) in enumerate([(0, 0), (4, 0), (6, None), (2, 5)], 2):
+            book["Generación real"][f"B{row}"] = first
+            book["Generación real"][f"C{row}"] = second
+        imported = self.upload(f, book)
+        self.assertEqual(imported.status_code, 201, imported.text)
+        variant = imported.json()["variant_id"]
+        document = self.store.generate_hydraulic_v3_preview(scenario)
+        for period, minute, price1, price2 in zip(document["time_series"], ("00", "30"), (12, -4), (10, 20), strict=True):
+            period.update(timestamp=f"2026-10-20T00:{minute}:00+00:00", duration_hours=0.5,
+                          plant_price_usd_per_mwh={"plant_1": price1, "plant_2": price2})
+        with TemporaryDirectory() as root:
+            run = seed_hydraulic_mesa_run(self.store, f, root, variant_id=variant, document=document)
+
+        def revenues(**params):
+            desk = self.client.get(f"/api/scenarios/{scenario}/mesa", params={
+                "case_id": f["case"]["id"], "variant_id": variant, **params})
+            self.assertEqual(desk.status_code, 200, desk.text)
+            return {(c["entity_id"], s["signal_key"]): s for c in desk.json()["components"]
+                    for s in c["additional_series"] if "cumulative_revenue" in s["signal_key"]}
+
+        actual, simulated = "hydro_actual_cumulative_revenue_usd", "hydro_simulated_cumulative_revenue_usd"
+        self.assertTrue(all(s["status"] == "unavailable" for s in revenues().values()))
+        curves = revenues(run_id=run["id"])
+        for target, values in [(("plant_1", actual), [12, 4]), (("plant_1", simulated), [18, 6]),
+                               (("plant_2", actual), [0]), (("plant_2", simulated), [45, 165])]:
+            series = curves[target]
+            self.assertEqual([p["value"] for p in series["points"]], values)
+            self.assertEqual((series["unit"], series["run_id"], series["editable"]), ("USD", run["id"], False))
+        self.assertIn("Falta generación real", curves["plant_2", actual]["message"])
+        clipped = revenues(run_id=run["id"], range_start="2026-10-20T00:30:00Z", range_end="2026-10-20T01:00:00Z")
+        self.assertEqual([p["value"] for p in clipped["plant_1", actual]["points"]], [4])
+        self.assertEqual([p["value"] for p in clipped["plant_1", simulated]["points"]], [6])
+        self.assertEqual(clipped["plant_2", actual]["status"], "no_coverage")
+
     def test_initial_hydraulic_variant_can_export_its_saved_network_without_promotion(self):
         f = seed_hydraulic_mesa(self.store)
         # The desk can already have initialized this variant before any base was selected.

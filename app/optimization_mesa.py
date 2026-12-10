@@ -676,12 +676,14 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
 
     for item in hydraulic_items:
         obj = hydraulic_objects.get((item["entity_type"], item["base_entity_id"]))
-        series = [{"signal_key": key, "name": name, "unit": unit, "role": "output", "status": "unavailable",
-                   "message": "Sin resultado disponible. Selecciona una ejecución exitosa."}
-                  for _, key, name, unit in HYDRAULIC_OUTPUTS.get(item["component_type"], [])]
-        series = [_hydraulic_output(s, item=item, column=descriptor[0], selected=selected, snapshot=snapshot,
-                    table=table, range_start=range_start, range_end=range_end)
-                  for s, descriptor in zip(series, HYDRAULIC_OUTPUTS.get(item["component_type"], []))]
+        series = []
+        for column, key, name, unit in HYDRAULIC_OUTPUTS.get(item["component_type"], []):
+            output = {"signal_key": key, "name": name, "unit": unit, "role": "output", "status": "unavailable",
+                      "message": "Sin resultado disponible. Selecciona una ejecución exitosa."}
+            # Accumulate plant revenue over the whole run before filtering the display.
+            full_run = item["component_type"] == "plant" and column == "hydro_power_mw"
+            series.append(_hydraulic_output(output, item=item, column=column, selected=selected, snapshot=snapshot,
+                          table=table, range_start=None if full_run else range_start, range_end=None if full_run else range_end))
         has_minimum_binding = any(obj and b["status"] == "active" and b["object"]["id"] == obj["id"]
                                   and b["binding_role"]["key"] == "minimum_flow" for b in bindings)
         legacy_sources = preparation["sources"] if preparation["binding_mode"] == "legacy" else []
@@ -729,7 +731,10 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
             if component["entity_type"] in {"hydraulic_plant", "hydraulic_unit"}:
                 plant_id = component["entity_id"] if component["entity_type"] == "hydraulic_plant" else component.get("parent_entity_id")
                 if selected:
-                    component_price = _snapshot_market_price(selected, snapshot, range_start, range_end, plant_id)
+                    if component["entity_type"] == "hydraulic_plant":
+                        component_price = _snapshot_market_price(selected, snapshot, plant_id=plant_id)
+                    else:
+                        component_price = _snapshot_market_price(selected, snapshot, range_start, range_end, plant_id)
                 elif config["base_scenario_version_id"]:
                     from app.variant_preparation import projected_series, plant_price_reference
                     ref = plant_price_reference(config["series_references"], plant_id)
@@ -753,8 +758,14 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
         excel = ExcelInputs(store, excel_inputs, config.get("table_adjustments"))
         project_excel_inputs(excel, components, excel_inputs, range_start, range_end, effective, with_run=selected is not None)
     else:
+        excel = None
         from app.mesa_table_adjustments import project_references
         project_references(components, variant_revision)
+    from app.mesa_plant_revenue import append_plant_revenues
+    production = production_for_case(store, case_id)
+    for component in components:
+        if component["entity_type"] == "hydraulic_plant":
+            append_plant_revenues(component, selected, store, scenario_id, config, production, excel, range_start, range_end)
     return {
         "context": {"project_id": project["id"], "project_name": project["name"],
                     "scenario_id": scenario_id, "scenario_name": scenario["name"],
@@ -762,7 +773,7 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
                     "variant_revision_id": variant_revision["id"], "base_scenario_version_id": config["base_scenario_version_id"],
                     "model_contract": model_contract,
                     "operating_mode": operating_mode(store, case_id, variant_id),
-                    "production": production_for_case(store, case_id)},
+                    "production": production},
         "components": components,
         "runs": runs, "selected_run": selected,
     }

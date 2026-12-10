@@ -28,6 +28,8 @@ describe("agregación visual de la mesa", () => {
     ["MWh", "generation_energy", "sum"],
     ["m^3", "water_total", "sum"],
     ["USD", "cost", "sum"],
+    ["USD", "hydro_actual_cumulative_revenue_usd", "last"],
+    ["USD", "hydro_simulated_cumulative_revenue_usd", "last"],
     ["MWh", "battery_energy_mwh", "mean"],
     ["hm3", "hydro_storage_volume_hm3", "mean"],
     ["unknown", "manual", "mean"],
@@ -49,6 +51,32 @@ describe("agregación visual de la mesa", () => {
     const sum = aggregateChartPoints(source, range, 16, "sum", 0);
     expect(sum.points.map((p) => p.value)).toEqual([50, 70]);
     expect(source.map((p) => p.value)).toEqual([10, 40, 20, 50]);
+  });
+
+  it("conserva el saldo al cierre al agrupar períodos o ampliar el gráfico", () => {
+    const source = [
+      point(0, 1, 15),
+      point(1, 2, 10),
+      point(2, 3, 0),
+      point(3, 4, -7),
+    ];
+    const grouped = aggregateChartPoints(
+      source,
+      { start: 0, end: 4 * hour },
+      16,
+      "last",
+      0,
+    );
+    expect(grouped.points.map((p) => p.value)).toEqual([10, -7]);
+    expect(chartPointAt(grouped.points, 2 * hour, true)?.value).toBe(10);
+    const zoom = aggregateChartPoints(
+      source,
+      { start: 1.5 * hour, end: 3.5 * hour },
+      500,
+      "last",
+      0,
+    );
+    expect(zoom.points.map((p) => p.value)).toEqual([10, 0]);
   });
 
   it("mantiene la procedencia al agrupar lecturas reales y proyecciones en un mismo bloque", () => {

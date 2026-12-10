@@ -189,6 +189,58 @@ test("edita la generación real desde la tabla y recupera el valor importado", a
   await expect(first.nth(1)).toHaveText("4.5");
 });
 
+test("grafica los ingresos acumulados reales y simulados de la planta con el CMg de la corrida", async ({
+  page,
+}) => {
+  const { fixture, form, download, importAndSelect } =
+    await openHydraulicTemplate(page, true);
+  await form.getByRole("checkbox", { name: /CMg.*plant_1/ }).check();
+  const book = await download(60);
+  XLSX.utils.sheet_add_aoa(book.Sheets.Precio, [[100], [100]], {
+    origin: "B2",
+  });
+  XLSX.utils.sheet_add_aoa(book.Sheets["Generación real"], [[4], [2]], {
+    origin: "B2",
+  });
+  await importAndSelect(book, "Ingresos de planta");
+  const panel = await addPlantTable(
+    page,
+    fixture,
+    "Ingresos de planta",
+    "Ingresos acumulados · generación real · USD",
+  );
+  await page
+    .getByRole("button", { name: "Configurar Ingresos de planta" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Configurar vista" });
+  await dialog
+    .getByLabel("Ingresos acumulados · generación simulada · USD", {
+      exact: true,
+    })
+    .check();
+  await dialog.getByLabel("Presentación").selectOption("chart");
+  await dialog.getByRole("button", { name: "Aplicar", exact: true }).click();
+  await page.getByRole("button", { name: "Guardar mesa", exact: true }).click();
+  await expect(page.getByText("Mesa guardada", { exact: true })).toBeVisible();
+  await page
+    .getByLabel("Resultados de ejecución")
+    .selectOption(String(fixture.run.id));
+  await page.reload();
+  const chart = panel.locator(".mesa-chart");
+  for (const [kind, first, last] of [
+    ["real", -80, 80],
+    ["simulada", -60, 420],
+  ] as const) {
+    const values = chart.locator("desc");
+    await expect(values).toContainText(
+      new RegExp(`generación ${kind}[^;]*: ${first} USD`),
+    );
+    await expect(values).toContainText(
+      new RegExp(`generación ${kind}[^;]*: ${last} USD`),
+    );
+  }
+});
+
 test("reimporta los originales en la variante activa", async ({ page }) => {
   const { fixture, download, importAndSelect } =
     await openHydraulicTemplate(page);
