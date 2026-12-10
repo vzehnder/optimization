@@ -418,16 +418,14 @@ test("centrales y unidades permiten seleccionar costo marginal y conservarlo al 
         panel.locator('.mesa-axis-labels [data-axis="secondary"]'),
       ).toHaveText("Eje Y secundario · USD/MWh");
       await panel.getByRole("button", { name: "Tabla", exact: true }).click();
-      await expect(
-        panel.getByRole("table", {
-          name: "Costo marginal · USD/MWh",
-        }),
-      ).toContainText("-20");
-      await expect(
-        panel.getByRole("table", {
-          name: "Costo marginal · USD/MWh",
-        }),
-      ).toContainText("80");
+      const priceTable = panel.getByRole("table", {
+        name:
+          mode === "Preparación actual" && entity === "plant_1"
+            ? `CMg de la corrida #${fixture.run.id} · USD/MWh`
+            : "Costo marginal · USD/MWh",
+      });
+      await expect(priceTable).toContainText("-20");
+      await expect(priceTable).toContainText("80");
       await panel.getByRole("button", { name: "Gráfico", exact: true }).click();
     }
   }

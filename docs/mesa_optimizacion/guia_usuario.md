@@ -46,7 +46,11 @@ En centrales y unidades puedes marcar **Costo marginal · USD/MWh**; se asigna
 inicialmente al eje secundario. Con una ejecución seleccionada se muestra el
 precio de su snapshot, también en Antes, Comparar y Después. Sin ejecución se
 consulta el CMg propio de la central guardado en la variante; cada unidad usa
-el de su central. Si falta el precio,
+el de su central. En la tabla de una central, **Preparación actual** muestra
+el **CMg de la variante** junto al **CMg de la corrida** cuando hay un precio
+editable. Pulsa **Editar CMg**, ingresa los precios en **Ajuste manual** y
+pulsa **Guardar cambios**. Los precios de la corrida se conservan.
+Si falta el precio,
 la serie permanece seleccionable y muestra un estado sin datos.
 
 En embalses puedes agregar **Afluentes totales · m3/s** junto con **Aporte natural**

@@ -222,8 +222,13 @@ export function MesaSeriesTable({
               <th scope="col">Fecha</th>
               {series.map((item) => {
                 const key = detailKey(item);
+                const editPrice =
+                  item.signal_key === "price_usd_per_mwh" &&
+                  !!item.adjustment_key;
                 return (
-                  <Fragment key={item.signal_key}>
+                  <Fragment
+                    key={`${item.signal_key}:${item.run_id ?? "variant"}`}
+                  >
                     <th scope="col">
                       <span>
                         {item.name} ({item.unit})
@@ -257,7 +262,9 @@ export function MesaSeriesTable({
                           aria-label={
                             !expanded[key] && item.role === "observation"
                               ? `Editar medición de ${item.name}`
-                              : `${expanded[key] ? "Ocultar" : "Mostrar"} original y ajuste manual de ${item.name}`
+                              : !expanded[key] && editPrice
+                                ? "Editar CMg"
+                                : `${expanded[key] ? "Ocultar" : "Mostrar"} original y ajuste manual de ${item.name}`
                           }
                           onClick={() =>
                             setExpanded((all) => ({ ...all, [key]: !all[key] }))
@@ -267,7 +274,9 @@ export function MesaSeriesTable({
                             ? "Ocultar detalle"
                             : item.role === "observation"
                               ? "Editar medición"
-                              : "Original y ajuste manual"}
+                              : editPrice
+                                ? "Editar CMg"
+                                : "Original y ajuste manual"}
                         </button>
                       )}
                       {key && expanded[key] && <small>Valor usado</small>}
@@ -362,7 +371,9 @@ export function MesaSeriesTable({
                     !editingDisabled &&
                     !saving[key];
                   return (
-                    <Fragment key={item.signal_key}>
+                    <Fragment
+                      key={`${item.signal_key}:${item.run_id ?? "variant"}`}
+                    >
                       <td>
                         {point && item.editable ? (
                           <button

@@ -241,6 +241,61 @@ test("grafica los ingresos acumulados reales y simulados de la planta con el CMg
   }
 });
 
+test("edita el CMg de la variante junto al precio de la corrida seleccionada", async ({
+  page,
+}) => {
+  const { fixture, form, download, importAndSelect } =
+    await openHydraulicTemplate(page, true);
+  await form.getByRole("checkbox", { name: /CMg.*plant_1/ }).check();
+  const book = await download(60);
+  XLSX.utils.sheet_add_aoa(book.Sheets.Precio, [[32], [16]], { origin: "B2" });
+  await importAndSelect(book, "Precios de planta");
+  const panel = await addPlantTable(
+    page,
+    fixture,
+    "Vista Gen",
+    "CMg · USD/MWh",
+  );
+  await page.getByRole("button", { name: "Guardar mesa", exact: true }).click();
+  await expect(page.getByText("Mesa guardada", { exact: true })).toBeVisible();
+  await page
+    .getByLabel("Resultados de ejecución")
+    .selectOption(String(fixture.run.id));
+  const frozen = panel.getByRole("columnheader", { name: /CMg de la corrida/ });
+  await expect(frozen).toContainText("Solo lectura");
+  const edit = panel.getByRole("button", { name: "Editar CMg", exact: true });
+  await edit.click();
+  const changes = panel.getByRole("textbox", {
+    name: /Ajuste manual · CMg de la variante/,
+  });
+  await changes.first().fill("-5");
+  await changes.nth(1).fill("0");
+  await panel.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(panel.getByText("Cambios guardados.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Resultados de ejecución")).toHaveValue(
+    String(fixture.run.id),
+  );
+  await edit.click();
+  await expect(changes.first()).toHaveValue("-5");
+  await expect(changes.nth(1)).toHaveValue("0");
+  const firstRow = panel
+    .getByRole("table", { name: /CMg de la variante/ })
+    .getByRole("row")
+    .nth(1);
+  await expect(
+    firstRow.getByRole("cell", { name: "32", exact: true }),
+  ).toBeVisible();
+  await expect(
+    firstRow.getByRole("cell", { name: "-20", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Después", exact: true }).click();
+  await expect(
+    panel.getByRole("table", { name: "Costo marginal · USD/MWh" }),
+  ).toContainText("-20");
+  await expect(edit).toHaveCount(0);
+});
+
 test("reimporta los originales en la variante activa", async ({ page }) => {
   const { fixture, download, importAndSelect } =
     await openHydraulicTemplate(page);

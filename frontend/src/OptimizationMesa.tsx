@@ -23,7 +23,7 @@ import {
   type Comparison,
   type ComparisonMode,
 } from "./MesaComparison";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { requestJson } from "./api/client";
 import type { components } from "./api/schema";
@@ -82,6 +82,45 @@ function SeriesPanel({
   comparisonMode?: ComparisonMode;
 }) {
   const available = panelSeries(component);
+  const tableSeries = seriesKeys.flatMap((key) =>
+    available.filter((series) => series.signal_key === key),
+  );
+  const runPrice = tableSeries.find(
+    (series) => series.signal_key === "price_usd_per_mwh" && series.run_id,
+  );
+  const showVariantPrice =
+    mode === "table" &&
+    !comparisonMode &&
+    component.entity_type === "hydraulic_plant" &&
+    !!runPrice;
+  const [search] = useSearchParams();
+  const variantPrice = useQuery({
+    ...mesaQueryOptions(
+      context.scenario_id,
+      context.case_id,
+      context.variant_id,
+      null,
+      search.get("range_start"),
+      search.get("range_end"),
+    ),
+    enabled: showVariantPrice,
+    select: (mesa) => {
+      const plant = mesa.components.find(
+        (c) =>
+          c.entity_type === component.entity_type &&
+          c.entity_id === component.entity_id &&
+          c.linkable_object_id === component.linkable_object_id,
+      );
+      return (
+        plant &&
+        panelSeries(plant).find(
+          (s) =>
+            s.signal_key === "price_usd_per_mwh" &&
+            (s.adjustment_key || s.editable),
+        )
+      );
+    },
+  });
   const family =
     {
       "component:load": "Demanda",
@@ -331,14 +370,29 @@ function SeriesPanel({
             range={chartRange}
           />
         )}
+        {showVariantPrice && variantPrice.isLoading && (
+          <p role="status">Cargando el CMg de la variante…</p>
+        )}
+        {showVariantPrice && variantPrice.isError && (
+          <p role="alert">
+            No se pudo cargar el CMg de la variante.{" "}
+            <button type="button" onClick={() => void variantPrice.refetch()}>
+              Reintentar
+            </button>
+          </p>
+        )}
         {mode === "table" && !comparisonMode && (
           <MesaSeriesTable
             context={context}
             title={title}
-            series={seriesKeys.flatMap((key) => {
-              const series = available.find((item) => item.signal_key === key);
-              return series ? [series] : [];
-            })}
+            series={tableSeries.flatMap((series) =>
+              showVariantPrice && series === runPrice && variantPrice.data
+                ? [
+                    { ...variantPrice.data, name: "CMg de la variante" },
+                    { ...series, name: `CMg de la corrida #${series.run_id}` },
+                  ]
+                : [series],
+            )}
             range={chartRange}
             onEdit={onEdit}
             editingDisabled={editingDisabled}
@@ -868,20 +922,15 @@ function MesaContent({
   );
 }
 
-export function OptimizationMesaView({
-  canSchedule = false,
-}: { canSchedule?: boolean } = {}) {
-  const params = useParams();
-  const [search] = useSearchParams();
-  const scenarioId = positiveId(params.scenarioId);
-  const caseId = positiveId(search.get("case"));
-  const variantId = positiveId(search.get("variant"));
-  const runId = positiveId(search.get("run"));
-  const invalidRun = search.has("run") && !runId;
-  const original = positiveId(search.get("reproduce"));
-  const rangeStart = search.get("range_start");
-  const rangeEnd = search.get("range_end");
-  const query = useQuery({
+function mesaQueryOptions(
+  scenarioId: number | null,
+  caseId: number | null,
+  variantId: number | null,
+  runId: number | null,
+  rangeStart: string | null,
+  rangeEnd: string | null,
+) {
+  return queryOptions({
     queryKey: [
       "optimization-mesa",
       scenarioId,
@@ -904,11 +953,36 @@ export function OptimizationMesaView({
         { signal },
       );
     },
-    enabled: !!(scenarioId && caseId && variantId && !invalidRun && !original),
     staleTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: false,
+  });
+}
+
+export function OptimizationMesaView({
+  canSchedule = false,
+}: { canSchedule?: boolean } = {}) {
+  const params = useParams();
+  const [search] = useSearchParams();
+  const scenarioId = positiveId(params.scenarioId);
+  const caseId = positiveId(search.get("case"));
+  const variantId = positiveId(search.get("variant"));
+  const runId = positiveId(search.get("run"));
+  const invalidRun = search.has("run") && !runId;
+  const original = positiveId(search.get("reproduce"));
+  const rangeStart = search.get("range_start");
+  const rangeEnd = search.get("range_end");
+  const query = useQuery({
+    ...mesaQueryOptions(
+      scenarioId,
+      caseId,
+      variantId,
+      runId,
+      rangeStart,
+      rangeEnd,
+    ),
+    enabled: !!(scenarioId && caseId && variantId && !invalidRun && !original),
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === scenarioId &&
       previousQuery?.queryKey[2] === caseId &&
