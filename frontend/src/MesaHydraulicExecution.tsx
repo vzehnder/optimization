@@ -538,7 +538,7 @@ function HydraulicExecutionForm({
                       </select>
                     </label>
                     <label>
-                      Gap relativo hidráulico
+                      Gap relativo hidráulico (0.01 equivale al 1 %)
                       <input
                         type="number"
                         required
