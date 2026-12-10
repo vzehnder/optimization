@@ -461,14 +461,17 @@ main:has(.mesa-view) {
   white-space: nowrap;
 }
 .mesa-tabs button,
-.mesa-modes button {
+.mesa-modes button,
+.mesa-table-toolbar button {
   border: 1px solid var(--theme-line);
   color: var(--theme-ink);
   background: var(--theme-surface);
 }
 .mesa-tabs button:hover,
 .mesa-modes button:hover,
-.mesa-modes button:focus-visible {
+.mesa-modes button:focus-visible,
+.mesa-table-toolbar button:hover,
+.mesa-table-toolbar button:focus-visible {
   background: var(--theme-hover);
 }
 .mesa-tabs button[aria-selected="true"] {
@@ -1184,6 +1187,11 @@ body:has(.mesa-expanded-dialog[open]) {
   flex-wrap: wrap;
   padding: 0.2rem 0;
 }
+.mesa-table-toolbar button {
+  min-height: 24px;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.75rem;
+}
 .mesa-table-slider input {
   width: 110px;
   min-width: 0;
@@ -1262,6 +1270,12 @@ body:has(.mesa-expanded-dialog[open]) {
   border-radius: 3px;
 }
 
+.mesa-adjustment-heading div > small {
+  display: block;
+  max-width: 32ch;
+  white-space: normal;
+  font-weight: normal;
+}
 .mesa-adjustment-heading span[role="status"] {
   max-width: 20rem;
   white-space: normal;

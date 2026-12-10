@@ -130,6 +130,58 @@ test("permite seleccionar el CMg de una planta aunque su Excel omita el precio",
   await expect(panel.getByRole("columnheader", { name: /CMg/ })).toBeVisible();
 });
 
+test("edita la generación real desde la tabla y recupera el valor importado", async ({
+  page,
+}) => {
+  const { fixture, download, importAndSelect } =
+    await openHydraulicTemplate(page);
+  const book = await download(60);
+  XLSX.utils.sheet_add_aoa(book.Sheets["Generación real"], [[4.5]], {
+    origin: "B2",
+  });
+  await importAndSelect(book, "Mediciones de planta");
+  const panel = await addPlantTable(
+    page,
+    fixture,
+    "Vista Gen",
+    "Generación real · MW",
+  );
+  await page.getByRole("button", { name: "Guardar mesa", exact: true }).click();
+  await expect(page.getByText("Mesa guardada", { exact: true })).toBeVisible();
+  const edit = panel.getByRole("button", {
+    name: "Editar medición de Generación real",
+  });
+  await edit.click();
+  const cells = panel.getByRole("textbox", {
+    name: /Ajuste manual · Generación real/,
+  });
+  const save = panel.getByRole("button", { name: "Guardar cambios" });
+  await cells.first().fill("0");
+  await cells.nth(1).fill("-1");
+  await save.click();
+  await expect(
+    panel.getByRole("status").filter({ hasText: /mayor o igual a cero/ }),
+  ).toBeVisible();
+  await cells.nth(1).fill("2,75");
+  await save.click();
+  await expect(panel.getByText("Cambios guardados.")).toBeVisible();
+
+  await page.reload();
+  await edit.click();
+  await expect(cells.first()).toHaveValue("0");
+  await expect(cells.nth(1)).toHaveValue("2.75");
+  const first = panel
+    .getByRole("table", { name: "Generación real · MW", exact: true })
+    .getByRole("row")
+    .nth(1)
+    .getByRole("cell");
+  await expect(first.nth(1)).toHaveText("0");
+  await expect(first.nth(2)).toHaveText("4.5");
+  await cells.first().fill("");
+  await save.click();
+  await expect(first.nth(1)).toHaveText("4.5");
+});
+
 test("reimporta los originales en la variante activa", async ({ page }) => {
   const { fixture, download, importAndSelect } =
     await openHydraulicTemplate(page);

@@ -5,6 +5,22 @@ type Point = components["schemas"]["MesaPoint"];
 type Interval = Pick<Point, "start" | "end">;
 type LayerRow = components["schemas"]["RealLayerRow"];
 export type TableSeries = components["schemas"]["MesaSeries"];
+export type TableRow = Interval & {
+  key: string;
+  points: (Point | undefined)[];
+  layers: (LayerRow | undefined)[];
+};
+
+export function originalValue(row: TableRow, index: number) {
+  const layer = row.layers[index];
+  return layer ? layer.original : row.points[index]?.value;
+}
+
+export function detailKey(item: TableSeries) {
+  if (item.run_id) return;
+  if (item.role === "input") return item.adjustment_key ?? item.signal_key;
+  if (item.role === "observation") return item.adjustment_key;
+}
 
 export function inTableRange(point: Interval, range: ChartRange | null) {
   return (
@@ -21,16 +37,7 @@ function intervalKey(point: Interval) {
 }
 
 export function mesaTableRows(series: TableSeries[], range: ChartRange | null) {
-  const rows = new Map<
-    string,
-    {
-      key: string;
-      start: string;
-      end: string;
-      points: (Point | undefined)[];
-      layers: (LayerRow | undefined)[];
-    }
-  >();
+  const rows = new Map<string, TableRow>();
   series.forEach((column, index) => {
     if (
       column.status !== "available" &&
@@ -39,7 +46,7 @@ export function mesaTableRows(series: TableSeries[], range: ChartRange | null) {
     )
       return;
     const points: (Interval & { value: number | null; layer?: LayerRow })[] =
-      column.role === "input" && (column.real_layers || column.adjustment_key)
+      detailKey(column) && (column.real_layers || column.adjustment_key)
         ? (column.real_layer_rows ?? []).map((row) => ({
             start: row.start,
             end: row.end,

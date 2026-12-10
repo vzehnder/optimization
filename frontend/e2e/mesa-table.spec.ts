@@ -1,5 +1,37 @@
-import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { read, utils } from "xlsx";
+
+async function downloadRows(panel: Locator) {
+  const [download] = await Promise.all([
+    panel.page().waitForEvent("download"),
+    panel.getByRole("button", { name: "Descargar Excel" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
+  const book = read(await readFile((await download.path())!));
+  return utils.sheet_to_json<(string | number | null)[]>(
+    book.Sheets["Series"],
+    {
+      header: 1,
+      defval: null,
+    },
+  );
+}
+
+async function paste(cell: Locator, text: string) {
+  await cell.evaluate((element, value) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", value);
+    element.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, text);
+}
 
 async function openMesa(page: Page) {
   const fixture = await (
@@ -35,33 +67,30 @@ test("pega ajustes por intervalo y recupera el original al borrar una celda", as
     .getByRole("button", { name: /Mostrar original y ajuste manual/ })
     .click();
   const cells = panel.getByRole("textbox", { name: /Ajuste manual ·/ });
-  async function paste(index: number, text: string) {
-    await cells.nth(index).evaluate((input, value) => {
-      const clipboardData = new DataTransfer();
-      clipboardData.setData("text/plain", value);
-      input.dispatchEvent(
-        new ClipboardEvent("paste", {
-          clipboardData,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-    }, text);
-  }
   const save = panel.getByRole("button", {
     name: "Guardar cambios",
     exact: true,
   });
-  await paste(0, "0\r\n14,5\r\n");
+  await paste(cells.first(), "0\r\n14,5\r\n");
   await expect(cells.nth(1)).toHaveValue("14,5");
+  expect(await downloadRows(panel)).toEqual([
+    [
+      "Fecha",
+      "Demanda medida (MW) · Valor usado",
+      "Demanda medida (MW) · Original importado",
+      "Demanda medida (MW) · Ajuste manual",
+    ],
+    ["2026-10-20T00:00:00-03:00", 10, 10, 0],
+    ["2026-10-20T01:00:00-03:00", 12, 12, 14.5],
+  ]);
   await save.click();
   await expect(panel.getByText("Cambios guardados.")).toBeVisible();
   await expect(cells.nth(1)).toHaveValue("14.5");
-  await paste(1, "7\r\n8");
+  await paste(cells.nth(1), "7\r\n8");
   await expect(panel.getByText(/solo caben 1/)).toBeVisible();
   await expect(cells.nth(1)).toHaveValue("14.5");
   await expect(save).toBeDisabled();
-  await paste(0, "\r\n");
+  await paste(cells.first(), "\r\n");
   await save.click();
   await expect(panel.getByText("Cambios guardados.")).toBeVisible();
   await expect(cells.first()).toHaveValue("");
@@ -125,6 +154,16 @@ test("una columna por serie, fechas compartidas, salidas de lectura y desplazami
     "—",
   ]);
   await expect(table.locator("tbody button")).toHaveCount(2);
+  const exported = await downloadRows(panel);
+  expect(exported[0]).toEqual([
+    "Fecha",
+    "Demanda medida (MW)",
+    ...Array.from({ length: 6 }, (_, i) => `Salida ${i + 1} (MW)`),
+  ]);
+  expect(exported.slice(1)).toEqual([
+    ["2026-10-20T00:00:00-03:00", 10, 20, 21, 22, 23, 24, null],
+    ["2026-10-20T01:00:00-03:00", 12, 20, 21, 22, 23, 24, 25],
+  ]);
   const slider = panel.getByRole("slider", {
     name: "Desplazar series · Demanda Norte",
   });
@@ -178,6 +217,10 @@ test("edita el período seleccionado, guarda en la variante y conserva las fecha
   await expect(table.locator("tbody tr")).toContainText(
     "2026-10-20T01:00:00-03:00",
   );
+  expect(await downloadRows(panel)).toEqual([
+    ["Fecha", "Demanda medida (MW)"],
+    ["2026-10-20T01:00:00-03:00", 12],
+  ]);
   await table
     .getByTitle("Editar Demanda medida · 2026-10-20T01:00:00-03:00")
     .click();
@@ -216,4 +259,67 @@ test("edita el período seleccionado, guarda en la variante y conserva las fecha
   await page.reload();
   await panel.getByRole("button", { name: "Tabla", exact: true }).click();
   await expect(table.locator("tbody tr").last()).toContainText("18");
+});
+
+test("pega la columna exportada con huecos de otras resoluciones sin cambiar de fecha", async ({
+  page,
+}) => {
+  await page.route("**/api/scenarios/*/mesa?*", async (route) => {
+    const body = await (await route.fetch()).json();
+    const component = body.components[0];
+    component.additional_series = [
+      {
+        ...component.series,
+        signal_key: "half_hour_output",
+        name: "Salida de media hora",
+        role: "output",
+        editable: false,
+        points: component.series.points.map(
+          (p: { start: string; value: number }) => ({
+            ...p,
+            end: new Date(Date.parse(p.start) + 30 * 60_000).toISOString(),
+          }),
+        ),
+      },
+    ];
+    await route.fulfill({ json: body });
+  });
+  await openMesa(page);
+  await page.getByRole("button", { name: "Configurar Demanda Norte" }).click();
+  const dialog = page.getByRole("dialog", { name: "Configurar vista" });
+  await dialog
+    .getByRole("checkbox", { name: "Salida de media hora · MW" })
+    .check();
+  await dialog.getByRole("button", { name: "Aplicar", exact: true }).click();
+  const panel = page.getByRole("region", {
+    name: "Demanda · Demanda Norte",
+    exact: true,
+  });
+  await panel.getByRole("button", { name: "Tabla", exact: true }).click();
+  const rows = await downloadRows(panel);
+  const column = rows.slice(1).map((row) => row[1]);
+  expect(column).toEqual([null, 10, null, 12]);
+  const edited = column.map((value) =>
+    value === null ? "" : (Number(value) + 0.5).toLocaleString("es-CL"),
+  );
+  await panel
+    .getByRole("button", { name: /Mostrar original y ajuste manual/ })
+    .click();
+  const start = panel.locator("tbody tr").first().getByRole("cell").nth(3);
+  const cells = panel.getByRole("textbox", { name: /Ajuste manual ·/ });
+  const save = panel.getByRole("button", {
+    name: "Guardar cambios",
+    exact: true,
+  });
+  await start.focus();
+  await expect(start).toBeFocused();
+  await paste(start, "\r\n10,5\r\n9\r\n12,5");
+  await expect(panel.getByText(/La fila 3 .* no pertenece/)).toBeVisible();
+  await expect(cells.first()).toHaveValue("");
+  await expect(save).toBeDisabled();
+  await paste(start, edited.join("\r\n"));
+  await save.click();
+  await expect(panel.getByText("Cambios guardados.")).toBeVisible();
+  await expect(cells.first()).toHaveValue("10.5");
+  await expect(cells.last()).toHaveValue("12.5");
 });

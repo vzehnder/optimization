@@ -3,17 +3,17 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getCsrfToken, requestJson } from "./api/client";
 import { adjustmentValue, pastedColumn } from "./mesaColumnPaste";
 import type { ChartRange } from "./mesaChartAggregation";
-import { mesaTableRows, type TableSeries } from "./mesaTableData";
+import {
+  detailKey,
+  mesaTableRows,
+  originalValue,
+  type TableRow,
+  type TableSeries,
+} from "./mesaTableData";
 import { selectionLabel } from "./mesaInputSelection";
 
 type Change = { start: string; end: string; text: string };
 type ColumnDraft = { version: string; changes: Record<string, Change> };
-
-function detailKey(item: TableSeries) {
-  return item.role === "input" && !item.run_id
-    ? (item.adjustment_key ?? item.signal_key)
-    : undefined;
-}
 
 export function MesaSeriesTable({
   title,
@@ -39,8 +39,32 @@ export function MesaSeriesTable({
   const [drafts, setDrafts] = useState<Record<string, ColumnDraft>>({});
   const [messages, setMessages] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<Record<string, boolean>>({});
+  const [exportError, setExportError] = useState("");
   const message = (key: string, value: string) =>
     setMessages((m) => ({ ...m, [key]: value }));
+
+  function manualValue(key: string, row: TableRow, index: number) {
+    return (
+      drafts[key]?.changes[row.key]?.text ?? row.layers[index]?.manual ?? ""
+    );
+  }
+
+  async function downloadExcel() {
+    setExportError("");
+    try {
+      const { downloadMesaTable } = await import("./mesaTableExcel");
+      downloadMesaTable({
+        title,
+        variantId: context.variant_id,
+        series,
+        rows,
+        expanded,
+        manualValue,
+      });
+    } catch {
+      setExportError("No se pudo descargar el Excel. Inténtalo de nuevo.");
+    }
+  }
 
   function update(
     item: TableSeries,
@@ -53,12 +77,16 @@ export function MesaSeriesTable({
     values.forEach((text, offset) => {
       const row = rows[start + offset];
       const layer = row.layers[index];
-      if (!layer)
+      if (!layer) {
+        if (!text.trim()) return;
         throw new Error(
-          "El bloque contiene un intervalo que no pertenece a esta entrada.",
+          `La fila ${offset + 1} (${row.start}) no pertenece a esta entrada. Deja esa celda de Excel vacía.`,
         );
+      }
       changes[row.key] = { start: layer.start, end: layer.end, text };
     });
+    message(key, "");
+    if (!Object.keys(changes).length) return;
     setDrafts((all) => ({
       ...all,
       [key]: {
@@ -66,7 +94,6 @@ export function MesaSeriesTable({
         changes: { ...all[key]?.changes, ...changes },
       },
     }));
-    message(key, "");
   }
 
   function discard(key: string) {
@@ -168,7 +195,15 @@ export function MesaSeriesTable({
             }}
           />
         </label>
+        <button
+          type="button"
+          disabled={!rows.length}
+          onClick={() => void downloadExcel()}
+        >
+          Descargar Excel
+        </button>
       </div>
+      {exportError && <span role="alert">{exportError}</span>}
       <div
         ref={viewport}
         className="mesa-table-scroll mesa-wide-table-scroll"
@@ -219,14 +254,20 @@ export function MesaSeriesTable({
                         <button
                           type="button"
                           aria-expanded={!!expanded[key]}
-                          aria-label={`${expanded[key] ? "Ocultar" : "Mostrar"} original y ajuste manual de ${item.name}`}
+                          aria-label={
+                            !expanded[key] && item.role === "observation"
+                              ? `Editar medición de ${item.name}`
+                              : `${expanded[key] ? "Ocultar" : "Mostrar"} original y ajuste manual de ${item.name}`
+                          }
                           onClick={() =>
                             setExpanded((all) => ({ ...all, [key]: !all[key] }))
                           }
                         >
                           {expanded[key]
                             ? "Ocultar detalle"
-                            : "Original y ajuste manual"}
+                            : item.role === "observation"
+                              ? "Editar medición"
+                              : "Original y ajuste manual"}
                         </button>
                       )}
                       {key && expanded[key] && <small>Valor usado</small>}
@@ -261,6 +302,10 @@ export function MesaSeriesTable({
                           </small>
                           {item.adjustment_key ? (
                             <div>
+                              <small>
+                                Pega los valores de Excel sin el encabezado,
+                                desde la fecha inicial del ajuste.
+                              </small>
                               <button
                                 type="button"
                                 disabled={
@@ -311,6 +356,11 @@ export function MesaSeriesTable({
                   const point = row.points[index];
                   const key = detailKey(item);
                   const layer = row.layers[index];
+                  const canAdjust =
+                    key &&
+                    item.adjustment_key &&
+                    !editingDisabled &&
+                    !saving[key];
                   return (
                     <Fragment key={item.signal_key}>
                       <td>
@@ -339,48 +389,45 @@ export function MesaSeriesTable({
                       </td>
                       {key && expanded[key] && (
                         <>
-                          <td>
-                            {(layer ? layer.original : point?.value) ?? "—"}
-                          </td>
-                          <td>
+                          <td>{originalValue(row, index) ?? "—"}</td>
+                          <td
+                            tabIndex={!layer && canAdjust ? 0 : undefined}
+                            onPaste={(event) => {
+                              if (!canAdjust) return;
+                              event.preventDefault();
+                              try {
+                                update(
+                                  item,
+                                  index,
+                                  rowIndex,
+                                  pastedColumn(
+                                    event.clipboardData,
+                                    rows.length - rowIndex,
+                                  ),
+                                );
+                              } catch (error) {
+                                message(
+                                  key,
+                                  error instanceof Error
+                                    ? error.message
+                                    : "No se pudo pegar la columna.",
+                                );
+                              }
+                            }}
+                          >
                             {layer && item.adjustment_key ? (
                               <input
                                 className="mesa-adjustment-value"
                                 type="text"
                                 inputMode="decimal"
                                 aria-label={`Ajuste manual · ${item.name} · ${layer.start}`}
-                                value={
-                                  drafts[key]?.changes[row.key]?.text ??
-                                  layer.manual ??
-                                  ""
-                                }
-                                disabled={saving[key] || editingDisabled}
+                                value={manualValue(key, row, index)}
+                                disabled={!canAdjust}
                                 onChange={(event) =>
                                   update(item, index, rowIndex, [
                                     event.target.value,
                                   ])
                                 }
-                                onPaste={(event) => {
-                                  event.preventDefault();
-                                  try {
-                                    update(
-                                      item,
-                                      index,
-                                      rowIndex,
-                                      pastedColumn(
-                                        event.clipboardData,
-                                        rows.length - rowIndex,
-                                      ),
-                                    );
-                                  } catch (error) {
-                                    message(
-                                      key,
-                                      error instanceof Error
-                                        ? error.message
-                                        : "No se pudo pegar la columna.",
-                                    );
-                                  }
-                                }}
                               />
                             ) : (
                               "—"

@@ -733,7 +733,7 @@ def project_excel_inputs(store, components, dataset, range_start, range_end, doc
             "source": "excel", "timezone": dataset["timezone"], "status": "available",
             "points": [{**interval, "value": samples[i]} for i, interval in intervals if samples[i] is not None],
             "missing_intervals": [interval for i, interval in intervals if samples[i] is None]})
-        if signal != ACTUAL_GENERATION:
+        if not with_run:
             key = input_key(*entity, signal)
             originals = excel.originals[(*entity, signal)]
             annotate(inputs[entity][-1], key, excel.adjustments.get(key, {}),

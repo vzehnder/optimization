@@ -129,7 +129,8 @@ def save_adjustments(store, scenario_id, payload, actor):
                 if ("minimum" in rules and change.value < rules["minimum"]) or ("maximum" in rules and change.value > rules["maximum"]):
                     raise ValueError(f"El valor en {change.start} está fuera de los límites de la entrada.")
                 if change.value < 0 and signal in {"minimum_flow_m3s", "natural_inflow_m3s", "hydro_inflow_m3s",
-                        "load_demand_mw", "renewable_available_power_mw", "battery_energy_mwh", "reservoir_volume_hm3"}:
+                        "load_demand_mw", "renewable_available_power_mw", "hydro_actual_generation_mw",
+                        "battery_energy_mwh", "reservoir_volume_hm3"}:
                     raise ValueError(f"El valor en {change.start} debe ser mayor o igual a cero.")
                 if curve:
                     curve.volume(change.value)
