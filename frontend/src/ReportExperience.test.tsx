@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
@@ -279,7 +279,8 @@ it("leads from an unconfigured report to the activation field and back to the ch
       name: "Activar configuración del informe",
     }),
   );
-  expect(await screen.findByLabelText("Estado")).toHaveFocus();
+  const activationField = await screen.findByLabelText("Estado");
+  await waitFor(() => expect(activationField).toHaveFocus());
   expect(screen.getByLabelText("Estado")).toHaveValue("draft");
   await user.click(
     screen.getByRole("link", {
