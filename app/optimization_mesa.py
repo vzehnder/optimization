@@ -552,6 +552,8 @@ def read_mesa(store, *, scenario_id: int, case_id: int, variant_id: int,
     config = variant_revision["configuration"]
     excel_inputs = config.get("excel_inputs")
     effective = model_for_revision(store, variant_revision) if config.get("base_model") or config["base_scenario_version_id"] else None
+    if not effective:
+        excel_inputs = None
     if excel_inputs:
         preparation = {"binding_mode": "excel", "model_contract": effective["schema_version"],
                        "model_components": effective.get("nodes", []), "required_signals": [

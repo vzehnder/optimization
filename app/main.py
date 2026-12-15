@@ -1023,9 +1023,15 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        import asyncio
+        from app.production_imports import scheduler
+        stop_imports = asyncio.Event()
+        imports_task = asyncio.create_task(scheduler(analyst_store, stop_imports))
         try:
             yield
         finally:
+            stop_imports.set()
+            await imports_task
             if local_run_queue is not None:
                 local_run_queue.stop()
             analyst_store.close()
@@ -1043,6 +1049,8 @@ def create_app(
     async def stable_association_request_validation(
         request: Request, error: RequestValidationError
     ):
+        if request.url.path.endswith("/mesa/production/imports/connection"):
+            return JSONResponse({"detail": "Revisa los campos de la conexión PostgreSQL."}, status_code=422)
         if "/linkable-objects/" in request.url.path:
             # The object-scoped surface answers problem+json on every channel
             # (chapter 7.11), including a payload its schema refuses outright.
@@ -1516,6 +1524,8 @@ def create_app(
     register_variant_template_routes(app, analyst_store)
     from app.mesa_modes import register_routes as register_mesa_mode_routes
     register_mesa_mode_routes(app, analyst_store)
+    from app.production_imports import default_production, register_routes as register_import_routes
+    register_import_routes(app, analyst_store, require_admin_user)
     register_mesa_manual_routes(app, analyst_store)
     register_mesa_hydraulic_execution_routes(app, analyst_store, service, local_run_queue, configured_artifact_root)
 
@@ -5074,7 +5084,8 @@ def create_app(
         from app.mesa_excel_inputs import excel_preparation
         from app.variant_revisions import current, model_for_revision
         revision = current(analyst_store, variant["id"])
-        if revision and (dataset := revision["configuration"].get("excel_inputs")):
+        if revision and (dataset := revision["configuration"].get("excel_inputs")) and (
+                revision["configuration"].get("base_model") or revision["configuration"]["base_scenario_version_id"]):
             preparation = excel_preparation(model_for_revision(analyst_store, revision), dataset, revision["id"])
             return {
                 "variant": {**variant, "current_revision_id": revision["id"]},
@@ -5230,25 +5241,32 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(error)) from error
 
     @app.get("/api/scenarios/{scenario_id}/case/default-variant")
-    async def get_default_input_variant(scenario_id: int):
+    async def get_default_input_variant(scenario_id: int, production: bool = False):
         try:
+            assignment = default_production(analyst_store, scenario_id) if production else None
             case = analyst_store.get_or_create_case_for_scenario(scenario_id)
-            variant = analyst_store.get_or_create_default_input_variant(case["id"])
+            if assignment:
+                variant = {**analyst_store.get_case_input_variant(assignment["variant_id"]), "is_default": True}
+            else:
+                variant = analyst_store.get_or_create_default_input_variant(case["id"])
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         return {"case": optimization_case_public_dict(case), **build_case_input_variant_detail(scenario_id, variant)}
 
     @app.get("/api/scenarios/{scenario_id}/case/variants")
-    async def list_case_input_variants(scenario_id: int):
+    async def list_case_input_variants(scenario_id: int, production: bool = True):
         try:
+            assignment = default_production(analyst_store, scenario_id) if production else None
             case = analyst_store.get_or_create_case_for_scenario(scenario_id)
-            default_variant = analyst_store.get_or_create_default_input_variant(case["id"])
-            variants = analyst_store.list_case_input_variants(case["id"])
+            default_id = assignment["variant_id"] if assignment else analyst_store.get_or_create_default_input_variant(case["id"])["id"]
+            variants = [{**v, "is_default": v["id"] == default_id}
+                        for v in analyst_store.list_case_input_variants(case["id"])]
         except KeyError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         return {
             "case": optimization_case_public_dict(case),
-            "default_variant_id": default_variant["id"],
+            "default_variant_id": default_id,
+            "production_variant_id": assignment["variant_id"] if assignment else None,
             "variants": [build_case_input_variant_detail(scenario_id, variant) for variant in variants],
         }
 

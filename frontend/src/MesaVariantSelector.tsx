@@ -67,6 +67,7 @@ export function MesaVariantSelector({
     nextMode = production?.variant_id === id ? "production" : "analysis",
   ) {
     const next = new URLSearchParams(search);
+    next.set("case", String(context.case_id));
     next.set("variant", String(id));
     next.set("mode", nextMode);
     if (mode === "analysis")

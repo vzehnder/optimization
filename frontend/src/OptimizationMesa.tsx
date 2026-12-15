@@ -24,7 +24,7 @@ import {
   type ComparisonMode,
 } from "./MesaComparison";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { requestJson } from "./api/client";
 import type { components } from "./api/schema";
 import "./optimizationMesa.css";
@@ -966,6 +966,21 @@ export function OptimizationMesaView({
   const params = useParams();
   const [search] = useSearchParams();
   const scenarioId = positiveId(params.scenarioId);
+  const useDefault =
+    !!scenarioId &&
+    !search.has("case") &&
+    !search.has("variant") &&
+    !search.has("run") &&
+    !search.has("reproduce");
+  const defaultVariant = useQuery({
+    queryKey: ["mesa-default-variant", scenarioId],
+    queryFn: ({ signal }) =>
+      requestJson<{ case: { id: number }; variant: { id: number } }>(
+        `/api/scenarios/${scenarioId}/case/default-variant?production=true`,
+        { signal },
+      ),
+    enabled: useDefault,
+  });
   const caseId = positiveId(search.get("case"));
   const variantId = positiveId(search.get("variant"));
   const runId = positiveId(search.get("run"));
@@ -990,6 +1005,12 @@ export function OptimizationMesaView({
         ? previous
         : undefined,
   });
+  if (useDefault && defaultVariant.data) {
+    const next = new URLSearchParams(search);
+    next.set("case", String(defaultVariant.data.case.id));
+    next.set("variant", String(defaultVariant.data.variant.id));
+    return <Navigate replace to={{ search: next.toString() }} />;
+  }
   return (
     <section className="workspace-view mesa-view">
       <header className="workspace-heading">
@@ -1002,7 +1023,9 @@ export function OptimizationMesaView({
           Período solicitado: {rangeStart} → {rangeEnd} (fin exclusivo)
         </p>
       )}
-      {!scenarioId || !caseId || !variantId || invalidRun ? (
+      {useDefault && defaultVariant.isPending ? (
+        <p role="status">Cargando Producción…</p>
+      ) : !scenarioId || !caseId || !variantId || invalidRun ? (
         <p role="alert">
           Selecciona un caso y una variante válidos desde el escenario.
         </p>

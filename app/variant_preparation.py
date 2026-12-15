@@ -61,7 +61,7 @@ def source_for_reference(store, scenario_id, variant_id, ref, *, apply_adjustmen
 
 def electrical_excel_periods(excel, document, start, end, zone, resolution):
     if zone != excel.zone.key:
-        raise ValueError(f"La zona de las entradas del Excel es {excel.zone.key}.")
+        raise ValueError(f"La zona de las series importadas es {excel.zone.key}.")
     lower, upper = _instant(start), _instant(end)
     if (resolution != excel.step.total_seconds() / 3600 or (lower - excel.start) % excel.step
             or (upper - lower) % excel.step):

@@ -2149,17 +2149,17 @@ describe("application shell", () => {
     render(<App />);
 
     await waitFor(() =>
-      expect(screen.getByLabelText("Variante activa")).toHaveValue("4"),
+      expect(screen.getByLabelText("Variante activa")).toHaveValue("3"),
     );
     expect(
       screen.getByRole("heading", {
-        name: "Variante de entrada: Stress prices",
+        name: "Variante de entrada: Default",
       }),
     ).toBeVisible();
-    expect(screen.getByText("Precio vinculado: set #6.")).toBeVisible();
+    expect(screen.getByText("Precio vinculado: set #5.")).toBeVisible();
   }
 
-  it("clones variants, switches them and persists selection", () =>
+  it("clones and switches variants, then reopens the scenario at its default", () =>
     cloneVariantJourney(false));
   it("remaps missing rule objects before cloning a variant", () =>
     cloneVariantJourney(true));

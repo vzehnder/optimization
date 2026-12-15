@@ -9,7 +9,7 @@ export function panelSeries(component: MesaComponent) {
 
   const price = series.find((item) => item.signal_key === "price_usd_per_mwh");
   if (price) {
-    return price.source === "excel"
+    return price.source === "excel" || price.source === "postgresql"
       ? series.map((item) => (item === price ? { ...item, name: "CMg" } : item))
       : series;
   }

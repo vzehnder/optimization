@@ -1598,6 +1598,53 @@
         "title": "ComplianceSample",
         "type": "object"
       },
+      "ConnectionForm": {
+        "additionalProperties": false,
+        "properties": {
+          "dbname": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[^=/\\\\]+$",
+            "title": "Dbname",
+            "type": "string"
+          },
+          "host": {
+            "maxLength": 253,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9.:-]+$",
+            "title": "Host",
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "minLength": 1,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "port": {
+            "default": 5432,
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "type": "integer"
+          },
+          "user": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "User",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "dbname",
+          "user",
+          "password"
+        ],
+        "title": "ConnectionForm",
+        "type": "object"
+      },
       "ConsoleGroupCellRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2984,6 +3031,141 @@
           "display_name"
         ],
         "title": "HydraulicUnitRequest",
+        "type": "object"
+      },
+      "ImportSeries": {
+        "properties": {
+          "data_sql": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Sql"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_success": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "period_sql": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Sql"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "entity_id",
+          "label",
+          "unit"
+        ],
+        "title": "ImportSeries",
+        "type": "object"
+      },
+      "ImportStatus": {
+        "properties": {
+          "admin": {
+            "title": "Admin",
+            "type": "boolean"
+          },
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "frequency_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frequency Minutes"
+          },
+          "grid_editable": {
+            "title": "Grid Editable",
+            "type": "boolean"
+          },
+          "resolution_minutes": {
+            "title": "Resolution Minutes",
+            "type": "number"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/ImportSeries"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "variant_id": {
+            "title": "Variant Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "variant_id",
+          "connected",
+          "admin",
+          "frequency_minutes",
+          "timezone",
+          "resolution_minutes",
+          "grid_editable",
+          "series"
+        ],
+        "title": "ImportStatus",
         "type": "object"
       },
       "InitialManualRequest": {
@@ -7936,6 +8118,35 @@
         "title": "PublicationDraftWriteRequest",
         "type": "object"
       },
+      "QueryForm": {
+        "properties": {
+          "data_sql": {
+            "maxLength": 64000,
+            "minLength": 1,
+            "title": "Data Sql",
+            "type": "string"
+          },
+          "key": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "period_sql": {
+            "maxLength": 32000,
+            "minLength": 1,
+            "title": "Period Sql",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "period_sql",
+          "data_sql"
+        ],
+        "title": "QueryForm",
+        "type": "object"
+      },
       "RealLayerPoint": {
         "additionalProperties": false,
         "properties": {
@@ -9359,6 +9570,41 @@
           "reason"
         ],
         "title": "SeriesRegenerationRequest",
+        "type": "object"
+      },
+      "SettingsForm": {
+        "properties": {
+          "frequency_minutes": {
+            "anyOf": [
+              {
+                "maximum": 525600.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frequency Minutes"
+          },
+          "resolution_minutes": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1440.0,
+            "title": "Resolution Minutes",
+            "type": "number"
+          },
+          "timezone": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timezone",
+          "resolution_minutes"
+        ],
+        "title": "SettingsForm",
         "type": "object"
       },
       "SharedSeriesPointsIngestionRequest": {
@@ -18074,6 +18320,16 @@
               "title": "Scenario Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "production",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Production",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -18110,6 +18366,16 @@
             "schema": {
               "title": "Scenario Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "production",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Production",
+              "type": "boolean"
             }
           }
         ],
@@ -22481,6 +22747,203 @@
           }
         },
         "summary": "Source"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/production/imports": {
+      "get": {
+        "operationId": "get_api_scenarios__scenario_id__mesa_production_imports_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/production/imports/connection": {
+      "put": {
+        "operationId": "connection_api_scenarios__scenario_id__mesa_production_imports_connection_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Connection"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/production/imports/query": {
+      "put": {
+        "operationId": "query_api_scenarios__scenario_id__mesa_production_imports_query_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Query"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/production/imports/refresh": {
+      "post": {
+        "operationId": "run_api_scenarios__scenario_id__mesa_production_imports_refresh_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run"
+      }
+    },
+    "/api/scenarios/{scenario_id}/mesa/production/imports/settings": {
+      "put": {
+        "operationId": "configure_api_scenarios__scenario_id__mesa_production_imports_settings_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Configure"
       }
     },
     "/api/scenarios/{scenario_id}/mesa/production/outputs": {

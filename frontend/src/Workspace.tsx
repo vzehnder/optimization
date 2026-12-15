@@ -6,6 +6,7 @@ import { HydraulicTravelTime } from "./HydraulicTravelTime";
 import { HydraulicConnectionHandle } from "./HydraulicConnectionHandle";
 import { HydraulicSimulationForm } from "./hydro/HydraulicSimulationForm";
 import { MesaVariantTemplate } from "./MesaVariantTemplate";
+import { ProductionImports } from "./ProductionImports";
 import { RunProgressPanel } from "./RunProgress";
 import { CancelRunButton } from "./CancelRunButton";
 import {
@@ -8394,30 +8395,7 @@ const INPUT_VARIANT_PRICE_SIGNAL_KEYS = [
   "import_price_usd_per_mwh",
   "export_price_usd_per_mwh",
 ] as const;
-const INPUT_VARIANT_SELECTION_STORAGE_KEY = "case-input-variant-selection";
-
-function inputVariantSelectionStorageKey(scenarioId: number): string {
-  return `${INPUT_VARIANT_SELECTION_STORAGE_KEY}:${scenarioId}`;
-}
-
-function readStoredInputVariantId(scenarioId: number): number | null {
-  const rawValue = window.localStorage.getItem(
-    inputVariantSelectionStorageKey(scenarioId),
-  );
-  if (!rawValue) return null;
-  const parsed = Number(rawValue);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-}
-
-function persistInputVariantId(scenarioId: number, variantId: number): void {
-  window.localStorage.setItem(
-    inputVariantSelectionStorageKey(scenarioId),
-    String(variantId),
-  );
-}
-
 function resolveSelectedInputVariantId(
-  scenarioId: number,
   preferredVariantId: number | null,
   variants: CaseInputVariantDetail[],
   defaultVariantId: number | null,
@@ -8431,10 +8409,6 @@ function resolveSelectedInputVariantId(
     availableVariantIds.has(preferredVariantId)
   ) {
     return preferredVariantId;
-  }
-  const storedVariantId = readStoredInputVariantId(scenarioId);
-  if (storedVariantId !== null && availableVariantIds.has(storedVariantId)) {
-    return storedVariantId;
   }
   if (defaultVariantId !== null && availableVariantIds.has(defaultVariantId)) {
     return defaultVariantId;
@@ -8713,7 +8687,7 @@ function CaseInputVariantBindingEditor({
   const protectedSources = preparation?.binding_mode === "protected";
   const excel = preparation?.excel_inputs;
   const savedSources =
-    protectedSources || preparation?.binding_mode === "excel";
+    protectedSources || !!excel;
   const requiredSignals =
     preparation?.required_signals ?? variantDetail.required_signals ?? [];
   const [selectedSetIds, setSelectedSetIds] = useState<
@@ -9632,9 +9606,6 @@ function CaseInputVariantPanel({
       ? Number(rawVariantId)
       : null;
   const [cloneError, setCloneError] = useState("");
-  const [selectedVariantPreference, setSelectedVariantPreference] = useState<
-    number | null
-  >(() => readStoredInputVariantId(scenarioId));
   const [cloneName, setCloneName] = useState("");
   const [ruleRemap, setRuleRemap] = useState<{
     variantId: number;
@@ -9652,8 +9623,7 @@ function CaseInputVariantPanel({
     retry: false,
   });
   const selectedVariantId = resolveSelectedInputVariantId(
-    scenarioId,
-    returnVariantId ?? selectedVariantPreference,
+    returnVariantId,
     variantQuery.data?.variants ?? [],
     variantQuery.data?.default_variant_id ?? null,
   );
@@ -9675,8 +9645,6 @@ function CaseInputVariantPanel({
   });
 
   function selectCreatedVariant(variantId: number) {
-    setSelectedVariantPreference(variantId);
-    persistInputVariantId(scenarioId, variantId);
     const nextParams = new URLSearchParams(variantParams);
     nextParams.set("variant", String(variantId));
     setVariantParams(nextParams);
@@ -9811,8 +9779,6 @@ function CaseInputVariantPanel({
             const nextVariantId = Number(event.target.value);
             setRuleRemap(undefined);
             setCloneError("");
-            setSelectedVariantPreference(nextVariantId);
-            persistInputVariantId(scenarioId, nextVariantId);
             const nextParams = new URLSearchParams(variantParams);
             nextParams.set("variant", String(nextVariantId));
             setVariantParams(nextParams);
@@ -9893,26 +9859,32 @@ function CaseInputVariantPanel({
           </button>
         </div>
       </details>
-      <MesaVariantTemplate
-        key={`excel-${activeVariant.id}`}
-        scenarioId={scenarioId}
-        variantId={activeVariant.id}
-        variants={variantQuery.data.variants.map((entry) => entry.variant)}
-        onImported={selectCreatedVariant}
-        onRevision={(revisionId) => {
-          if (activeVariant.current_revision_id !== revisionId)
-            void variantQuery.refetch();
-        }}
-      />
-      <CaseInputVariantBindingEditor
-        key={activeVariant.id}
-        scenarioId={scenarioId}
-        projectId={projectId}
-        variantDetail={activeVariantDetail}
-        timeSeriesSets={timeSeriesSetsQuery.data || []}
-        preparationCurrent={!variantQuery.isError && !variantQuery.isFetching}
-        canonicalCatalogRead={canonicalCatalogRead}
-      />
+      {activeVariant.id === variantQuery.data.production_variant_id ? (
+        <ProductionImports key={scenarioId} scenarioId={scenarioId} />
+      ) : (
+        <MesaVariantTemplate
+          key={`excel-${activeVariant.id}`}
+          scenarioId={scenarioId}
+          variantId={activeVariant.id}
+          variants={variantQuery.data.variants.map((entry) => entry.variant)}
+          onImported={selectCreatedVariant}
+          onRevision={(revisionId) => {
+            if (activeVariant.current_revision_id !== revisionId)
+              void variantQuery.refetch();
+          }}
+        />
+      )}
+      {activeVariant.id !== variantQuery.data.production_variant_id && (
+        <CaseInputVariantBindingEditor
+          key={activeVariant.id}
+          scenarioId={scenarioId}
+          projectId={projectId}
+          variantDetail={activeVariantDetail}
+          timeSeriesSets={timeSeriesSetsQuery.data || []}
+          preparationCurrent={!variantQuery.isError && !variantQuery.isFetching}
+          canonicalCatalogRead={canonicalCatalogRead}
+        />
+      )}
     </section>
   );
 }
@@ -9931,7 +9903,6 @@ function ScenarioMesaLink({ scenarioId }: { scenarioId: number }) {
     retry: false,
   });
   const selectedVariantId = resolveSelectedInputVariantId(
-    scenarioId,
     preferredVariantId,
     variants.data?.variants ?? [],
     variants.data?.default_variant_id ?? null,

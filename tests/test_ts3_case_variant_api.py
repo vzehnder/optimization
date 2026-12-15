@@ -625,7 +625,7 @@ class CaseInputVariantApiTests(unittest.TestCase):
         self.assertEqual(rename_response.status_code, 200)
         self.assertEqual(rename_response.json()["display_name"], "Stress prices renamed")
 
-        list_response = self.client.get(f"/api/scenarios/{self.scenario['id']}/case/variants")
+        list_response = self.client.get(f"/api/scenarios/{self.scenario['id']}/case/variants?production=false")
 
         self.assertEqual(list_response.status_code, 200)
         body = list_response.json()

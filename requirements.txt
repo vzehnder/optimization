@@ -2,6 +2,8 @@ fastapi
 httpx
 openpyxl
 psycopg[binary]
+cryptography>=42
+pglast>=7,<9
 python-dotenv
 python-multipart
 plotly>=6,<7

@@ -57,7 +57,7 @@ def excel_preparation(document, dataset, revision_id):
     start = datetime.fromisoformat(dataset["start"]).astimezone(timezone.utc)
     end = start + timedelta(minutes=dataset["resolution_minutes"] * dataset["count"])
     return {
-        "binding_mode": "excel", "model_status": "available", "model_contract": document["schema_version"],
+        "binding_mode": dataset.get("source", "excel"), "model_status": "available", "model_contract": document["schema_version"],
         "bindings_revision": revision_id, "sources": [],
         "required_signals": [required_signal_status_to_dict(status) for status in statuses],
         "available_coverage": {"start": start.astimezone(zone).isoformat(), "end": end.astimezone(zone).isoformat()},
@@ -79,6 +79,7 @@ class ExcelInputs:
         self.zone = ZoneInfo(dataset["timezone"])
         self.variant_id = dataset["dataset_variant_id"]
         self.import_id = dataset.get("import_id")
+        self.source = dataset.get("source", "excel")
         self.volume_from_elevation = dataset.get("reservoir_input") == ELEVATION
         self.separate_grid_prices = separate_excel_prices(dataset)
         self.columns = {(c["entity_type"], c["entity_id"], c["signal_key"]): (c, values)
@@ -141,7 +142,7 @@ class ExcelInputs:
 
     def lineage(self, kind, entity, signal):
         column, _ = self.columns[(kind, entity, signal)]
-        source = {"mode": "excel", "dataset_variant_id": self.variant_id, "signal_key": signal,
+        source = {"mode": self.source, "dataset_variant_id": self.variant_id, "signal_key": signal,
                 "entity_type": kind, "entity_id": entity, "linkable_object_id": column["object_id"],
                 "timezone": self.zone.key}
         if self.import_id:

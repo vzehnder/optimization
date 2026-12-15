@@ -11,14 +11,18 @@ type State = components["schemas"]["InitialState"];
 const fromElevation = (state: State) => state.provenance === "excel_elevation";
 const origin = (state: State) =>
   fromElevation(state)
-    ? "Calculado desde la cota del Excel"
+    ? state.source?.origin === "postgresql"
+      ? "Calculado desde la cota de PostgreSQL"
+      : "Calculado desde la cota del Excel"
     : state.provenance === "manual"
       ? "Ajuste manual"
       : state.provenance === "excel"
         ? "Variante Excel"
-        : state.provenance === "original"
-          ? "Medición original"
-          : "Sin dato";
+        : state.provenance === "postgresql"
+          ? "PostgreSQL"
+          : state.provenance === "original"
+            ? "Medición original"
+            : "Sin dato";
 const value = (v: number | null | undefined, unit: string) =>
   v == null ? "Sin dato" : `${v} ${unit}`;
 
@@ -70,7 +74,7 @@ export function MesaInitialStates({
       </h3>
       <p>
         {hasElevation
-          ? "El volumen inicial se calcula con la cota del Excel en el instante de inicio."
+          ? "El volumen inicial se calcula con la cota importada en el instante de inicio."
           : "Se requiere una medición o un ajuste para el instante exacto de inicio."}
       </p>
       {query.isError && (
@@ -291,7 +295,8 @@ function StateDialog({
           </p>
           <p>Volumen calculado: {value(state.effective, state.unit)}</p>
           <p>
-            Para cambiar este estado, importa la planilla con la cota corregida.
+            Para cambiar este estado, corrige la cota en la tabla de la
+            variante.
           </p>
           {state.error && <p role="status">{state.error}</p>}
         </>
@@ -306,65 +311,75 @@ function StateDialog({
             {state.unit}
           </p>
           <p>Heredado: {value(state.inherited_value, state.unit)}</p>
-          <p>
-            El parámetro heredado es una referencia; introduce un ajuste
-            explícito o vincula una medición.
-          </p>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void saveSource();
-            }}
-          >
-            <fieldset disabled={pending || !!draft || !!reason}>
-              <legend>Medición original</legend>
-              <label>
-                Medición real de estado
-                <select
-                  value={sourceId}
-                  onChange={(e) => setSourceDraft(e.target.value)}
-                >
-                  <option value="">Sin medición vinculada</option>
-                  {state.candidates?.map((candidate) => (
-                    <option
-                      key={String(candidate.signal_id)}
-                      value={String(candidate.signal_id)}
-                    >
-                      {String(candidate.name)} · #{String(candidate.signal_id)}
-                    </option>
-                  ))}
-                  {state.source &&
-                    !state.candidates?.some(
-                      (c) => c.signal_id === state.source?.signal_id,
-                    ) && (
-                      <option value={String(state.source.signal_id)}>
-                        Fuente no disponible · #{String(state.source.signal_id)}
-                      </option>
-                    )}
-                </select>
-              </label>
-              <label>
-                Convención de la medición
-                <select
-                  value={convention}
-                  onChange={(e) => setConventionDraft(e.target.value)}
-                >
-                  <option value="period_start">
-                    Estado al inicio del período
-                  </option>
-                  <option value="period_end">Estado al fin del período</option>
-                </select>
-              </label>
+          {state.source?.origin === "postgresql" ? (
+            <p>Original importado desde PostgreSQL.</p>
+          ) : (
+            <>
               <p>
-                Solo se usa la muestra cuyo instante coincide exactamente con el
-                inicio. No se promedian estados.
+                El parámetro heredado es una referencia; introduce un ajuste
+                explícito o vincula una medición.
               </p>
-              <button type="submit" disabled={!sourceDirty}>
-                Guardar medición
-              </button>
-            </fieldset>
-          </form>
-          {state.source && (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveSource();
+                }}
+              >
+                <fieldset disabled={pending || !!draft || !!reason}>
+                  <legend>Medición original</legend>
+                  <label>
+                    Medición real de estado
+                    <select
+                      value={sourceId}
+                      onChange={(e) => setSourceDraft(e.target.value)}
+                    >
+                      <option value="">Sin medición vinculada</option>
+                      {state.candidates?.map((candidate) => (
+                        <option
+                          key={String(candidate.signal_id)}
+                          value={String(candidate.signal_id)}
+                        >
+                          {String(candidate.name)} · #
+                          {String(candidate.signal_id)}
+                        </option>
+                      ))}
+                      {state.source &&
+                        !state.candidates?.some(
+                          (c) => c.signal_id === state.source?.signal_id,
+                        ) && (
+                          <option value={String(state.source.signal_id)}>
+                            Fuente no disponible · #
+                            {String(state.source.signal_id)}
+                          </option>
+                        )}
+                    </select>
+                  </label>
+                  <label>
+                    Convención de la medición
+                    <select
+                      value={convention}
+                      onChange={(e) => setConventionDraft(e.target.value)}
+                    >
+                      <option value="period_start">
+                        Estado al inicio del período
+                      </option>
+                      <option value="period_end">
+                        Estado al fin del período
+                      </option>
+                    </select>
+                  </label>
+                  <p>
+                    Solo se usa la muestra cuyo instante coincide exactamente
+                    con el inicio. No se promedian estados.
+                  </p>
+                  <button type="submit" disabled={!sourceDirty}>
+                    Guardar medición
+                  </button>
+                </fieldset>
+              </form>
+            </>
+          )}
+          {state.source && state.source.origin !== "postgresql" && (
             <p>
               Original: {String(state.source.name)} · revisión #
               {String(state.source.revision_id)} ·{" "}

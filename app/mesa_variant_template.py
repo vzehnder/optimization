@@ -106,7 +106,8 @@ def template_context(store, scenario_id, variant_id):
             "scenario_id": scenario_id, "scenario_name": store.get_scenario(scenario_id)["name"],
             "variant_id": variant_id, "variant_name": variant["display_name"], "revision_id": revision["id"],
             "timezone": zones.pop() if len(zones) == 1 else "UTC",
-            "can_reimport": bool(revision["configuration"].get("excel_inputs")),
+            "can_reimport": bool(revision["configuration"].get("excel_inputs")) and not (
+                production and production["variant_id"] == variant_id),
         }
         return context, revision, model
     except KeyError as exc:
@@ -123,7 +124,7 @@ def check_template_model(store, scenario_id, document):
                          "a la columna de su embalse o central.")
 
 
-def template_columns(store, scenario_id, revision, document, *, legacy_volume=False):
+def template_columns(store, scenario_id, revision, document, *, legacy_volume=False, allow_empty=False):
     refs = revision["configuration"]["series_references"]
     separate_prices = (any(r["mode"] == "canonical" for r in refs)
                        or (not refs and store.read_time_series_c6_state()["cutover_active"]))
@@ -180,7 +181,7 @@ def template_columns(store, scenario_id, revision, document, *, legacy_volume=Fa
             if ("price_usd_per_mwh", "hydraulic_plant", plant["id"]) not in inputs:
                 add("price_usd_per_mwh", "hydraulic_plant", plant["id"], "USD/MWh")
             add(ACTUAL_GENERATION, "hydraulic_plant", plant["id"], "MW")
-    if not columns:
+    if not columns and not allow_empty:
         raise ValueError("El modelo guardado no contiene series de entrada para la plantilla.")
     return columns
 
@@ -730,7 +731,7 @@ def project_excel_inputs(excel, components, dataset, range_start, range_end, doc
             components.append(component)
         inputs[entity].append({"signal_key": signal, "name": SHEET_NAMES[signal], "unit": column["unit"],
             "role": "observation" if signal == ACTUAL_GENERATION else "input",
-            "source": "excel", "timezone": dataset["timezone"], "status": "available",
+            "source": dataset.get("source", "excel"), "timezone": dataset["timezone"], "status": "available",
             "missing_intervals": [interval for i, interval in intervals if samples[i] is None]})
         key = input_key(*entity, signal)
         originals = excel.originals[(*entity, signal)]
@@ -812,8 +813,10 @@ def replace_excel_inputs(store, revision, actor, grid, definitions, values, curv
         if not same_intervals:
             raise ValueError(f"Para actualizar parte de la variante, usa intervalos de {previous['resolution_minutes']} "
                              f"minutos alineados con el inicio {existing.start.isoformat()}.")
-        first = min(start, existing.start)
-        count = (max(end, old_end) - first) // step
+        # Before the first database load, the empty display window exists only for manual entry.
+        empty_window = previous.get("initial_empty") and not config.get("table_adjustments")
+        first = start if empty_window else min(start, existing.start)
+        count = grid["count"] if empty_window else (max(end, old_end) - first) // step
         if count > 1048575:
             raise ValueError("El rango combinado de la variante supera el límite de filas de Excel.")
         old_index = (existing.start - first) // step
@@ -821,7 +824,8 @@ def replace_excel_inputs(store, revision, actor, grid, definitions, values, curv
         merged = {}
         for target, (col, samples) in existing.columns.items():
             column = [None] * count
-            column[old_index:old_index + len(samples)] = samples
+            if not empty_window:
+                column[old_index:old_index + len(samples)] = samples
             merged[target] = (col, column)
         for target, (col, samples) in incoming.items():
             column = merged[target][1] if target in merged else [None] * count
@@ -874,6 +878,9 @@ def register_routes(app, store):
                     source = revision_by_id(store, meta["variant_id"], meta["revision_id"])
                     if target_variant_id is not None:
                         store.get_case_input_variant_for_case(case["id"], target_variant_id)
+                        production = production_for_case(store, case["id"])
+                        if production and production["variant_id"] == target_variant_id:
+                            raise ValueError("Las series de Producción se importan desde PostgreSQL.")
                         source = assert_revision(store, target_variant_id, expected_revision_id)
                         if not source["configuration"].get("excel_inputs"):
                             raise ValueError("La variante seleccionada debe tener una importación Excel.")

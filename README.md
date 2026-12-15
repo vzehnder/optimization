@@ -372,6 +372,20 @@ the Iteration 6 boundary.
 
 ### Database Configuration
 
+#### Importar series en la variante Producción
+
+En **Escenario → Datos → Variante activa → Producción**, un administrador puede probar y guardar la conexión PostgreSQL del escenario. El formulario verifica el certificado y el nombre del servidor antes de reemplazar las credenciales guardadas. Usa un rol PostgreSQL con permisos de lectura sobre las tablas o vistas de origen.
+
+Configura `PRODUCTION_IMPORT_KEY` como secreto persistente del servidor. Todos los procesos de la aplicación deben usar la misma clave Fernet. Puedes generarla una vez con `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Si PostgreSQL usa una autoridad certificadora privada, define `PRODUCTION_IMPORT_CA` con la ruta a su certificado PEM. La aplicación usa el almacén de confianza del sistema por defecto.
+
+La variante nueva parte con intervalos horarios en `America/Santiago`. La primera carga exitosa fija la grilla. También se protege mientras haya correcciones manuales guardadas.
+
+El analista elige una serie y guarda dos bloques SQL. El bloque `periodo` devuelve una fila con `desde` y `hasta` de tipo `timestamptz`. El bloque `datos` puede referirse a `periodo` y devuelve `fecha_hora` (`timestamptz`) y `valor` (numérico). PostgreSQL ejecuta ambos bloques en una consulta de lectura, en la zona horaria de la variante. El formulario incluye un ejemplo editable.
+
+**Actualizar ahora** ejecuta cada consulta guardada. Una frecuencia en minutos habilita las cargas automáticas mientras el servidor web está en ejecución. Cada serie publica su propia revisión. Dentro de `[desde, hasta)`, una fila ausente o un valor `NULL` dejan vacío el original de ese intervalo. Fuera del período se conservan los originales. Los ajustes manuales tienen prioridad en la mesa y en las corridas. La tabla de estado muestra por serie el último éxito y cualquier error de la última carga.
+
+#### Base de datos de la aplicación
+
 The app loads a repository-root `.env` file and builds its PostgreSQL
 connection URL from separate settings:
 

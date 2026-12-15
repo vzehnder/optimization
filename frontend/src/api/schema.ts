@@ -3266,6 +3266,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scenarios/{scenario_id}/mesa/production/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get */
+        get: operations["get_api_scenarios__scenario_id__mesa_production_imports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/production/imports/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Connection */
+        put: operations["connection_api_scenarios__scenario_id__mesa_production_imports_connection_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/production/imports/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Query */
+        put: operations["query_api_scenarios__scenario_id__mesa_production_imports_query_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/production/imports/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run */
+        post: operations["run_api_scenarios__scenario_id__mesa_production_imports_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scenarios/{scenario_id}/mesa/production/imports/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Configure */
+        put: operations["configure_api_scenarios__scenario_id__mesa_production_imports_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scenarios/{scenario_id}/mesa/production/outputs": {
         parameters: {
             query?: never;
@@ -4360,6 +4445,25 @@ export interface components {
             /** Unit */
             unit: string;
         };
+        /** ConnectionForm */
+        ConnectionForm: {
+            /** Dbname */
+            dbname: string;
+            /** Host */
+            host: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+            /**
+             * Port
+             * @default 5432
+             */
+            port: number;
+            /** User */
+            user: string;
+        };
         /** ConsoleGroupCellRequest */
         ConsoleGroupCellRequest: {
             /** Column Id */
@@ -4876,6 +4980,46 @@ export interface components {
             power_per_flow_mw_per_m3s?: number | null;
             /** Technical Key */
             technical_key: string;
+        };
+        /** ImportSeries */
+        ImportSeries: {
+            /** Data Sql */
+            data_sql?: string | null;
+            /** Entity Id */
+            entity_id: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Last Error */
+            last_error?: string | null;
+            /** Last Success */
+            last_success?: string | null;
+            /** Name */
+            name: string;
+            /** Period Sql */
+            period_sql?: string | null;
+            /** Unit */
+            unit: string;
+        };
+        /** ImportStatus */
+        ImportStatus: {
+            /** Admin */
+            admin: boolean;
+            /** Connected */
+            connected: boolean;
+            /** Frequency Minutes */
+            frequency_minutes: number | null;
+            /** Grid Editable */
+            grid_editable: boolean;
+            /** Resolution Minutes */
+            resolution_minutes: number;
+            /** Series */
+            series: components["schemas"]["ImportSeries"][];
+            /** Timezone */
+            timezone: string;
+            /** Variant Id */
+            variant_id: number;
         };
         /** InitialManualRequest */
         InitialManualRequest: {
@@ -6557,6 +6701,15 @@ export interface components {
             /** Public Title */
             public_title: string;
         };
+        /** QueryForm */
+        QueryForm: {
+            /** Data Sql */
+            data_sql: string;
+            /** Key */
+            key: string;
+            /** Period Sql */
+            period_sql: string;
+        };
         /** RealLayerPoint */
         RealLayerPoint: {
             /** End */
@@ -7015,6 +7168,15 @@ export interface components {
             job_id: string;
             /** Reason */
             reason: string;
+        };
+        /** SettingsForm */
+        SettingsForm: {
+            /** Frequency Minutes */
+            frequency_minutes?: number | null;
+            /** Resolution Minutes */
+            resolution_minutes: number;
+            /** Timezone */
+            timezone: string;
         };
         /**
          * SharedSeriesPointsIngestionRequest
@@ -12348,7 +12510,9 @@ export interface operations {
     };
     get_default_input_variant_api_scenarios__scenario_id__case_default_variant_get: {
         parameters: {
-            query?: never;
+            query?: {
+                production?: boolean;
+            };
             header?: never;
             path: {
                 scenario_id: number;
@@ -12379,7 +12543,9 @@ export interface operations {
     };
     list_case_input_variants_api_scenarios__scenario_id__case_variants_get: {
         parameters: {
-            query?: never;
+            query?: {
+                production?: boolean;
+            };
             header?: never;
             path: {
                 scenario_id: number;
@@ -15062,6 +15228,165 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OperationalComparison"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_api_scenarios__scenario_id__mesa_production_imports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connection_api_scenarios__scenario_id__mesa_production_imports_connection_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    query_api_scenarios__scenario_id__mesa_production_imports_query_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueryForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_api_scenarios__scenario_id__mesa_production_imports_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    configure_api_scenarios__scenario_id__mesa_production_imports_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

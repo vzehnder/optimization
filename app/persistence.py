@@ -445,6 +445,8 @@ class AnalystStore:
             migrate_existing(self)
             from app.mesa_modes import initialize as initialize_modes
             initialize_modes(self)
+            from app.production_imports import initialize as initialize_production_imports
+            initialize_production_imports(self)
             from app.mesa_production_outputs import initialize as initialize_production_outputs
             initialize_production_outputs(self)
         except Exception:
@@ -28703,7 +28705,7 @@ class AnalystStore:
         scenario = self.get_scenario(scenario_id)
         return self._get_or_create_optimization_case(scenario)
 
-    def get_or_create_default_input_variant(self, case_id: int) -> dict[str, Any]:
+    def get_or_create_default_input_variant(self, case_id: int, *, commit: bool = True) -> dict[str, Any]:
         row = self.connection.execute(
             """
             SELECT id, case_id, variant_key, display_name, is_default,
@@ -28733,7 +28735,8 @@ class AnalystStore:
             """,
             (case_id, now, now, "internal_analyst", "internal_analyst"),
         )
-        self.connection.commit()
+        if commit:
+            self.connection.commit()
         return case_input_variant_row_to_dict(
             self.connection.execute(
                 """

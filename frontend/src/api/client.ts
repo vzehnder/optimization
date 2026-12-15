@@ -1797,7 +1797,7 @@ export async function postJsonWithCsrf<T>(path: string, body?: unknown): Promise
   });
 }
 
-async function putJsonWithCsrf<T>(path: string, body?: unknown): Promise<T> {
+export async function putJsonWithCsrf<T>(path: string, body?: unknown): Promise<T> {
   const csrfToken = await getCsrfToken();
   return requestJson<T>(path, {
     method: "PUT",
@@ -2165,7 +2165,7 @@ export interface DefaultInputVariantResponse {
 
 export interface CaseInputVariantDetail {
   preparation?: {
-    binding_mode: "legacy" | "protected" | "excel";
+    binding_mode: "legacy" | "protected" | "excel" | "postgresql";
     model_contract?: string;
     excel_inputs?: {
       timezone: string;
@@ -2206,6 +2206,7 @@ export interface CaseInputVariantListResponse {
     updated_at: string;
   };
   default_variant_id: number;
+  production_variant_id?: number;
   variants: CaseInputVariantDetail[];
 }
 
@@ -2232,7 +2233,7 @@ export async function getDefaultInputVariant(
   signal?: AbortSignal,
 ): Promise<DefaultInputVariantResponse> {
   return requestJson<DefaultInputVariantResponse>(
-    `/api/scenarios/${scenarioId}/case/default-variant`,
+    `/api/scenarios/${scenarioId}/case/default-variant?production=true`,
     { signal },
   );
 }

@@ -319,6 +319,8 @@ def is_layered_reference(store, ref, revision=None):
 
 def assert_bindings_executable(store, scenario_id, variant_id):
     revision = ensure_revision(store, scenario_id, variant_id)
+    if revision["configuration"].get("excel_inputs", {}).get("source") == "postgresql":
+        return  # The executable imports are pinned to this revision, including their overrides.
     refs = {r.get("binding_id"): r for r in revision["configuration"]["series_references"] if is_layered_reference(store, r, revision)}
     blocked = store._open_c4_variant_anomalies(variant_id=variant_id)
     for binding in store.read_case_bindings(scenario_id=scenario_id, variant_id=variant_id)["items"]:

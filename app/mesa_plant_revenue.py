@@ -11,6 +11,8 @@ def _actual_power(component, periods, store, scenario_id, config, production, ex
     kind, entity = component["entity_type"], component["entity_id"]
     key = identity(component["linkable_object_id"], "hydro_generation_power_mw")
     source = config.get("operational_measurements", {}).get(key)
+    if excel and excel.source == "postgresql":
+        source = None
     corrections = config.get("real_adjustments", {}).get(key, {}).get("points", {})
     if not source and not corrections:
         if excel:

@@ -183,7 +183,7 @@ def read_states(store, scenario_id, case_id, variant_id, at, *, include_candidat
                 "manual": volume if correction is not None else None, "provenance": "excel_elevation", "error": error,
                 "manual_content_hash": fingerprint({timestamp: correction} if correction is not None else {}),
                 "source": {"signal_key": ELEVATION, "value": level, "original": raw, "manual": correction,
-                           "unit": "m", "dataset_variant_id": excel.variant_id}})
+                           "unit": "m", "dataset_variant_id": excel.variant_id, "origin": excel.source}})
             continue
         key = identity(target["object_id"], target["signal_key"])
         manual = revision["configuration"].get("real_adjustments", {}).get(key, {})
@@ -192,7 +192,7 @@ def read_states(store, scenario_id, case_id, variant_id, at, *, include_candidat
         source, original, source_error = None, None, ""
         selected = revision["configuration"].get("initial_state_sources", {}).get(key)
         origin = "original"
-        if selected:
+        if selected and not (excel and excel.source == "postgresql"):
             try:
                 source, observed = state_source(store, scenario_id, target, selected["signal_id"], selected["timestamp_convention"])
                 boundary = "timestamp_start" if source["timestamp_convention"] == "period_start" else "timestamp_end"
@@ -206,7 +206,9 @@ def read_states(store, scenario_id, case_id, variant_id, at, *, include_candidat
                 source = {**selected, "error": source_error}
         elif excel:
             original = excel.sample_at(kind, target["entity_id"], target["signal_key"], instant(at), original=True)
-            origin = "excel"
+            origin = excel.source
+            if origin == "postgresql":
+                source = {"origin": origin}
         if excel:
             table_value = excel.manual_at(kind, target["entity_id"], target["signal_key"], instant(at))
             if table_value is not None:
@@ -231,7 +233,7 @@ def read_states(store, scenario_id, case_id, variant_id, at, *, include_candidat
     expected = fingerprint({"revision": revision["id"], "items": items})
     if include_candidates:
         for state in items:
-            if state["provenance"] != "excel_elevation":
+            if state["provenance"] != "excel_elevation" and (state["source"] or {}).get("origin") != "postgresql":
                 state["candidates"] = state_candidates(store, scenario_id, state)
     return {"expected": expected, "items": items}
 
@@ -245,6 +247,8 @@ def save_source(store, scenario_id, object_id, signal_key, payload, actor):
         state = next((s for s in current["items"] if s["object_id"] == object_id and s["signal_key"] == signal_key), None)
         if state is None:
             raise KeyError("El estado no pertenece al caso y variante.")
+        if (state["source"] or {}).get("origin") == "postgresql":
+            raise ValueError("La fuente de esta serie se configura en Datos de Producción.")
         if state["provenance"] == "excel_elevation":
             raise ValueError("El volumen se calcula desde la hoja Cota de embalse de la variante Excel.")
         if not payload.confirm:
