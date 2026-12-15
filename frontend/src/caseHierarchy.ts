@@ -51,8 +51,8 @@ export function hierarchyProvenanceHashLabel(
 }
 
 const hierarchyKindLabels: Record<string, string> = {
-  structured_draft: "Draft estructurado",
-  hydraulic_diagram_v3: "Diagrama hidraulico v3",
+  structured_draft: "Borrador estructurado",
+  hydraulic_diagram_v3: "Diagrama hidráulico v3",
   hydraulic_simulation: "Simulación hidráulica",
 };
 

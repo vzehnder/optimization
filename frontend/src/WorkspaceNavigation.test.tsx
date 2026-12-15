@@ -75,7 +75,7 @@ describe("workspace task navigation", () => {
     ).toBeVisible();
     await user.click(screen.getByRole("link", { name: "Modelo" }));
     expect(
-      await screen.findByRole("button", { name: "Crear draft" }),
+      await screen.findByRole("button", { name: "Crear borrador" }),
     ).toBeVisible();
   });
 
@@ -265,7 +265,7 @@ describe("workspace task navigation", () => {
     await user.click(await screen.findByRole("link", { name: "Crear modelo" }));
 
     expect(
-      await screen.findByRole("button", { name: "Crear draft" }),
+      await screen.findByRole("button", { name: "Crear borrador" }),
     ).toBeVisible();
     expect(window.location.pathname).toBe("/react/scenarios/10/draft");
     const route = screen.getByRole("navigation", { name: "Ruta" });

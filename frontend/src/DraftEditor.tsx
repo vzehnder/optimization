@@ -1,3 +1,5 @@
+import { localDate } from "./resultPresentation";
+import { Shortcuts } from "./WorkspaceShell";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FormEvent,
@@ -1433,7 +1435,7 @@ function TimeSeriesCatalogImportForm({
               </dd>
             </div>
             <div>
-              <dt>Version</dt>
+              <dt>Versión</dt>
               <dd>
                 {createdSet.version_label} (v{createdSet.version_number})
               </dd>
@@ -1576,7 +1578,7 @@ function DraftSeriesExtractionPanel({
               <dd>{extractedSet.name}</dd>
             </div>
             <div>
-              <dt>Version</dt>
+              <dt>Versión</dt>
               <dd>
                 {extractedSet.version_label} (v{extractedSet.version_number})
               </dd>
@@ -2441,17 +2443,17 @@ function EmptyDraftView({ scenario }: { scenario: Scenario }) {
   return (
     <>
       <section className="workspace-section">
-        <h2>Sin draft activo</h2>
+        <h2>Sin borrador activo</h2>
         {error ? <p role="alert">{error}</p> : null}
         <p className="empty-state">
-          Crea un draft para editar el modelo antes de crear una version.
+          Crea un borrador para editar el modelo antes de crear una versión.
         </p>
         <button
           type="button"
           disabled={mutation.isPending}
           onClick={() => mutation.mutate()}
         >
-          Crear draft
+          Crear borrador
         </button>
       </section>
       <DraftComponents
@@ -2827,7 +2829,12 @@ function DraftEditor({
             saving={saveMutation.isPending}
             failed={Boolean(saveError)}
           />
-          <span>Último guardado: {draft.updated_at}</span>
+          <span>
+            Último guardado{" "}
+            <time dateTime={draft.updated_at}>
+              {localDate(draft.updated_at)}
+            </time>
+          </span>
           <button type="submit" disabled={saveMutation.isPending}>
             Guardar modelo
           </button>
@@ -3210,6 +3217,10 @@ export function ScenarioDraftEditorView() {
 
   return (
     <section className="workspace-view">
+      <Shortcuts
+        projectId={scenario.data.project_id}
+        scenarioId={scenario.data.id}
+      />
       <Breadcrumbs scenario={scenario.data} project={project.data} draft />
       <header className="workspace-heading">
         <h1>Modelo en edición</h1>

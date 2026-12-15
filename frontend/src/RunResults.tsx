@@ -1,3 +1,4 @@
+import { chartPalette, useDarkMode } from "./appearance";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -59,14 +60,14 @@ function numericValues(series: ResultChartSeries): number[] {
 
 function seriesRange(series: ResultChartSeries): string {
   const values = numericValues(series);
-  if (!values.length) return "Sin valores numericos";
+  if (!values.length) return "Sin valores numéricos";
   const min = Math.min(...values);
   const max = Math.max(...values);
   const latest = [...series.values]
     .reverse()
     .find((value): value is number => typeof value === "number");
   const unit = series.unit ? ` ${series.unit}` : "";
-  return `min ${min}${unit} | max ${max}${unit} | ultimo ${latest}${unit}`;
+  return `min ${min}${unit} | max ${max}${unit} | último ${latest}${unit}`;
 }
 
 function chartIsResultChart(value: unknown): value is ResultChart {
@@ -100,10 +101,17 @@ function errorTitle(error: unknown): string {
 }
 
 function ResultError({ error }: { error: unknown }) {
+  const message =
+    error instanceof ApiError ? error.message : "Intenta de nuevo.";
+  const missing = message.match(/^(.+) artifact is not registered$/i);
   return (
     <div className="result-alert" role="alert">
       <strong>{errorTitle(error)}</strong>
-      <p>{error instanceof ApiError ? error.message : "Intenta de nuevo."}</p>
+      <p>
+        {missing
+          ? `Esta ejecución no tiene registrado el archivo ${missing[1]}. Puedes revisar los archivos disponibles en «Detalle técnico y auditoría».`
+          : message}
+      </p>
     </div>
   );
 }
@@ -122,7 +130,7 @@ function SummarySection({ summary }: { summary: Record<string, unknown> }) {
         ? Object.entries(value).filter(([key]) => resultUnit(key))
         : [],
     ),
-  ];
+  ].sort(([a], [b]) => Number(b.endsWith("_usd")) - Number(a.endsWith("_usd")));
 
   return (
     <section className="workspace-section" aria-labelledby="run-results">
@@ -360,6 +368,7 @@ function displayCell(value: ResultCell | undefined): string {
 function PlotlyChart({ chart }: { chart: ResultChart }) {
   const chartRef = useRef<HTMLDivElement | null>(null);
   const [renderError, setRenderError] = useState("");
+  const dark = useDarkMode();
   const traces = useMemo<PlotlyTrace[]>(
     () =>
       chart.series.map((series) => ({
@@ -396,8 +405,8 @@ function PlotlyChart({ chart }: { chart: ResultChart }) {
             height: 340,
             hovermode: "closest",
             margin: { l: 62, r: 24, t: 48, b: 92 },
-            xaxis: { title: "timestamp" },
-            yaxis: { title: units.length === 1 ? units[0] : "value" },
+            xaxis: { title: "Fecha y hora" },
+            yaxis: { title: units.length === 1 ? units[0] : "Valor" },
             legend: {
               orientation: "h",
               yanchor: "top",
@@ -405,8 +414,7 @@ function PlotlyChart({ chart }: { chart: ResultChart }) {
               itemclick: "toggle",
               itemdoubleclick: "toggleothers",
             },
-            paper_bgcolor: "#ffffff",
-            plot_bgcolor: "#ffffff",
+            ...chartPalette(dark),
             uirevision: chart.id,
           },
           {
@@ -424,7 +432,7 @@ function PlotlyChart({ chart }: { chart: ResultChart }) {
       disposed = true;
       if (window.Plotly) window.Plotly.purge(element);
     };
-  }, [chart, traces]);
+  }, [chart, traces, dark]);
 
   return (
     <section className="result-chart" aria-labelledby={`${chart.id}-chart`}>
@@ -502,7 +510,7 @@ export function DashboardResultsContent({
   if (resultsError) {
     return (
       <section className="workspace-section" aria-labelledby="dashboard-error">
-        <h2 id="dashboard-error">Results Error</h2>
+        <h2 id="dashboard-error">Resultados</h2>
         <div className="result-alert" role="alert">
           <strong>No se pudieron cargar resultados</strong>
           <p>{resultsError}</p>

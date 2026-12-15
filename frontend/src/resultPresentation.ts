@@ -1,3 +1,22 @@
+const localDateFormatter = new Intl.DateTimeFormat("es-CL", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZoneName: "shortOffset",
+  hourCycle: "h23",
+});
+
+export function localDate(value: string) {
+  // Keep dates without an explicit offset in the source time frame.
+  if (!value || !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) return value;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp)
+    ? localDateFormatter.format(timestamp)
+    : value;
+}
+
 export function resultUnit(key: string): string {
   const units: Array<[string, string]> = [
     ["_usd_per_mwh", "USD/MWh"],
@@ -17,6 +36,15 @@ export function resultLabel(key: string): string {
     (
       {
         objective_value_usd: "Valor objetivo",
+        total_revenue_usd: "Ingresos totales",
+        total_cost_usd: "Costo total",
+        total_profit_usd: "Beneficio total",
+        total_charge_mwh: "Energía de carga",
+        total_discharge_mwh: "Energía de descarga",
+        total_import_mwh: "Energía importada",
+        total_export_mwh: "Energía exportada",
+        total_curtailment_mwh: "Vertimiento",
+        total_demand_mwh: "Demanda de energía",
         total_market_value_usd: "Valor de mercado",
         case_name: "Nombre del caso",
         solver_status: "Estado del solver",

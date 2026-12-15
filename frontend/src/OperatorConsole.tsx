@@ -1,3 +1,4 @@
+import { chartPalette, useDarkMode } from "./appearance";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ClipboardEvent,
@@ -1118,8 +1119,18 @@ function ConsoleDocumentForm({
                               ? parameter[field]
                               : ""
                           }
-                          min={field === "default" ? parameter.min : undefined}
-                          max={field === "default" ? parameter.max : undefined}
+                          min={
+                            field === "default" &&
+                            Number.isFinite(parameter.min)
+                              ? parameter.min
+                              : undefined
+                          }
+                          max={
+                            field === "default" &&
+                            Number.isFinite(parameter.max)
+                              ? parameter.max
+                              : undefined
+                          }
                           onChange={(event) =>
                             patch({ [field]: event.target.valueAsNumber })
                           }
@@ -1340,6 +1351,7 @@ function ConsoleGroupChart({
     () => snapshot?.values.columns ?? group.columns,
     [group.columns, snapshot],
   );
+  const dark = useDarkMode();
   const traces = useMemo<PlotlyTrace[]>(
     () =>
       columns.map((column) => ({
@@ -1378,8 +1390,7 @@ function ConsoleGroupChart({
             margin: { l: 62, r: 24, t: 48, b: 72 },
             yaxis: { title: units.length === 1 ? (units[0] ?? "") : "" },
             legend: { orientation: "h", yanchor: "top", y: -0.25 },
-            paper_bgcolor: "#ffffff",
-            plot_bgcolor: "#ffffff",
+            ...chartPalette(dark),
             uirevision: group.id,
           },
           { responsive: true, displaylogo: false },
@@ -1393,7 +1404,7 @@ function ConsoleGroupChart({
       disposed = true;
       if (window.Plotly) window.Plotly.purge(element);
     };
-  }, [columns, group, traces]);
+  }, [columns, group, traces, dark]);
 
   // The chart mirrors the table and never accepts an edit.
   return (

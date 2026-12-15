@@ -29,11 +29,24 @@ import {
   useBlocker,
 } from "react-router-dom";
 import {
+  localDate,
   formatResultValue,
   resultLabel,
   resultUnit,
 } from "./resultPresentation";
-import { workspaceSectionSearch } from "./workspaceNavigation";
+import {
+  Icon,
+  SectionNav,
+  Shortcuts,
+  ScenarioMesaLink,
+  type IconName,
+} from "./WorkspaceShell";
+import { preference, remember } from "./appearance";
+import {
+  workspaceSectionSearch,
+  resolveSelectedInputVariantId,
+  caseInputVariantsQueryKey,
+} from "./workspaceNavigation";
 import { objectJourneyPath } from "./journeyRoutes";
 
 import { ProjectExternalAccessSection } from "./Admin";
@@ -148,6 +161,7 @@ import {
   type RequiredSignalStatus,
   type VariantStalenessReason,
   type ProjectCreatePayload,
+  type CurrentUserResponse,
   type ProjectTimeSeriesSet,
   type ProjectTimeSeriesSetRevision,
   type ProjectTimeSeriesSetSignal,
@@ -220,8 +234,6 @@ const scenarioVersionsQueryKey = (scenarioId: number) =>
   ["scenario-versions", scenarioId] as const;
 const scenarioRunsQueryKey = (scenarioId: number) =>
   ["scenario-runs", scenarioId] as const;
-const caseInputVariantsQueryKey = (scenarioId: number) =>
-  ["case-input-variants", scenarioId] as const;
 const runQueryKey = (runId: number) => ["run", runId] as const;
 const dashboardTemplatesQueryKey = (projectId: number) =>
   ["dashboard-templates", projectId] as const;
@@ -327,7 +339,11 @@ function useNumericParam(name: string): number | null {
 }
 
 function LoadingView({ label }: { label: string }) {
-  return <p role="status">{label}</p>;
+  return (
+    <p role="status" className="loading-state">
+      {label}
+    </p>
+  );
 }
 
 export function ForbiddenView() {
@@ -389,7 +405,35 @@ function Breadcrumbs({ children }: { children: ReactNode }) {
   );
 }
 
-function ProjectCard({ project }: { project: Project }) {
+function RunStatus({ status }: { status: string }) {
+  const labels: Record<string, string> = {
+    succeeded: "Finalizada",
+    failed: "Fallida",
+    cancelled: "Cancelada",
+    queued: "En cola",
+    running: "En ejecución",
+  };
+  return (
+    <span className="run-status" data-state={status}>
+      {labels[status] || "Estado desconocido"}
+    </span>
+  );
+}
+
+function useActivityKey() {
+  const session = useQueryClient().getQueryData<CurrentUserResponse>([
+    "current-user",
+  ]);
+  return "project-visit." + session?.user?.id + ".";
+}
+
+function ProjectCard({
+  project,
+  visited,
+}: {
+  project: Project;
+  visited: string | null;
+}) {
   const queryClient = useQueryClient();
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -459,14 +503,27 @@ function ProjectCard({ project }: { project: Project }) {
           </div>
         ) : null}
       </div>
-      <Link to={`/projects/${project.id}`}>{project.name}</Link>
-      <p>{project.description || "Sin descripcion."}</p>
+      <div className="project-info">
+        <span className="project-symbol">
+          <Icon name="projects" />
+        </span>
+        <div>
+          <Link to={`/projects/${project.id}`}>{project.name}</Link>
+          {project.description && <p>{project.description}</p>}
+        </div>
+      </div>
+      <div className="project-activity">
+        {visited ? "Última visita en este navegador" : "Creación"}
+        <time dateTime={visited || project.created_at}>
+          {localDate(visited || project.created_at)}
+        </time>
+      </div>
       {error ? <p role="alert">{error}</p> : null}
       {confirming ? (
         <div className="remove-confirmation">
           <p>
-            Eliminar el proyecto {project.name} borra tambien sus escenarios,
-            versiones, corridas, series de tiempo y publicaciones. Esta accion
+            Eliminar el proyecto {project.name} borra también sus escenarios,
+            versiones, corridas, series de tiempo y publicaciones. Esta acción
             no se puede deshacer.
           </p>
           <button
@@ -494,6 +551,14 @@ function ProjectCard({ project }: { project: Project }) {
 }
 
 function ProjectList({ projects }: { projects: Project[] }) {
+  const key = useActivityKey();
+  const recent = projects
+    .map((project) => ({ project, visited: preference(key + project.id) }))
+    .sort(
+      (a, b) =>
+        (Date.parse(b.visited || b.project.created_at) || 0) -
+        (Date.parse(a.visited || a.project.created_at) || 0),
+    );
   if (projects.length === 0) {
     return (
       <EmptyState>
@@ -502,15 +567,16 @@ function ProjectList({ projects }: { projects: Project[] }) {
     );
   }
   return (
-    <ul className="resource-list">
-      {projects.map((project) => (
-        <ProjectCard key={project.id} project={project} />
+    <ul className="resource-list project-list">
+      {recent.map(({ project, visited }) => (
+        <ProjectCard key={project.id} project={project} visited={visited} />
       ))}
     </ul>
   );
 }
 
 function CreateProjectForm() {
+  const dialog = useRef<HTMLDialogElement>(null);
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
   const mutation = useMutation({
@@ -535,22 +601,54 @@ function CreateProjectForm() {
       description: String(form.get("description") || ""),
     };
     mutation.mutate(payload, {
-      onSuccess: () => formElement.reset(),
+      onSuccess: () => {
+        formElement.reset();
+        dialog.current?.close();
+      },
     });
   }
 
   return (
-    <form className="workspace-form" onSubmit={submit}>
-      <h2>Nuevo proyecto</h2>
-      {error ? <p role="alert">{error}</p> : null}
-      <label htmlFor="project-name">Nombre del proyecto</label>
-      <input id="project-name" name="name" type="text" required />
-      <label htmlFor="project-description">Descripcion del proyecto</label>
-      <textarea id="project-description" name="description" rows={3} />
-      <button type="submit" disabled={mutation.isPending}>
-        Crear proyecto
+    <>
+      <button
+        type="button"
+        className="primary-action"
+        aria-haspopup="dialog"
+        onClick={() => dialog.current?.showModal()}
+      >
+        <Icon name="plus" /> Nuevo proyecto
       </button>
-    </form>
+      <dialog
+        className="project-dialog"
+        ref={dialog}
+        aria-labelledby="create-project-title"
+        onCancel={(event) => {
+          if (mutation.isPending) event.preventDefault();
+        }}
+      >
+        <form className="workspace-form" onSubmit={submit}>
+          <h2 id="create-project-title">Nuevo proyecto</h2>
+          {error ? <p role="alert">{error}</p> : null}
+          <label htmlFor="project-name">Nombre del proyecto</label>
+          <input id="project-name" name="name" type="text" required />
+          <label htmlFor="project-description">Descripción del proyecto</label>
+          <textarea id="project-description" name="description" rows={3} />
+          <footer className="inline-actions">
+            <button
+              type="button"
+              className="secondary-action"
+              disabled={mutation.isPending}
+              onClick={() => dialog.current?.close()}
+            >
+              Cancelar
+            </button>
+            <button type="submit" disabled={mutation.isPending}>
+              {mutation.isPending ? "Creando…" : "Crear proyecto"}
+            </button>
+          </footer>
+        </form>
+      </dialog>
+    </>
   );
 }
 
@@ -575,17 +673,17 @@ export function ProjectListView() {
 
   return (
     <section className="workspace-view">
-      <header className="workspace-heading">
-        <p className="eyebrow">Analyst workspace</p>
+      <header className="workspace-heading heading-actions">
         <h1>Proyectos</h1>
-      </header>
-      <div className="workspace-grid">
-        <section className="workspace-section" aria-labelledby="project-list">
-          <h2 id="project-list">Proyectos activos</h2>
-          <ProjectList projects={projects.data} />
-        </section>
         <CreateProjectForm />
-      </div>
+      </header>
+      <section
+        className="workspace-section projects-panel"
+        aria-labelledby="project-list"
+      >
+        <h2 id="project-list">Proyectos activos</h2>
+        <ProjectList projects={projects.data} />
+      </section>
     </section>
   );
 }
@@ -603,7 +701,12 @@ function ScenarioList({ scenarios }: { scenarios: Scenario[] }) {
       {scenarios.map((scenario) => (
         <li key={scenario.id}>
           <Link to={`/scenarios/${scenario.id}`}>{scenario.name}</Link>
-          <p>{scenario.description || "Sin descripcion."}</p>
+          {scenario.description && <p>{scenario.description}</p>}
+          {scenario.created_at && (
+            <time dateTime={scenario.created_at}>
+              Creado el {localDate(scenario.created_at)}
+            </time>
+          )}
         </li>
       ))}
     </ul>
@@ -647,7 +750,7 @@ function CreateScenarioForm({ projectId }: { projectId: number }) {
       {error ? <p role="alert">{error}</p> : null}
       <label htmlFor="scenario-name">Nombre del escenario</label>
       <input id="scenario-name" name="name" type="text" required />
-      <label htmlFor="scenario-description">Descripcion del escenario</label>
+      <label htmlFor="scenario-description">Descripción del escenario</label>
       <textarea id="scenario-description" name="description" rows={3} />
       <button type="submit" disabled={mutation.isPending}>
         Crear escenario
@@ -1941,6 +2044,13 @@ export function ProjectDetailView({
     retry: false,
   });
 
+  const activityKey = useActivityKey();
+  const openedProject = project.data?.id;
+  useEffect(() => {
+    if (openedProject)
+      remember(activityKey + openedProject, new Date().toISOString());
+  }, [activityKey, openedProject]);
+
   if (projectId === null) {
     return <NotFoundView>El proyecto solicitado no existe.</NotFoundView>;
   }
@@ -1973,9 +2083,9 @@ export function ProjectDetailView({
       </Breadcrumbs>
       <header className="workspace-heading">
         <h1>{project.data.name}</h1>
-        <p>{project.data.description || "Sin descripcion."}</p>
+        {project.data.description && <p>{project.data.description}</p>}
       </header>
-      <nav className="workspace-nav" aria-label="Secciones del proyecto">
+      <SectionNav label="Secciones del proyecto">
         {[
           ["scenarios", "Escenarios"],
           ["data", "Datos"],
@@ -1985,13 +2095,15 @@ export function ProjectDetailView({
         ].map(([key, label]) => (
           <Link
             key={key}
+            title={label}
             to={workspaceSectionSearch(location.search, key)}
             aria-current={section === key ? "page" : undefined}
           >
-            {label}
+            <Icon name={key as IconName} />
+            <span>{label}</span>
           </Link>
         ))}
-      </nav>
+      </SectionNav>
       <div className="workspace-stack">
         <div className="workspace-grid" hidden={section !== "scenarios"}>
           <section
@@ -2010,7 +2122,7 @@ export function ProjectDetailView({
         >
           <h2 id="project-time-series-catalog">Series de tiempo</h2>
           <Link to={`/projects/${projectId}/time-series-sets`}>
-            Ver catalogo de series de tiempo
+            Ver catálogo de series de tiempo
           </Link>
         </section>
         <section
@@ -2426,7 +2538,7 @@ function TimeSeriesConnectorIngestionPanel({
       aria-labelledby="time-series-connector-ingestion"
     >
       <h2 id="time-series-connector-ingestion">
-        Ingesta de pronostico (conector externo)
+        Importar pronóstico de una fuente externa
       </h2>
       <p>
         Trae datos desde una API HTTP+JSON externa y los ingresa al catalogo
@@ -2478,7 +2590,7 @@ function TimeSeriesConnectorIngestionPanel({
           onChange={(event) => setSetName(event.target.value)}
           disabled={mutation.isPending}
         />
-        <label htmlFor="connector-version-label">Version</label>
+        <label htmlFor="connector-version-label">Versión</label>
         <input
           id="connector-version-label"
           value={versionLabel}
@@ -2680,7 +2792,7 @@ export function TimeSeriesCatalogView({
     timeSeriesSets.isPending ||
     hydraulicTimeSeriesSets.isPending
   ) {
-    return <LoadingView label="Cargando catalogo de series" />;
+    return <LoadingView label="Cargando catálogo de series" />;
   }
   if (project.isError) {
     return (
@@ -2709,22 +2821,23 @@ export function TimeSeriesCatalogView({
 
   return (
     <section className="workspace-view">
+      <Shortcuts projectId={projectId} />
       <Breadcrumbs>
         <Link to="/projects">Proyectos</Link>
         <span aria-hidden="true">/</span>
         <Link to={`/projects/${projectId}`}>{project.data.name}</Link>
         <span aria-hidden="true">/</span>
-        <span>Catalogo de series</span>
+        <span>Catálogo de series</span>
       </Breadcrumbs>
       <header className="workspace-heading">
-        <h1>Catalogo de series de tiempo</h1>
-        <p>Sets versionados importados a BBDD para {project.data.name}.</p>
+        <h1>Catálogo de series de tiempo</h1>
+        <p>Conjuntos de series importados para {project.data.name}.</p>
       </header>
       <section
         className="workspace-section"
         aria-labelledby="time-series-catalog"
       >
-        <h2 id="time-series-catalog">Sets</h2>
+        <h2 id="time-series-catalog">Conjuntos de series</h2>
         <TimeSeriesCatalogList
           projectId={projectId}
           sets={timeSeriesSets.data}
@@ -2742,7 +2855,7 @@ export function TimeSeriesCatalogView({
         aria-labelledby="hydraulic-time-series-catalog"
       >
         <h2 id="hydraulic-time-series-catalog">
-          Series hidraulicas (origen legacy)
+          Series hidráulicas de versiones anteriores
         </h2>
         <p>
           Sets creados desde el editor de diagramas hidraulicos, expuestos con
@@ -4146,11 +4259,12 @@ export function TimeSeriesSetDetailView() {
   const set = timeSeriesSet.data;
   return (
     <section className="workspace-view">
+      <Shortcuts projectId={projectId} />
       <Breadcrumbs>
         <Link to="/projects">Proyectos</Link>
         <span aria-hidden="true">/</span>
         <Link to={`/projects/${projectId}/time-series-sets`}>
-          Catalogo de series
+          Catálogo de series
         </Link>
         <span aria-hidden="true">/</span>
         <span>{set.name}</span>
@@ -4282,11 +4396,12 @@ export function HydraulicTimeSeriesSetDetailView() {
   const set = hydraulicTimeSeriesSet.data;
   return (
     <section className="workspace-view">
+      <Shortcuts projectId={projectId} />
       <Breadcrumbs>
         <Link to="/projects">Proyectos</Link>
         <span aria-hidden="true">/</span>
         <Link to={`/projects/${projectId}/time-series-sets`}>
-          Catalogo de series
+          Catálogo de series
         </Link>
         <span aria-hidden="true">/</span>
         <span>{set.name}</span>
@@ -4500,7 +4615,7 @@ function VersionList({
       {versions.map((version) => (
         <li key={version.id}>
           <Link to={`/scenario-versions/${version.id}${location.search}`}>
-            Version {version.version_number}
+            Versión {version.version_number}
           </Link>
           <p>
             {version.case_name} | {version.schema_version} |{" "}
@@ -4572,7 +4687,7 @@ function ExpertVersionForm({ scenarioId }: { scenarioId: number }) {
 
   return (
     <section className="workspace-section" aria-labelledby="expert-version">
-      <h2 id="expert-version">Version experta</h2>
+      <h2 id="expert-version">Versión experta</h2>
       {error ? <p role="alert">{error}</p> : null}
       {status ? <p className="source-ok">{status}</p> : null}
       <div className="expert-version-grid">
@@ -4633,7 +4748,7 @@ function RunList({
 }) {
   const location = useLocation();
   if (runs.length === 0) {
-    return <EmptyState>Aun no hay corridas para este escenario.</EmptyState>;
+    return <EmptyState>Aún no hay corridas para este escenario.</EmptyState>;
   }
   const versionsById = new Map(
     versions.map((version) => [version.id, version]),
@@ -4648,12 +4763,18 @@ function RunList({
             : undefined;
         return (
           <li key={run.id}>
-            <Link to={`/runs/${run.id}${location.search}`}>Run {run.id}</Link>
+            <div className="inline-actions">
+              <Link to={`/runs/${run.id}${location.search}`}>
+                Ejecución {run.id}
+              </Link>
+              <RunStatus status={run.status} />
+            </div>
             <p>
-              Estado: {run.status} | Version{" "}
-              {version?.version_number || "desconocida"}
-              {variantDisplayName ? ` | Variante: ${variantDisplayName}` : ""} |
-              creado {run.created_at}
+              Versión {version?.version_number || "desconocida"}
+              {variantDisplayName
+                ? ` · Variante: ${variantDisplayName}`
+                : ""} ·{" "}
+              <time dateTime={run.created_at}>{localDate(run.created_at)}</time>
             </p>
           </li>
         );
@@ -4768,6 +4889,12 @@ export function RunComparisonView() {
 
   return (
     <section className="workspace-view">
+      {scenario.data && (
+        <Shortcuts
+          projectId={scenario.data.project_id}
+          scenarioId={scenario.data.id}
+        />
+      )}
       <Breadcrumbs>
         <Link to="/projects">Proyectos</Link>
         <span aria-hidden="true">/</span>
@@ -5720,7 +5847,7 @@ function HydraulicDiagramCanvas({
         className="hydraulic-canvas"
         ref={surfaceRef}
         role="group"
-        aria-label="Editor visual de diagrama hidraulico"
+        aria-label="Editor visual de diagrama hidráulico"
       >
         <div
           className="hydraulic-canvas-surface"
@@ -6221,7 +6348,7 @@ function HydraulicReachMinimumFlowSeries({
         <div className="draft-actions">
           {availableSeries.length ? (
             <label htmlFor={`reach-min-flow-version-${key}`}>
-              <span>Version de serie {key}</span>
+              <span>Versión de serie {key}</span>
               <select
                 id={`reach-min-flow-version-${key}`}
                 value={series.time_series_set_id ?? ""}
@@ -6449,7 +6576,7 @@ export function HydraulicInflowPanel({
           </label>
           {availableSeries.length ? (
             <label htmlFor={`inflow-version-${key}`}>
-              <span>Version de serie {key}</span>
+              <span>Versión de serie {key}</span>
               <select
                 id={`inflow-version-${key}`}
                 value={series.time_series_set_id ?? ""}
@@ -6507,8 +6634,8 @@ export function HydraulicInflowPanel({
         </ul>
       ) : (
         <EmptyState>
-          Puedes vincular el afluente más adelante en Datos de la variante.
-          Si ya tienes la serie, importa aquí un CSV o Excel con las columnas
+          Puedes vincular el afluente más adelante en Datos de la variante. Si
+          ya tienes la serie, importa aquí un CSV o Excel con las columnas
           timestamp, duration_hours y value_m3s.
         </EmptyState>
       )}
@@ -6654,7 +6781,7 @@ function HydraulicReservoirPanel({
           <div className="draft-actions">
             {availableCurves.length ? (
               <label htmlFor={`reservoir-curve-version-${key}`}>
-                <span>Version de curva {key}</span>
+                <span>Versión de curva {key}</span>
                 <select
                   id={`reservoir-curve-version-${key}`}
                   value={curve.curve_set_id ?? ""}
@@ -6930,7 +7057,7 @@ function HydraulicUnitSubeditor({
                   className="field-row"
                   htmlFor={`unit-curve-version-${key}`}
                 >
-                  <span>Version de curva {key}</span>
+                  <span>Versión de curva {key}</span>
                   <select
                     id={`unit-curve-version-${key}`}
                     value={curve.curve_set_id ?? ""}
@@ -7492,7 +7619,8 @@ export function HydraulicDiagramEditor({
     (version) => version.active_hydraulic_network,
   );
   const hasDeferredInflows = Boolean(
-    activeHydraulicVersion?.generation_metadata?.deferred_natural_inflows?.length,
+    activeHydraulicVersion?.generation_metadata?.deferred_natural_inflows
+      ?.length,
   );
   const [validation, setValidation] =
     useState<HydraulicDiagramValidation | null>(() =>
@@ -7609,7 +7737,9 @@ export function HydraulicDiagramEditor({
       selectHydraulicExecutionVersion(scenario.id, versionId),
     onSuccess: (version) => {
       updateActiveVersion(version);
-      setPromotionMessage(`Versión ${version.version_number} activa para la ejecución.`);
+      setPromotionMessage(
+        `Versión ${version.version_number} activa para la ejecución.`,
+      );
       setError("");
     },
     onError: (failure) => setError(errorMessage(failure)),
@@ -8012,6 +8142,7 @@ export function HydraulicDiagramEditor({
     <section className="workspace-view">
       {!embedded && (
         <>
+          <Shortcuts projectId={scenario.project_id} scenarioId={scenario.id} />
           <Breadcrumbs>
             <Link to="/projects">Proyectos</Link>
             <span aria-hidden="true">/</span>
@@ -8019,14 +8150,16 @@ export function HydraulicDiagramEditor({
               {project?.name || "Proyecto"}
             </Link>
             <span aria-hidden="true">/</span>
-            <Link to={`/scenarios/${scenario.id}${search}`}>{scenario.name}</Link>
+            <Link to={`/scenarios/${scenario.id}${search}`}>
+              {scenario.name}
+            </Link>
             <span aria-hidden="true">/</span>
             <Link to={`/scenarios/${scenario.id}/draft${search}`}>Sistema</Link>
             <span aria-hidden="true">/</span>
-            <span>Diagrama hidraulico</span>
+            <span>Diagrama hidráulico</span>
           </Breadcrumbs>
           <header className="workspace-heading">
-            <h1>Diagrama hidraulico</h1>
+            <h1>Diagrama hidráulico</h1>
             <p>{scenario.name}</p>
           </header>
         </>
@@ -8132,8 +8265,14 @@ export function HydraulicDiagramEditor({
             Red activa para la ejecución
             <select
               value={activeHydraulicVersion?.id ?? ""}
-              disabled={saveStatus !== "saved" || promoteV3Mutation.isPending || selectVersionMutation.isPending}
-              onChange={(event) => selectVersionMutation.mutate(Number(event.target.value))}
+              disabled={
+                saveStatus !== "saved" ||
+                promoteV3Mutation.isPending ||
+                selectVersionMutation.isPending
+              }
+              onChange={(event) =>
+                selectVersionMutation.mutate(Number(event.target.value))
+              }
             >
               {hydraulicVersions.map((version) => (
                 <option key={version.id} value={version.id}>
@@ -8157,16 +8296,22 @@ export function HydraulicDiagramEditor({
             ) : (
               <Link
                 className="secondary-action"
-                to={hasDeferredInflows
-                  ? `/scenarios/${scenario.id}?section=data`
-                  : `/scenario-versions/${activeHydraulicVersion.id}`}
+                to={
+                  hasDeferredInflows
+                    ? `/scenarios/${scenario.id}?section=data`
+                    : `/scenario-versions/${activeHydraulicVersion.id}`
+                }
               >
-                {hasDeferredInflows ? "Vincular series en Datos" : "Preparar simulación"}
+                {hasDeferredInflows
+                  ? "Vincular series en Datos"
+                  : "Preparar simulación"}
               </Link>
             )}
             {" · Versión "}
             {activeHydraulicVersion.version_number}
-            {hasDeferredInflows ? " · Afluente pendiente" : " · CMg, período y resolución"}
+            {hasDeferredInflows
+              ? " · Afluente pendiente"
+              : " · CMg, período y resolución"}
           </p>
         ) : null}
         {validation ? (
@@ -8360,7 +8505,7 @@ export function HydraulicDiagramEditorView() {
     return <NotFoundView>El escenario solicitado no existe.</NotFoundView>;
   }
   if (scenario.isPending || diagram.isPending) {
-    return <LoadingView label="Cargando diagrama hidraulico" />;
+    return <LoadingView label="Cargando diagrama hidráulico" />;
   }
   if (scenario.isError) {
     return (
@@ -8395,27 +8540,6 @@ const INPUT_VARIANT_PRICE_SIGNAL_KEYS = [
   "import_price_usd_per_mwh",
   "export_price_usd_per_mwh",
 ] as const;
-function resolveSelectedInputVariantId(
-  preferredVariantId: number | null,
-  variants: CaseInputVariantDetail[],
-  defaultVariantId: number | null,
-): number | null {
-  if (variants.length === 0) return preferredVariantId;
-  const availableVariantIds = new Set(
-    variants.map((entry) => entry.variant.id),
-  );
-  if (
-    preferredVariantId !== null &&
-    availableVariantIds.has(preferredVariantId)
-  ) {
-    return preferredVariantId;
-  }
-  if (defaultVariantId !== null && availableVariantIds.has(defaultVariantId)) {
-    return defaultVariantId;
-  }
-  return variants[0].variant.id;
-}
-
 type InputVariantRangeValidation = {
   kind: "idle" | "valid" | "incomplete_coverage" | "horizon_mismatch";
   message: string;
@@ -8686,8 +8810,7 @@ function CaseInputVariantBindingEditor({
   const preparation = variantDetail.preparation;
   const protectedSources = preparation?.binding_mode === "protected";
   const excel = preparation?.excel_inputs;
-  const savedSources =
-    protectedSources || !!excel;
+  const savedSources = protectedSources || !!excel;
   const requiredSignals =
     preparation?.required_signals ?? variantDetail.required_signals ?? [];
   const [selectedSetIds, setSelectedSetIds] = useState<
@@ -9202,7 +9325,7 @@ function CaseInputVariantBindingEditor({
         <p className="source-note">
           {typeof selectedPriceSetId === "number"
             ? `${sourcesConfirmed ? "Precio vinculado" : "Precio seleccionado"}: set #${selectedPriceSetId}.`
-            : "Aun no hay una serie de precio vinculada."}
+            : "Aún no hay una serie de precio vinculada."}
         </p>
       ) : null}
       {!savedSources &&
@@ -9213,7 +9336,7 @@ function CaseInputVariantBindingEditor({
           Primero asóciala al objeto y después usa su revisión en esta variante.
         </p>
       ) : null}
-      <ul aria-label="Senales requeridas">
+      <ul aria-label="Señales requeridas">
         {requiredSignals.map((signal: RequiredSignalStatus) => {
           const source = preparation?.sources?.find(
             (entry) =>
@@ -9889,40 +10012,6 @@ function CaseInputVariantPanel({
   );
 }
 
-function ScenarioMesaLink({ scenarioId }: { scenarioId: number }) {
-  const [params] = useSearchParams();
-  const rawVariantId = params.get("variant") ?? "";
-  const preferredVariantId =
-    /^[1-9]\d*$/.test(rawVariantId) &&
-    Number.isSafeInteger(Number(rawVariantId))
-      ? Number(rawVariantId)
-      : null;
-  const variants = useQuery({
-    queryKey: caseInputVariantsQueryKey(scenarioId),
-    queryFn: ({ signal }) => listCaseInputVariants(scenarioId, signal),
-    retry: false,
-  });
-  const selectedVariantId = resolveSelectedInputVariantId(
-    preferredVariantId,
-    variants.data?.variants ?? [],
-    variants.data?.default_variant_id ?? null,
-  );
-  const activeVariant = variants.data?.variants.find(
-    (entry) => entry.variant.id === selectedVariantId,
-  )?.variant;
-
-  if (!activeVariant) return null;
-
-  return (
-    <Link
-      to={`/scenarios/${scenarioId}/mesa?case=${activeVariant.case_id}&variant=${activeVariant.id}`}
-      aria-label="Abrir mesa de optimización"
-    >
-      Mesa
-    </Link>
-  );
-}
-
 function ScenarioDraftSummary({ scenarioId }: { scenarioId: number }) {
   const location = useLocation();
   const draft = useQuery({
@@ -9944,9 +10033,19 @@ function ScenarioDraftSummary({ scenarioId }: { scenarioId: number }) {
     );
   return (
     <div className="scenario-continuation">
-      <p>{missing ? "Falta definir el modelo." : "Modelo guardado."}</p>
+      <p className={missing ? "model-pending" : "model-saved"}>
+        {missing ? "Falta definir el modelo." : "Modelo guardado."}
+      </p>
+      {!missing && (
+        <Link
+          className="primary-action"
+          to={workspaceSectionSearch(location.search, "data")}
+        >
+          Revisar datos y período
+        </Link>
+      )}
       <Link
-        className="button-link"
+        className={missing ? "primary-action" : "text-action"}
         to={`/scenarios/${scenarioId}/draft${location.search}`}
       >
         {missing ? "Crear modelo" : "Editar sistema"}
@@ -10013,6 +10112,11 @@ export function ScenarioDetailView({
     );
   }
 
+  const latest = runs.data?.reduce<ScenarioRun | undefined>((last, run) => {
+    if (!last) return run;
+    const difference = Date.parse(run.created_at) - Date.parse(last.created_at);
+    return (difference || run.id - last.id) > 0 ? run : last;
+  }, undefined);
   return (
     <section className="workspace-view">
       <Breadcrumbs>
@@ -10026,69 +10130,135 @@ export function ScenarioDetailView({
       </Breadcrumbs>
       <header className="workspace-heading">
         <h1>{scenario.data.name}</h1>
-        <p>{scenario.data.description || "Sin descripcion."}</p>
+        {scenario.data.description && <p>{scenario.data.description}</p>}
       </header>
-      <nav className="workspace-nav" aria-label="Secciones del escenario">
+      <SectionNav label="Secciones del escenario">
         <Link
+          title="Resumen"
           to={workspaceSectionSearch(location.search, "summary")}
           aria-current={section === "summary" ? "page" : undefined}
         >
-          Resumen
+          <Icon name="summary" />
+          <span>Resumen</span>
         </Link>
         <ScenarioMesaLink scenarioId={scenario.data.id} />
-        <Link to={`/scenarios/${scenario.data.id}/draft${location.search}`}>
-          Modelo
+        <Link
+          title="Modelo"
+          to={`/scenarios/${scenario.data.id}/draft${location.search}`}
+        >
+          <Icon name="model" />
+          <span>Modelo</span>
         </Link>
         <Link
+          title="Datos"
           to={workspaceSectionSearch(location.search, "data")}
           aria-current={section === "data" ? "page" : undefined}
         >
-          Datos
+          <Icon name="data" />
+          <span>Datos</span>
         </Link>
         <Link
+          title="Ejecuciones"
           to={workspaceSectionSearch(location.search, "runs")}
           aria-current={section === "runs" ? "page" : undefined}
         >
-          Ejecuciones
+          <Icon name="runs" />
+          <span>Ejecuciones</span>
         </Link>
         <Link
+          title="Avanzado"
           to={workspaceSectionSearch(location.search, "advanced")}
           aria-current={section === "advanced" ? "page" : undefined}
         >
-          Avanzado
+          <Icon name="advanced" />
+          <span>Avanzado</span>
         </Link>
-      </nav>
+        <Link
+          title="Series de tiempo"
+          to={`/projects/${scenario.data.project_id}/time-series-sets`}
+        >
+          <Icon name="data" />
+          <span>Series de tiempo</span>
+        </Link>
+        <Link
+          title="Informes"
+          to={`/projects/${scenario.data.project_id}?section=reports`}
+        >
+          <Icon name="reports" />
+          <span>Informes</span>
+        </Link>
+      </SectionNav>
+
       <div className="workspace-stack">
-        <div className="workspace-section" hidden={section !== "summary"}>
-          <h2>Preparación del escenario</h2>
-          {promotedDiagram ? (
-            <div className="scenario-continuation">
-              <p>
-                Versión {promotedDiagram.version_number} del diagrama hidráulico
-                promovida.
-              </p>
-              <div className="inline-actions">
-                <Link
-                  className="button-link"
-                  to={workspaceSectionSearch(location.search, "data")}
-                >
-                  Vincular series de tiempo
-                </Link>
-                <Link to={`/scenarios/${scenario.data.id}/draft${location.search}`}>
-                  Editar sistema
-                </Link>
+        <div className="scenario-overview" hidden={section !== "summary"}>
+          <section className="workspace-section">
+            <h2>
+              <Icon name="model" /> Preparación del escenario
+            </h2>
+            {promotedDiagram ? (
+              <div className="scenario-continuation">
+                <p>
+                  Versión {promotedDiagram.version_number} del diagrama
+                  hidráulico promovida.
+                </p>
+                <div className="inline-actions">
+                  <Link
+                    className="button-link"
+                    to={workspaceSectionSearch(location.search, "data")}
+                  >
+                    Vincular series de tiempo
+                  </Link>
+                  <Link
+                    to={`/scenarios/${scenario.data.id}/draft${location.search}`}
+                  >
+                    Editar sistema
+                  </Link>
+                </div>
               </div>
-            </div>
-          ) : versions.isPending ? (
-            <p role="status">Consultando versiones</p>
-          ) : versions.isError && !versions.data ? (
-            <RequestErrorView
-              error={versions.error}
-              retry={() => void versions.refetch()}
-            />
-          ) : (
-            <ScenarioDraftSummary scenarioId={scenario.data.id} />
-          )}
+            ) : versions.isPending ? (
+              <p role="status">Consultando versiones</p>
+            ) : versions.isError && !versions.data ? (
+              <RequestErrorView
+                error={versions.error}
+                retry={() => void versions.refetch()}
+              />
+            ) : (
+              <ScenarioDraftSummary scenarioId={scenario.data.id} />
+            )}
+          </section>
+          <section className="workspace-section">
+            <h2>
+              <Icon name="runs" /> Última ejecución
+            </h2>
+            {runs.isPending ? (
+              <p role="status">Consultando ejecuciones…</p>
+            ) : runs.isError ? (
+              <button
+                className="secondary-action"
+                type="button"
+                onClick={() => void runs.refetch()}
+              >
+                Reintentar consulta del historial
+              </button>
+            ) : latest ? (
+              <>
+                <p>
+                  <RunStatus status={latest.status} />{" "}
+                  <time dateTime={latest.created_at}>
+                    {localDate(latest.created_at)}
+                  </time>
+                </p>
+                <Link
+                  className="text-action"
+                  to={`/runs/${latest.id}${location.search}`}
+                >
+                  Ver ejecución #{latest.id}
+                </Link>
+              </>
+            ) : (
+              <p>Aún no hay ejecuciones.</p>
+            )}
+          </section>
         </div>
         <div className="workspace-stack" hidden={section !== "data"}>
           <section
@@ -10205,10 +10375,10 @@ function ScenarioVersionRunControl({
 
   return (
     <section className="workspace-section" aria-labelledby="version-run-launch">
-      <h2 id="version-run-launch">Manual run</h2>
+      <h2 id="version-run-launch">Ejecución manual</h2>
       {error ? <p role="alert">{error}</p> : null}
       <p className="source-note">
-        Lanza una corrida manual desde esta version inmutable.
+        Inicia una ejecución desde esta versión inmutable.
       </p>
       <button
         type="button"
@@ -10217,7 +10387,7 @@ function ScenarioVersionRunControl({
           if (!mutation.isPending) mutation.mutate();
         }}
       >
-        {mutation.isPending ? "Lanzando run" : "Lanzar run"}
+        {mutation.isPending ? "Iniciando ejecución" : "Iniciar ejecución"}
       </button>
     </section>
   );
@@ -10234,7 +10404,7 @@ function VersionExecutableSnapshot({
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>Ver snapshot tecnico</summary>
+      <summary>Ver instantánea técnica</summary>
       {open ? (
         <pre className="json-panel">{prettyJson(version.system_case_json)}</pre>
       ) : null}
@@ -10312,6 +10482,12 @@ export function ScenarioVersionDetailView() {
 
   return (
     <section className="workspace-view">
+      {scenario.data && (
+        <Shortcuts
+          projectId={scenario.data.project_id}
+          scenarioId={scenario.data.id}
+        />
+      )}
       <Breadcrumbs>
         <Link to="/projects">Proyectos</Link>
         <span aria-hidden="true">/</span>
@@ -10321,10 +10497,10 @@ export function ScenarioVersionDetailView() {
           {scenario.data?.name || "Escenario"}
         </Link>
         <span aria-hidden="true">/</span>
-        <span>Version {version.data.version_number}</span>
+        <span>Versión {version.data.version_number}</span>
       </Breadcrumbs>
       <header className="workspace-heading">
-        <h1>Version {version.data.version_number}</h1>
+        <h1>Versión {version.data.version_number}</h1>
         <p>{version.data.case_name}</p>
       </header>
       <div className="workspace-stack">
@@ -10367,7 +10543,7 @@ export function ScenarioVersionDetailView() {
           </pre>
         </section>
         <section className="workspace-section" aria-labelledby="version-input">
-          <h2 id="version-input">Snapshot ejecutable</h2>
+          <h2 id="version-input">Instantánea ejecutable</h2>
           <p className="source-note">
             Input tecnico congelado que usan las corridas de esta version, no el
             objeto de edicion principal del analista.
@@ -10456,11 +10632,11 @@ function RunLineage({
         </dd>
       </div>
       <div>
-        <dt>Version</dt>
+        <dt>Versión</dt>
         <dd>
           {version ? (
             <Link to={`/scenario-versions/${version.id}`}>
-              Version {version.version_number}
+              Versión {version.version_number}
             </Link>
           ) : (
             `ID ${run.scenario_version_id}`
@@ -10550,14 +10726,14 @@ function RunTechnicalSnapshot({
 }) {
   const [open, setOpen] = useState(false);
   if (!version) {
-    return <p className="source-note">Cargando snapshot tecnico.</p>;
+    return <p className="source-note">Cargando instantánea técnica.</p>;
   }
   return (
     <details
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>Ver snapshot tecnico</summary>
+      <summary>Ver instantánea técnica</summary>
       {open ? (
         <>
           <pre className="json-panel">
@@ -11171,6 +11347,7 @@ export function PublicationPreviewView() {
   const context = data.preview_context;
   return (
     <section className="workspace-view">
+      <Shortcuts projectId={data.publication.project_id} />
       <Breadcrumbs>
         <Link to="/projects">Proyectos</Link>
         <span aria-hidden="true">/</span>
@@ -11203,7 +11380,7 @@ export function PublicationPreviewView() {
               <dd>{data.publication.status}</dd>
             </div>
             <div>
-              <dt>Version de escenario</dt>
+              <dt>Versión de escenario</dt>
               <dd>{context.scenario_version_number}</dd>
             </div>
             {context.results_error ? (
@@ -11327,9 +11504,21 @@ export function RunDetailView() {
 
   return (
     <section className="workspace-view">
+      {scenario.data && (
+        <Shortcuts
+          projectId={scenario.data.project_id}
+          scenarioId={scenario.data.id}
+        />
+      )}
       <Breadcrumbs>
         <Link to="/projects">Proyectos</Link>
         <span aria-hidden="true">/</span>
+        {project.data && (
+          <>
+            <Link to={`/projects/${project.data.id}`}>{project.data.name}</Link>
+            <span aria-hidden="true">/</span>
+          </>
+        )}
         {scenario.data ? (
           <Link
             to={`/scenarios/${scenario.data.id}${workspaceSectionSearch(location.search, "runs")}`}
@@ -11342,27 +11531,19 @@ export function RunDetailView() {
         <span aria-hidden="true">/</span>
         {version.data ? (
           <Link to={`/scenario-versions/${version.data.id}`}>
-            Version {version.data.version_number}
+            Versión {version.data.version_number}
           </Link>
         ) : (
-          <span>Version</span>
+          <span>Versión</span>
         )}
         <span aria-hidden="true">/</span>
         <span>Ejecución {runData.id}</span>
       </Breadcrumbs>
-      <header className="workspace-heading">
+      <header className="workspace-heading run-heading">
         <h1>Ejecución {runData.id}</h1>
-        <p role="status">
-          {(
-            {
-              succeeded: "Finalizada",
-              failed: "Fallida",
-              cancelled: "Cancelada",
-              queued: "En cola",
-              running: "En ejecución",
-            } as Record<string, string>
-          )[runData.status] || "Estado desconocido"}
-        </p>
+        <div role="status">
+          <RunStatus status={runData.status} />
+        </div>
       </header>
       <div className="workspace-stack">
         <section className="run-context" aria-label="Contexto de la ejecución">
@@ -11401,11 +11582,33 @@ export function RunDetailView() {
                 {version.data.generation_metadata.input_variant?.display_name ||
                   "Sin variante registrada en esta versión"}
               </p>
-              <p>
-                {version.data.generation_metadata.date_range
-                  ? `[${version.data.generation_metadata.date_range.start}, ${version.data.generation_metadata.date_range.end})`
-                  : `Fechas no registradas en esta versión · ${version.data.period_count} períodos`}
-              </p>
+              {version.data.generation_metadata.date_range ? (
+                <div>
+                  <time
+                    dateTime={version.data.generation_metadata.date_range.start}
+                  >
+                    {localDate(
+                      version.data.generation_metadata.date_range.start,
+                    )}
+                  </time>
+                  {" → "}
+                  <time
+                    dateTime={version.data.generation_metadata.date_range.end}
+                  >
+                    {localDate(version.data.generation_metadata.date_range.end)}
+                  </time>{" "}
+                  (fin exclusivo)
+                  <details className="range-origin">
+                    <summary>Intervalo original</summary>
+                    <p>{`[${version.data.generation_metadata.date_range.start}, ${version.data.generation_metadata.date_range.end})`}</p>
+                  </details>
+                </div>
+              ) : (
+                <p>
+                  Fechas no registradas en esta versión ·{" "}
+                  {version.data.period_count} períodos
+                </p>
+              )}
             </>
           ) : (
             <p>Variante y período pendientes de consulta.</p>
@@ -11422,17 +11625,17 @@ export function RunDetailView() {
           </p>
         ) : null}
         <RunProgressPanel
-          key={runData.id}
+          key={`progress-${runData.id}`}
           run={runData}
           updatedAt={run.dataUpdatedAt}
         />
-        <CancelRunButton key={runData.id} run={runData} />
+        <CancelRunButton key={`cancel-${runData.id}`} run={runData} />
         <RunRuleSummary document={version.data?.system_case_json} />
         {version.data?.system_case_json &&
         typeof version.data.system_case_json === "object" &&
         "component_rules" in version.data.system_case_json ? (
           <RuleCompliance
-            key={runData.id}
+            key={`rules-${runData.id}`}
             runId={runData.id}
             status={runData.status}
           />
@@ -11508,7 +11711,7 @@ export function RunDetailView() {
             className="workspace-section"
             aria-labelledby="run-technical-snapshot"
           >
-            <h2 id="run-technical-snapshot">Snapshot tecnico</h2>
+            <h2 id="run-technical-snapshot">Instantánea técnica</h2>
             <RunTechnicalSnapshot version={version.data} />
           </section>
           <RunFailureDetails run={runData} />

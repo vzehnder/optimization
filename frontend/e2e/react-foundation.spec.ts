@@ -109,19 +109,19 @@ async function ensureAdminSession(page: Page) {
   await page.goto("/react");
   await expect(
     page.getByRole("heading", {
-      name: /Crear admin|Iniciar sesion|Proyectos/,
+      name: /Crear admin|Iniciar sesión|Proyectos/,
     }),
   ).toBeVisible();
   const bootstrapHeading = page.getByRole("heading", { name: "Crear admin" });
-  const loginHeading = page.getByRole("heading", { name: "Iniciar sesion" });
+  const loginHeading = page.getByRole("heading", { name: "Iniciar sesión" });
   if (await bootstrapHeading.isVisible()) {
     await page.getByLabel("Email").fill("admin@example.local");
     await page.getByLabel("Nombre").fill("Admin User");
-    await page.getByLabel("Password").fill("admin-pass");
+    await page.getByLabel("Contraseña").fill("admin-pass");
     await page.getByRole("button", { name: "Crear admin" }).click();
   } else if (await loginHeading.isVisible()) {
     await page.getByLabel("Email").fill("admin@example.local");
-    await page.getByLabel("Password").fill("admin-pass");
+    await page.getByLabel("Contraseña").fill("admin-pass");
     await page.getByRole("button", { name: "Entrar" }).click();
   }
   await expect(page).toHaveURL(/\/react\/projects$/);
@@ -207,7 +207,7 @@ test("React auth handles bootstrap, login, refresh, roles, logout, and deactivat
   ).toBeVisible();
   await page.getByLabel("Email").fill("admin@example.local");
   await page.getByLabel("Nombre").fill("Admin User");
-  await page.getByLabel("Password").fill("admin-pass");
+  await page.getByLabel("Contraseña").fill("admin-pass");
   await page.getByRole("button", { name: "Crear admin" }).click();
 
   await expect(page).toHaveURL(/\/react\/projects$/);
@@ -243,17 +243,17 @@ test("React auth handles bootstrap, login, refresh, roles, logout, and deactivat
 
   await page.getByRole("button", { name: "Salir" }).click();
   await expect(
-    page.getByRole("heading", { name: "Iniciar sesion" }),
+    page.getByRole("heading", { name: "Iniciar sesión" }),
   ).toBeVisible();
 
   await page.getByLabel("Email").fill("ada@example.local");
-  await page.getByLabel("Password").fill("wrong-password");
+  await page.getByLabel("Contraseña").fill("wrong-password");
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Invalid email or password.",
   );
 
-  await page.getByLabel("Password").fill("smoke-test-password");
+  await page.getByLabel("Contraseña").fill("smoke-test-password");
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page).toHaveURL(/\/react\/projects$/);
   await expect(page.getByText("Ada Analyst")).toBeVisible();
@@ -262,7 +262,7 @@ test("React auth handles bootstrap, login, refresh, roles, logout, and deactivat
 
   await page.getByRole("button", { name: "Salir" }).click();
   await page.getByLabel("Email").fill("client@example.local");
-  await page.getByLabel("Password").fill("client-pass");
+  await page.getByLabel("Contraseña").fill("client-pass");
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page).toHaveURL(/\/react\/client$/);
   await expect(
@@ -284,10 +284,10 @@ test("React auth handles bootstrap, login, refresh, roles, logout, and deactivat
 
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Iniciar sesion" }),
+    page.getByRole("heading", { name: "Iniciar sesión" }),
   ).toBeVisible();
   await page.getByLabel("Email").fill("client@example.local");
-  await page.getByLabel("Password").fill("client-pass");
+  await page.getByLabel("Contraseña").fill("client-pass");
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Invalid email or password.",
@@ -323,7 +323,7 @@ test("React hydraulic diagram persists reservoir parameters curves junction and 
   const diagramUrl = `/react/scenarios/${scenario.id}/hydraulic-diagram?section=summary`;
   await page.goto(diagramUrl);
   await expect(
-    page.getByRole("heading", { name: "Diagrama hidraulico" }),
+    page.getByRole("heading", { name: "Diagrama hidráulico" }),
   ).toBeVisible();
   await expect(page.getByText("Estado: saved")).toBeVisible();
 
@@ -440,9 +440,9 @@ test("React hydraulic diagram persists reservoir parameters curves junction and 
   ).toBeVisible();
   await page.getByRole("button", { name: "Generar preview v3" }).click();
   await page.getByRole("button", { name: "Promover version v3" }).click();
-  await expect(page.getByRole("link", { name: "Vincular series en Datos" })).toHaveAttribute(
-    "href", `/react/scenarios/${scenario.id}?section=data`,
-  );
+  await expect(
+    page.getByRole("link", { name: "Vincular series en Datos" }),
+  ).toHaveAttribute("href", `/react/scenarios/${scenario.id}?section=data`);
 
   await page
     .getByRole("navigation", { name: "Ruta", exact: true })
@@ -454,12 +454,14 @@ test("React hydraulic diagram persists reservoir parameters curves junction and 
   ).toBeVisible();
   await page.goBack();
   await page.getByRole("link", { name: "Editar sistema" }).click();
-  await expect(page).toHaveURL(`/react/scenarios/${scenario.id}/draft?section=summary`);
+  await expect(page).toHaveURL(
+    `/react/scenarios/${scenario.id}/draft?section=summary`,
+  );
   const hydro = page.getByRole("region", { name: "Hidro", exact: true });
   await expect(
     hydro.getByRole("button", { name: "Abrir diagrama hidráulico" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Crear draft" }).click();
+  await page.getByRole("button", { name: "Crear borrador" }).click();
   await page.getByRole("button", { name: "Agregar Batería" }).click();
   await hydro
     .getByRole("button", { name: "Guardar y abrir diagrama hidráulico" })
@@ -472,10 +474,12 @@ test("React hydraulic diagram persists reservoir parameters curves junction and 
   await expect(
     page.getByRole("button", { name: "Editar Batería · battery_1" }),
   ).toBeVisible();
-  await hydro.getByRole("button", { name: "Abrir diagrama hidráulico" }).click();
+  await hydro
+    .getByRole("button", { name: "Abrir diagrama hidráulico" })
+    .click();
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Diagrama hidraulico" }),
+    page.getByRole("heading", { name: "Diagrama hidráulico" }),
   ).toBeVisible();
   // Selection resets on reload, so re-select each entity before reading values.
   await page
@@ -490,7 +494,7 @@ test("React hydraulic diagram persists reservoir parameters curves junction and 
   await expect(
     page.getByLabel("Cota punto 2 (m s. n. m.) reservoir_1"),
   ).toHaveValue("760");
-  await expect(page.getByLabel("Version de curva reservoir_1")).not.toHaveValue(
+  await expect(page.getByLabel("Versión de curva reservoir_1")).not.toHaveValue(
     "",
   );
   await page
@@ -517,7 +521,7 @@ test("React hydraulic diagram persists reservoir parameters curves junction and 
   await expect(page.getByLabel("Potencia punto 2 (MW) unit_1")).toHaveValue(
     "30",
   );
-  await expect(page.getByLabel("Version de curva unit_1")).not.toHaveValue("");
+  await expect(page.getByLabel("Versión de curva unit_1")).not.toHaveValue("");
 
   // Selecting the reach link opens its properties in the panel.
   await page
@@ -581,7 +585,7 @@ test("React hydraulic diagram reveals and selects new components after connectin
   ).toHaveCount(1);
   expect(
     await page
-      .getByRole("group", { name: "Editor visual de diagrama hidraulico" })
+      .getByRole("group", { name: "Editor visual de diagrama hidráulico" })
       .evaluate((canvas) => canvas.scrollLeft),
   ).toBeGreaterThan(0);
 });
@@ -612,10 +616,10 @@ test("React admin users and project access cover assignment, removal, deactivati
 
   async function login(email: string, password: string) {
     await expect(
-      page.getByRole("heading", { name: "Iniciar sesion" }),
+      page.getByRole("heading", { name: "Iniciar sesión" }),
     ).toBeVisible();
     await page.getByLabel("Email").fill(email);
-    await page.getByLabel("Password").fill(password);
+    await page.getByLabel("Contraseña").fill(password);
     await page.getByRole("button", { name: "Entrar" }).click();
   }
 
@@ -637,12 +641,13 @@ test("React admin users and project access cover assignment, removal, deactivati
   );
 
   await page
-    .getByRole("navigation", { name: "Navegacion principal" })
+    .getByRole("navigation", { name: "Navegación principal" })
     .getByRole("link", { name: "Proyectos", exact: true })
     .click();
+  await page.getByRole("button", { name: "Nuevo proyecto" }).click();
   await page.getByLabel("Nombre del proyecto").fill(projectName);
   await page
-    .getByLabel("Descripcion del proyecto")
+    .getByLabel("Descripción del proyecto")
     .fill("Client access browser acceptance");
   await page.getByRole("button", { name: "Crear proyecto" }).click();
   await page.getByRole("link", { name: projectName }).click();
@@ -735,10 +740,10 @@ test("React client portal reviews published results, downloads allowlisted artif
 
   async function loginThroughPage(email: string, password: string) {
     await expect(
-      page.getByRole("heading", { name: "Iniciar sesion" }),
+      page.getByRole("heading", { name: "Iniciar sesión" }),
     ).toBeVisible();
     await page.getByLabel("Email").fill(email);
-    await page.getByLabel("Password").fill(password);
+    await page.getByLabel("Contraseña").fill(password);
     await page.getByRole("button", { name: "Entrar" }).click();
     await expect(page).toHaveURL(/\/react\/(projects|client)$/);
   }
@@ -883,7 +888,7 @@ test("React client portal reviews published results, downloads allowlisted artif
   ).toHaveCount(0);
   await expect(page.getByText("Informes de esta ejecución")).toHaveCount(0);
   await expect(page.getByText("Guardar borrador")).toHaveCount(0);
-  await expect(page.getByText("Lanzar run")).toHaveCount(0);
+  await expect(page.getByText("Iniciar ejecución")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "dispatch.csv" })).toHaveCount(0);
   const summaryDownload = page.waitForEvent("download");
   await page.getByRole("link", { name: "summary.json" }).click();
@@ -945,7 +950,7 @@ test("React client portal reviews published results, downloads allowlisted artif
 
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Iniciar sesion" }),
+    page.getByRole("heading", { name: "Iniciar sesión" }),
   ).toBeVisible();
 });
 
@@ -966,7 +971,9 @@ test("UX-005 confirms sources, reloads, reviews an explicit period and submits o
   const root = `/api/scenarios/${scenario.id}`;
   const url = `/react/scenarios/${scenario.id}?section=data`;
   await page.goto(`/react/scenarios/${scenario.id}/draft?section=data`);
-  await page.getByRole("button", { name: "Crear draft", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Crear borrador", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Agregar Batería", exact: true })
     .click();
@@ -1136,10 +1143,12 @@ test("UX-001 keeps task context and pending model edits through navigation and r
   await expect(
     page.getByRole("heading", { name: "Modelo en edición" }),
   ).toBeFocused();
-  await page.getByRole("button", { name: "Crear draft", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Crear borrador", exact: true })
+    .click();
   await page.getByLabel("Nombre del caso").fill("Invierno guardado");
   await page
-    .getByRole("navigation", { name: "Navegacion principal" })
+    .getByRole("navigation", { name: "Navegación principal" })
     .getByRole("link", { name: "Proyectos", exact: true })
     .click();
   await page.getByRole("button", { name: "Seguir editando" }).click();
@@ -1166,6 +1175,10 @@ test("UX-001 keeps task context and pending model edits through navigation and r
   ).toHaveAttribute("aria-current", "page");
 
   await page.getByRole("link", { name: "Datos", exact: true }).click();
+  // Production has a fixed period. Exercise the editable analysis variant.
+  await page
+    .getByLabel("Variante activa", { exact: true })
+    .selectOption({ label: "Default" });
   await page.getByText("Entrada ISO avanzada", { exact: true }).click();
   await page
     .getByLabel("Inicio de rango", { exact: true })
@@ -1180,9 +1193,7 @@ test("UX-001 keeps task context and pending model edits through navigation and r
     page.getByRole("heading", { name: "Corridas", exact: true }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Resumen", exact: true }).click();
-  await page
-    .getByRole("link", { name: "Editar sistema", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Editar sistema", exact: true }).click();
   await page.reload();
   await expect(page.getByLabel("Nombre del caso")).toHaveValue(
     "Invierno guardado",
@@ -1260,9 +1271,10 @@ test("React analyst workspace creates a project and scenario, then preserves dir
   const projectName = `Hybrid PMGD ${suffix}`;
   const scenarioName = `Base case ${suffix}`;
 
+  await page.getByRole("button", { name: "Nuevo proyecto" }).click();
   await page.getByLabel("Nombre del proyecto").fill(projectName);
   await page
-    .getByLabel("Descripcion del proyecto")
+    .getByLabel("Descripción del proyecto")
     .fill("Browser acceptance workspace");
   await page.getByRole("button", { name: "Crear proyecto" }).click();
 
@@ -1275,7 +1287,7 @@ test("React analyst workspace creates a project and scenario, then preserves dir
 
   await page.getByLabel("Nombre del escenario").fill(scenarioName);
   await page
-    .getByLabel("Descripcion del escenario")
+    .getByLabel("Descripción del escenario")
     .fill("Initial modeling branch");
   await page.getByRole("button", { name: "Crear escenario" }).click();
 
@@ -1287,7 +1299,7 @@ test("React analyst workspace creates a project and scenario, then preserves dir
   ).toBeVisible();
   await page.getByRole("link", { name: "Ejecuciones", exact: true }).click();
   await expect(
-    page.getByText("Aun no hay corridas para este escenario."),
+    page.getByText("Aún no hay corridas para este escenario."),
   ).toBeVisible();
 
   const scenarioUrl = page.url();
@@ -1401,7 +1413,9 @@ test("UX-002 protects pending model edits through browser back and forward", asy
   const scenario = await scenarioResponse.json();
   await page.goto(`/react/scenarios/${scenario.id}`);
   await page.getByRole("link", { name: "Crear modelo", exact: true }).click();
-  await page.getByRole("button", { name: "Crear draft", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Crear borrador", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Agregar Batería", exact: true })
     .click();
@@ -1552,15 +1566,16 @@ test("React structured draft editor saves multi-asset edits, recovers from one f
     await route.continue();
   });
 
+  await page.getByRole("button", { name: "Nuevo proyecto" }).click();
   await page.getByLabel("Nombre del proyecto").fill(projectName);
   await page
-    .getByLabel("Descripcion del proyecto")
+    .getByLabel("Descripción del proyecto")
     .fill("Browser draft acceptance");
   await page.getByRole("button", { name: "Crear proyecto" }).click();
   await page.getByRole("link", { name: projectName }).click();
   await page.getByLabel("Nombre del escenario").fill(scenarioName);
   await page
-    .getByLabel("Descripcion del escenario")
+    .getByLabel("Descripción del escenario")
     .fill("Structured editor branch");
   await page.getByRole("button", { name: "Crear escenario" }).click();
 
@@ -1568,7 +1583,7 @@ test("React structured draft editor saves multi-asset edits, recovers from one f
   await expect(
     page.getByRole("heading", { name: "Modelo en edición" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Crear draft" }).click();
+  await page.getByRole("button", { name: "Crear borrador" }).click();
   await expect(page.getByText("Guardado", { exact: true })).toBeVisible();
 
   await page.getByLabel("Nombre del caso").fill("PMGD verano");
@@ -1641,7 +1656,7 @@ test("React structured draft editor saves multi-asset edits, recovers from one f
     draftUrl.replace(/\/draft$/, "/hydraulic-diagram"),
   );
   await expect(
-    page.getByRole("heading", { name: "Diagrama hidraulico" }),
+    page.getByRole("heading", { name: "Diagrama hidráulico" }),
   ).toBeVisible();
 });
 
@@ -1653,20 +1668,21 @@ test("React draft editor uploads, maps, edits, and validates time-series sources
   const projectName = `Time-series PMGD ${suffix}`;
   const scenarioName = `Source workflow ${suffix}`;
 
+  await page.getByRole("button", { name: "Nuevo proyecto" }).click();
   await page.getByLabel("Nombre del proyecto").fill(projectName);
   await page
-    .getByLabel("Descripcion del proyecto")
+    .getByLabel("Descripción del proyecto")
     .fill("Browser time-series acceptance");
   await page.getByRole("button", { name: "Crear proyecto" }).click();
   await page.getByRole("link", { name: projectName }).click();
   await page.getByLabel("Nombre del escenario").fill(scenarioName);
   await page
-    .getByLabel("Descripcion del escenario")
+    .getByLabel("Descripción del escenario")
     .fill("Upload and mapping branch");
   await page.getByRole("button", { name: "Crear escenario" }).click();
 
   await page.getByRole("link", { name: "Modelo", exact: true }).click();
-  await page.getByRole("button", { name: "Crear draft" }).click();
+  await page.getByRole("button", { name: "Crear borrador" }).click();
   await expect(page.getByText("Guardado", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Agregar Demanda" }).click();
   await page.getByRole("button", { name: "Agregar Renovable" }).click();
@@ -1742,20 +1758,21 @@ test("React case validation and versioning covers generated and expert paths", a
   );
   const sampleCase = readFileSync(sampleCasePath, "utf-8");
 
+  await page.getByRole("button", { name: "Nuevo proyecto" }).click();
   await page.getByLabel("Nombre del proyecto").fill(projectName);
   await page
-    .getByLabel("Descripcion del proyecto")
+    .getByLabel("Descripción del proyecto")
     .fill("Browser validation acceptance");
   await page.getByRole("button", { name: "Crear proyecto" }).click();
   await page.getByRole("link", { name: projectName }).click();
   await page.getByLabel("Nombre del escenario").fill(scenarioName);
   await page
-    .getByLabel("Descripcion del escenario")
+    .getByLabel("Descripción del escenario")
     .fill("Generate validate promote branch");
   await page.getByRole("button", { name: "Crear escenario" }).click();
 
   await page.getByRole("link", { name: "Modelo", exact: true }).click();
-  await page.getByRole("button", { name: "Crear draft" }).click();
+  await page.getByRole("button", { name: "Crear borrador" }).click();
   await expect(page.getByText("Guardado", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Agregar Batería" }).click();
   await page.getByRole("button", { name: "Agregar Demanda" }).click();
@@ -1796,9 +1813,9 @@ test("React case validation and versioning covers generated and expert paths", a
     timeout: 30_000,
   });
   await page.getByRole("button", { name: "Promover version" }).click();
-  await expect(page.locator("a", { hasText: "Version 1" })).toBeVisible();
-  await page.locator("a", { hasText: "Version 1" }).click();
-  await page.getByText("Ver snapshot tecnico").click();
+  await expect(page.locator("a", { hasText: "Versión 1" })).toBeVisible();
+  await page.locator("a", { hasText: "Versión 1" }).click();
+  await page.getByText("Ver instantánea técnica").click();
   await expect(
     page
       .locator("pre.json-panel")
@@ -1823,7 +1840,7 @@ test("React case validation and versioning covers generated and expert paths", a
   await expect(page.getByRole("alert")).toContainText("Malformed JSON");
   await page.locator("#system_case_json").fill(sampleCase);
   await page.getByRole("button", { name: "Crear version" }).click();
-  await expect(page.locator("a", { hasText: "Version 2" })).toBeVisible();
+  await expect(page.locator("a", { hasText: "Versión 2" })).toBeVisible();
 
   await page.getByLabel("Subir system_case JSON").setInputFiles(sampleCasePath);
   const uploadResponse = page.waitForResponse(
@@ -1865,7 +1882,7 @@ test("React case validation and versioning covers generated and expert paths", a
   await page
     .getByRole("button", { name: "Confirmar eliminar version 2" })
     .click();
-  await expect(page.locator("a", { hasText: "Version 2" })).toHaveCount(0);
+  await expect(page.locator("a", { hasText: "Versión 2" })).toHaveCount(0);
 });
 
 test("React manual run lifecycle launches, polls success, and exposes failure logs", async ({
@@ -1920,7 +1937,7 @@ test("React manual run lifecycle launches, polls success, and exposes failure lo
         .endsWith(`/api/scenario-versions/${successVersion.id}/runs`) &&
       response.request().method() === "POST",
   );
-  await page.getByRole("button", { name: "Lanzar run" }).click();
+  await page.getByRole("button", { name: "Iniciar ejecución" }).click();
   const successRun = (await (await successLaunch).json()) as {
     id: number;
     scenario_version_id: number;
@@ -1994,7 +2011,7 @@ test("React manual run lifecycle launches, polls success, and exposes failure lo
         .endsWith(`/api/scenario-versions/${failureVersion.id}/runs`) &&
       response.request().method() === "POST",
   );
-  await page.getByRole("button", { name: "Lanzar run" }).click();
+  await page.getByRole("button", { name: "Iniciar ejecución" }).click();
   const failureRun = (await (await failureLaunch).json()) as {
     id: number;
     scenario_version_id: number;
@@ -2464,7 +2481,7 @@ test("UX-007 preserves report configuration and explicitly publishes the chosen 
   try {
     await client.goto("/react");
     await client.getByLabel("Email").fill(`ux007-${suffix}@example.local`);
-    await client.getByLabel("Password").fill("client-pass");
+    await client.getByLabel("Contraseña").fill("client-pass");
     await client.getByRole("button", { name: "Entrar" }).click();
     await expect(client).toHaveURL(/\/react\/client$/);
     await page.goto(`/react/runs/${run.id}`);
@@ -2529,7 +2546,7 @@ test("UX-007 preserves report configuration and explicitly publishes the chosen 
     await page.getByLabel("Nombre publico").fill("Nombre pendiente");
     await page.getByRole("link", { name: "Escenarios", exact: true }).click();
     await page
-      .getByRole("navigation", { name: "Navegacion principal" })
+      .getByRole("navigation", { name: "Navegación principal" })
       .getByRole("link", { name: "Proyectos", exact: true })
       .click();
     const leaveDialog = page.getByRole("dialog", {
@@ -2938,9 +2955,9 @@ test("UX-006 reads results, audits the snapshot and compares the chosen executio
   ).toContainText("[2026-01-01T00:00:00-03:00, 2026-01-01T02:00:00-03:00)");
   await page.screenshot({ path: testInfo.outputPath("resultado-1280.png") });
   await page.getByText("Detalle técnico y auditoría", { exact: true }).click();
-  await page.getByText("Ver snapshot tecnico", { exact: true }).click();
+  await page.getByText("Ver instantánea técnica", { exact: true }).click();
   await expect(
-    page.getByRole("region", { name: "Snapshot tecnico" }),
+    page.getByRole("region", { name: "Instantánea técnica" }),
   ).toContainText('"case_name": "hybrid_system"');
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("link", { name: "summary.json", exact: true }).click();
@@ -3078,7 +3095,7 @@ test("UX-004 follows a model source through association, exact variant use and e
   expect(created.status()).toBe(201);
   await page.getByRole("button", { name: "Salir" }).click();
   await page.getByLabel("Email").fill("ux004@example.local");
-  await page.getByLabel("Password").fill("ux004-test-only");
+  await page.getByLabel("Contraseña").fill("ux004-test-only");
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page).toHaveURL(/\/react\/projects$/);
   const fixture = await (
@@ -3509,7 +3526,7 @@ test("UX-009 administers independent access, schedules and sensitive actions", a
     await expect(page.getByText(`${email} desactivado.`)).toBeFocused();
     await externalPage.reload();
     await expect(
-      externalPage.getByRole("heading", { name: "Iniciar sesion" }),
+      externalPage.getByRole("heading", { name: "Iniciar sesión" }),
     ).toBeVisible();
   } finally {
     await externalContext.close();

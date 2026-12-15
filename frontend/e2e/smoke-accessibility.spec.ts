@@ -113,7 +113,7 @@ test("representative React pages pass automated accessibility and keyboard smoke
   // Auth page: representative unauthenticated entry.
   await page.goto("/react");
   await expect(
-    page.getByRole("heading", { name: /Crear admin|Iniciar sesion/ }),
+    page.getByRole("heading", { name: /Crear admin|Iniciar sesión/ }),
   ).toBeVisible();
   await expectNoSeriousAccessibilityViolations(page, "auth");
   await expectKeyboardReachesInteractiveControls(page, "auth");
@@ -243,10 +243,10 @@ test("representative React pages pass automated accessibility and keyboard smoke
   // Client page: switch to the external identity with portal_view.
   await page.getByRole("button", { name: "Salir" }).click();
   await expect(
-    page.getByRole("heading", { name: "Iniciar sesion" }),
+    page.getByRole("heading", { name: "Iniciar sesión" }),
   ).toBeVisible();
   await page.getByLabel("Email").fill(clientEmail);
-  await page.getByLabel("Password").fill("client-pass");
+  await page.getByLabel("Contraseña").fill("client-pass");
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page).toHaveURL(/\/react\/client$/);
   await page.goto(

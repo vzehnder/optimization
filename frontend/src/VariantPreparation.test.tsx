@@ -325,7 +325,7 @@ describe("variant preparation", () => {
       );
       render(<App />);
       const requirements = await screen.findByRole("list", {
-        name: "Senales requeridas",
+        name: "Señales requeridas",
       });
       expect(
         within(requirements).getByText("Precio de compra a la red"),
@@ -1045,7 +1045,7 @@ describe("variant preparation", () => {
     expect(journey.getAttribute("href")).toContain(
       "scenario_id=10&variant_id=3&return_to=",
     );
-    const need = screen.getByRole("list", { name: "Senales requeridas" });
+    const need = screen.getByRole("list", { name: "Señales requeridas" });
     expect(need).toHaveTextContent("Precio de compra a la red");
     expect(need).toHaveTextContent("Precio enero · revisión 7");
     expect(need).toHaveTextContent("Revisión fijada");

@@ -11,6 +11,7 @@ import {
   Suspense,
   lazy,
   useEffect,
+  useLayoutEffect,
   useState,
 } from "react";
 import {
@@ -18,7 +19,6 @@ import {
   RouterProvider,
   Link,
   Navigate,
-  NavLink,
   Outlet,
   Route,
   Routes,
@@ -54,7 +54,10 @@ import {
   ConsoleShellView,
   OperatorConsoleEditorView,
 } from "./OperatorConsole";
+import { AnalystShell, ThemeButton } from "./WorkspaceShell";
+import { useDarkMode } from "./appearance";
 import "./styles.css";
+import "./workspaceShell.css";
 
 const ComponentRulesView = lazy(() =>
   import("./ComponentRules").then((module) => ({
@@ -100,7 +103,7 @@ function isExternalIdentity(user: CurrentUser): boolean {
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
-  return "No se pudo completar la accion.";
+  return "No se pudo completar la acción.";
 }
 
 function useAcceptAuthSession() {
@@ -121,7 +124,18 @@ function useAcceptAuthSession() {
 function AuthFrame({ children }: { children: ReactNode }) {
   return (
     <main className="auth-main">
-      <section className="auth-panel">{children}</section>
+      <section className="auth-panel">
+        <div className="auth-brand">
+          <span className="brand">
+            <span className="brand-mark" aria-hidden="true">
+              Z
+            </span>
+            EnergyDispatch
+          </span>
+          <ThemeButton />
+        </div>
+        {children}
+      </section>
     </main>
   );
 }
@@ -166,7 +180,7 @@ function BootstrapView() {
           type="text"
           autoComplete="name"
         />
-        <label htmlFor="bootstrap-password">Password</label>
+        <label htmlFor="bootstrap-password">Contraseña</label>
         <input
           id="bootstrap-password"
           name="password"
@@ -205,7 +219,7 @@ function LoginView() {
 
   return (
     <AuthFrame>
-      <h1>Iniciar sesion</h1>
+      <h1>Iniciar sesión</h1>
       {error ? <p role="alert">{error}</p> : null}
       <form className="auth-form" onSubmit={submit}>
         <label htmlFor="login-email">Email</label>
@@ -216,7 +230,7 @@ function LoginView() {
           autoComplete="username"
           required
         />
-        <label htmlFor="login-password">Password</label>
+        <label htmlFor="login-password">Contraseña</label>
         <input
           id="login-password"
           name="password"
@@ -225,7 +239,7 @@ function LoginView() {
           required
         />
         <button type="submit" disabled={mutation.isPending}>
-          Entrar
+          {mutation.isPending ? "Iniciando sesión…" : "Entrar"}
         </button>
       </form>
     </AuthFrame>
@@ -279,7 +293,14 @@ function IdentityStrip({ user }: { user: CurrentUser }) {
   return (
     <div className="identity">
       <strong>{user.display_name || user.email}</strong>
-      <span className="role-badge">{user.role}</span>
+      <span className="role-badge">
+        {user.role === "admin"
+          ? "Administrador"
+          : user.role === "analyst"
+            ? "Analista"
+            : "Externo"}
+      </span>
+      <ThemeButton />
       <LogoutButton />
     </div>
   );
@@ -313,34 +334,14 @@ function AnalystRoot({ user, landingPath, canonicalCatalogRead }: RootProps) {
     return <DeniedRoot user={user} landingPath={landingPath} />;
 
   return (
-    <div className="app-frame">
-      <header className="topbar">
-        <Link className="brand" to="/">
-          <span className="brand-mark" aria-hidden="true">
-            Z
-          </span>
-          <span>EnergyDispatch</span>
-        </Link>
-        <IdentityStrip user={user} />
-      </header>
-      <nav className="primary-nav" aria-label="Navegacion principal">
-        <NavLink to="/projects">Proyectos</NavLink>
-        {canonicalCatalogRead ? (
-          <NavLink to="/time-series/catalog">Catálogo de series</NavLink>
-        ) : null}
-        {user.role === "admin" ? (
-          <NavLink to="/admin/users">Administración</NavLink>
-        ) : null}
-        <details className="workspace-utilities">
-          <summary>Utilidades</summary>
-          <Link to="/system">Estado del sistema</Link>
-        </details>
-      </nav>
-      <main id="main-content">
-        <AnalystRouteFocus />
-        <Outlet />
-      </main>
-    </div>
+    <AnalystShell
+      identity={<IdentityStrip user={user} />}
+      admin={user.role === "admin"}
+      catalog={canonicalCatalogRead}
+    >
+      <AnalystRouteFocus />
+      <Outlet />
+    </AnalystShell>
   );
 }
 
@@ -593,13 +594,13 @@ function Shell() {
   });
 
   if (identity.isPending) {
-    return <p role="status">Cargando sesion</p>;
+    return <p role="status">Cargando sesión</p>;
   }
 
   if (identity.isError) {
     return (
       <div role="alert">
-        <p>No se pudo cargar la sesion.</p>
+        <p>No se pudo cargar la sesión.</p>
         <button type="button" onClick={() => void identity.refetch()}>
           Reintentar
         </button>
@@ -625,6 +626,13 @@ function Shell() {
 }
 
 export function App() {
+  const dark = useDarkMode();
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    return () => {
+      delete document.documentElement.dataset.theme;
+    };
+  }, [dark]);
   const [router, setRouter] = useState<ReturnType<
     typeof createBrowserRouter
   > | null>(null);

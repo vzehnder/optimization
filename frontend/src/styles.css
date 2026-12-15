@@ -182,7 +182,7 @@ a {
 .primary-nav a:hover,
 .primary-nav a[aria-current="page"],
 .primary-nav a:focus-visible {
-  color: var(--theme-deep);
+  color: var(--theme-ink);
   background: var(--theme-hover);
   outline: none;
 }
@@ -297,7 +297,7 @@ button:hover,
 button:focus-visible,
 .scenario-continuation .button-link:hover,
 .scenario-continuation .button-link:focus-visible {
-  background: var(--theme-accent);
+  background: var(--theme-button);
   outline: 3px solid var(--theme-focus);
   outline-offset: 2px;
 }
@@ -575,7 +575,7 @@ button:focus-visible,
   padding: 0.75rem 0.9rem;
   border-left: 4px solid #c2410c;
   border-radius: 8px;
-  background: #fff7ed;
+  background: var(--theme-warning-bg);
   box-shadow: none;
 }
 
@@ -596,7 +596,7 @@ button:focus-visible,
 
 .resource-list a,
 .button-link {
-  color: var(--theme-deep);
+  color: var(--theme-ink);
   font-weight: 750;
 }
 
@@ -658,7 +658,7 @@ button:focus-visible,
   border: 1px solid transparent;
   border-radius: 6px;
   text-align: left;
-  color: #7c2d12;
+  color: var(--theme-warning);
   background: transparent;
 }
 
@@ -686,7 +686,7 @@ button:focus-visible,
 }
 
 .breadcrumbs a {
-  color: var(--theme-deep);
+  color: var(--theme-ink);
   font-weight: 700;
   text-decoration: none;
 }
@@ -707,7 +707,7 @@ button:focus-visible,
   padding: 0.75rem 0.9rem;
   border-left: 4px solid #c2410c;
   border-radius: 8px;
-  background: #fff7ed;
+  background: var(--theme-warning-bg);
   box-shadow: none;
 }
 
@@ -825,7 +825,7 @@ button:focus-visible,
 
 .hydraulic-connection-handle:hover::after,
 .hydraulic-connection-handle:active::after {
-  background: #ffedd5;
+  background: var(--theme-warning-bg);
 }
 
 .hydraulic-connection-handle:hover,
@@ -878,17 +878,17 @@ button:focus-visible,
 
 .hydraulic-canvas-node-reservoir {
   border-color: #34d399;
-  background: #ecfdf5;
+  background: var(--theme-success-bg);
 }
 
 .hydraulic-canvas-node-junction {
   border-color: #f59e0b;
-  background: #fff7ed;
+  background: var(--theme-warning-bg);
 }
 
 .hydraulic-canvas-node-plant {
   border-color: #60a5fa;
-  background: #eff6ff;
+  background: var(--theme-hover);
 }
 
 .hydraulic-canvas-node strong,
@@ -1074,7 +1074,7 @@ button:focus-visible,
 
 .draft-component-list button[aria-pressed="true"] {
   border-color: var(--theme-accent);
-  color: var(--theme-deep);
+  color: var(--theme-ink);
   background: var(--theme-selection);
 }
 
@@ -1180,7 +1180,7 @@ button:focus-visible,
 }
 
 .field-error {
-  color: #9a3412;
+  color: var(--theme-warning);
   font-size: 0.85rem;
   font-weight: 700;
 }
@@ -1189,8 +1189,8 @@ button:focus-visible,
   padding: 0.85rem;
   border-left: 4px solid #c2410c;
   border-radius: 8px;
-  color: #7c2d12;
-  background: #fff7ed;
+  color: var(--theme-warning);
+  background: var(--theme-warning-bg);
 }
 
 .asset-settings {
@@ -1228,14 +1228,14 @@ button:focus-visible,
 
 .secondary-action:hover,
 .secondary-action:focus-visible {
-  color: var(--theme-deep);
+  color: var(--theme-ink);
   background: var(--theme-hover);
 }
 
 .danger-button {
   justify-self: start;
-  color: #7c2d12;
-  background: #fed7aa;
+  color: var(--theme-warning);
+  background: var(--theme-warning-bg);
 }
 
 .danger-button:hover,
@@ -1248,7 +1248,7 @@ button:focus-visible,
   justify-self: start;
   border: 1px solid var(--theme-deep);
   color: var(--theme-on-accent);
-  background: var(--theme-accent);
+  background: var(--theme-button);
   font-weight: 750;
 }
 
@@ -1273,15 +1273,15 @@ button:focus-visible,
   align-items: center;
   gap: 0.6rem;
   padding: 0.75rem;
-  border: 1px solid #fed7aa;
+  border: 1px solid var(--theme-warning-bg);
   border-radius: 8px;
-  background: #fff7ed;
+  background: var(--theme-warning-bg);
 }
 
 .remove-confirmation p {
   flex-basis: 100%;
   margin: 0;
-  color: #7c2d12;
+  color: var(--theme-warning);
   font-weight: 800;
 }
 
@@ -1291,8 +1291,8 @@ button:focus-visible,
   padding: 0.75rem 0.9rem;
   border-left: 4px solid #c2410c;
   border-radius: 8px;
-  color: #7c2d12;
-  background: #fff7ed;
+  color: var(--theme-warning);
+  background: var(--theme-warning-bg);
   box-shadow: none;
 }
 
@@ -1453,7 +1453,7 @@ button:focus-visible,
 }
 
 .portal-kpi[data-emphasis="strong"] .portal-kpi-value {
-  color: var(--theme-deep);
+  color: var(--theme-ink);
   font-size: 1.6rem;
 }
 
@@ -1484,7 +1484,7 @@ button:focus-visible,
 
 .portal-config-form [aria-expanded="false"] {
   background: var(--theme-table-heading);
-  color: var(--theme-deep);
+  color: var(--theme-ink);
 }
 
 .report-steps {
@@ -1571,7 +1571,7 @@ button:focus-visible,
 }
 
 .source-ok {
-  color: #065f46;
+  color: var(--theme-success);
   font-weight: 800;
 }
 
@@ -1619,14 +1619,14 @@ button:focus-visible,
 
 .value-row-filled th,
 .value-row-filled td {
-  background: #fff6e0;
+  background: var(--theme-warning-bg);
 }
 
 .value-row-filled-badge {
   margin-left: 0.4rem;
   font-size: 0.78rem;
   font-weight: 700;
-  color: #926c00;
+  color: var(--theme-warning);
 }
 
 .source-validation p {
@@ -1647,7 +1647,7 @@ button:focus-visible,
 
 .validation-stale {
   margin: 0;
-  color: #9a3412;
+  color: var(--theme-warning);
   font-weight: 800;
 }
 
@@ -1668,18 +1668,18 @@ button:focus-visible,
 }
 
 .hierarchy-stale-badge-topology {
-  color: #9a3412;
-  background: #ffedd5;
+  color: var(--theme-warning);
+  background: var(--theme-warning-bg);
 }
 
 .hierarchy-stale-badge-parameters {
-  color: #6d28d9;
-  background: #ede9fe;
+  color: var(--theme-accent);
+  background: var(--theme-hover);
 }
 
 .hierarchy-stale-badge-derived {
-  color: #9a3412;
-  background: #ffedd5;
+  color: var(--theme-warning);
+  background: var(--theme-warning-bg);
 }
 
 .json-panel {
@@ -1712,8 +1712,8 @@ button:focus-visible,
 
 .result-alert {
   border-left: 4px solid #c2410c;
-  color: #7c2d12;
-  background: #fff7ed;
+  color: var(--theme-warning);
+  background: var(--theme-warning-bg);
 }
 
 .result-alert p {
@@ -1979,7 +1979,7 @@ button:focus-visible,
 }
 
 .console-experience .secondary-button {
-  color: var(--theme-deep);
+  color: var(--theme-ink);
 }
 
 .console-experience button:disabled {
@@ -2099,7 +2099,7 @@ button:focus-visible,
 .internal-test-strip {
   margin: 0;
   padding: 0.5rem 1rem;
-  background: #fff6e0;
+  background: var(--theme-warning-bg);
   border-bottom: 1px solid #e0c98a;
   font-size: 0.9rem;
 }
@@ -2136,7 +2136,7 @@ button:focus-visible,
   padding: 0.75rem;
   border: 1px solid #d6a948;
   border-radius: 0.4rem;
-  background: #fff8e6;
+  background: var(--theme-warning-bg);
 }
 
 .console-comparison-grid {
@@ -2160,7 +2160,7 @@ button:focus-visible,
 
 .catalog-surface .secondary-button,
 .journey-surface .secondary-button {
-  color: var(--theme-deep);
+  color: var(--theme-ink);
 }
 
 .catalog-filters {
@@ -2285,12 +2285,12 @@ button:focus-visible,
 }
 
 .object-summary-local {
-  color: #245f48;
+  color: var(--theme-success);
 }
 
 .object-summary-stale,
 .object-summary-blocked {
-  color: #922b21;
+  color: var(--theme-error);
 }
 
 .object-summary-usages {
@@ -2442,7 +2442,7 @@ button:focus-visible,
 
 .journey-denied {
   display: block;
-  color: #922b21;
+  color: var(--theme-error);
 }
 
 .journey-denial {
@@ -2465,7 +2465,7 @@ button:focus-visible,
 
 .journey-committed {
   font-weight: 600;
-  color: #245f48;
+  color: var(--theme-success);
 }
 
 .catalog-journey-handoff {
@@ -2714,7 +2714,7 @@ button:focus-visible,
 
 .import-steps [aria-current="step"] {
   font-weight: 700;
-  color: var(--theme-deep);
+  color: var(--theme-ink);
 }
 .rule-form {
   display: grid;

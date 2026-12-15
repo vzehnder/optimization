@@ -96,7 +96,7 @@ for (const zoom of [1, 1.5]) {
     const before = (await saved.json()).diagram;
     await page.goto(`/react/scenarios/${scenario.id}/hydraulic-diagram`);
     const canvas = page.getByRole("group", {
-      name: "Editor visual de diagrama hidraulico",
+      name: "Editor visual de diagrama hidráulico",
     });
     await expect(canvas).toBeVisible();
     if (zoom > 1) {

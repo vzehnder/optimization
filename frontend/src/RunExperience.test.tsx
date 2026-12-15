@@ -186,6 +186,25 @@ describe("results experience", () => {
     ).toBeVisible();
     expect(await screen.findByText("Solución óptima")).toBeVisible();
   });
+  it("names a missing result file in Spanish and keeps the retry action", async () => {
+    window.history.replaceState({}, "", "/react/runs/99");
+    serveResults((path) =>
+      path === "/api/runs/99/results"
+        ? Response.json(
+            { detail: "summary.json artifact is not registered" },
+            { status: 404 },
+          )
+        : undefined,
+    );
+    render(<App />);
+    expect(
+      await screen.findByText(/no tiene registrado el archivo summary\.json/),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Reintentar resultados" }),
+    ).toBeVisible();
+  });
+
   it("keeps comparison and artifact access when a successful execution has no result sections", async () => {
     window.history.replaceState({}, "", "/react/runs/99");
     serveResults((path) =>
@@ -736,6 +755,8 @@ describe("results experience", () => {
       name: "Contexto de la ejecución",
     });
     expect(await within(context).findByText("Base de invierno")).toBeVisible();
+    expect(context).toHaveTextContent("fin exclusivo");
+    await user.click(within(context).getByText("Intervalo original"));
     expect(
       within(context).getByText(`[${period.start}, ${period.end})`),
     ).toBeVisible();
@@ -748,7 +769,9 @@ describe("results experience", () => {
     await user.click(
       screen.getByText("Detalle técnico y auditoría", { exact: true }),
     );
-    await user.click(screen.getByText("Ver snapshot tecnico", { exact: true }));
+    await user.click(
+      screen.getByText("Ver instantánea técnica", { exact: true }),
+    );
     expect(await screen.findByText(/Snapshot de invierno/)).toBeVisible();
     expect(screen.getByRole("link", { name: "summary.json" })).toHaveAttribute(
       "href",

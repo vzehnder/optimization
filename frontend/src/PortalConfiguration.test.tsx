@@ -154,7 +154,7 @@ describe("portal configuration workspace", () => {
     await user.click(screen.getByRole("link", { name: "Escenarios" }));
     await user.click(
       within(
-        screen.getByRole("navigation", { name: "Navegacion principal" }),
+        screen.getByRole("navigation", { name: "Navegación principal" }),
       ).getByRole("link", { name: "Proyectos" }),
     );
     const dialog = await screen.findByRole("dialog", {
@@ -216,7 +216,7 @@ describe("portal configuration workspace", () => {
     );
     await user.click(
       within(
-        screen.getByRole("navigation", { name: "Navegacion principal" }),
+        screen.getByRole("navigation", { name: "Navegación principal" }),
       ).getByRole("link", { name: "Proyectos" }),
     );
     const dialog = await screen.findByRole("dialog", {

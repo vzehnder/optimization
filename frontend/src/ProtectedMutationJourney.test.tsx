@@ -504,9 +504,9 @@ it("UX-004 explains a refused candidate query and retries without losing the nee
   expect(
     await screen.findByRole("radio", { name: "Elegir Precio de energia" }),
   ).toBeEnabled();
-  expect(screen.getByRole("complementary")).toHaveTextContent(
-    "Precio de compra a la red",
-  );
+  expect(
+    screen.getByRole("complementary", { name: "Contexto del recorrido" }),
+  ).toHaveTextContent("Precio de compra a la red");
 });
 
 it("UX-004 searches and pages candidates on the server before choosing a source", async () => {

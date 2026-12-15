@@ -291,7 +291,7 @@ describe("application shell", () => {
 
     await user.click(
       within(
-        screen.getByRole("navigation", { name: "Navegacion principal" }),
+        screen.getByRole("navigation", { name: "Navegación principal" }),
       ).getByRole("link", { name: "Proyectos" }),
     );
     expect(
@@ -409,9 +409,11 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Version 3" }),
+      await screen.findByRole("heading", { name: "Versión 3" }),
     ).toBeVisible();
-    const launchButton = screen.getByRole("button", { name: "Lanzar run" });
+    const launchButton = screen.getByRole("button", {
+      name: "Iniciar ejecución",
+    });
     await user.click(launchButton);
     await waitFor(() => expect(launchButton).toBeDisabled());
     await user.click(launchButton);
@@ -428,7 +430,7 @@ describe("application shell", () => {
     ).toBeVisible();
     expect(window.location.pathname).toBe("/react/runs/99");
     expect(screen.getByText("En cola")).toBeVisible();
-    expect(screen.getAllByText("Version 3").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Versión 3").length).toBeGreaterThan(0);
     await userEvent.click(screen.getByText("Detalle técnico y auditoría"));
     expect(screen.getByText("Creado")).toBeVisible();
     expect(screen.getByText("2026-06-23T12:15:00Z")).toBeVisible();
@@ -520,7 +522,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Version 3" }),
+      await screen.findByRole("heading", { name: "Versión 3" }),
     ).toBeVisible();
     expect(screen.getByText("Nombre del caso")).toBeVisible();
     expect(screen.queryByText("Case")).not.toBeInTheDocument();
@@ -842,7 +844,7 @@ describe("application shell", () => {
     expect(
       await screen.findByRole("heading", { name: "Modelo en edición" }),
     ).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Crear draft" }));
+    await user.click(screen.getByRole("button", { name: "Crear borrador" }));
     expect(await screen.findByText("Guardado")).toBeVisible();
 
     await user.clear(screen.getByLabelText("Nombre del caso"));
@@ -1145,7 +1147,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByText("Aun no hay una serie de precio vinculada."),
+      await screen.findByText("Aún no hay una serie de precio vinculada."),
     ).toBeVisible();
     expect(
       screen.getByText("price_usd_per_mwh (grid_1): falta vincular"),
@@ -1324,6 +1326,7 @@ describe("application shell", () => {
       name: "Contexto de la ejecución",
     });
     expect(await within(context).findByText("Stress prices")).toBeVisible();
+    await userEvent.click(within(context).getByText("Intervalo original"));
     expect(
       within(context).getByText(/2026-01-01T00:00:00-03:00/),
     ).toBeVisible();
@@ -1361,10 +1364,10 @@ describe("application shell", () => {
       await screen.findByRole("heading", { name: "Ejecución 99" }),
     ).toBeVisible();
     await user.click(screen.getByText("Detalle técnico y auditoría"));
-    await screen.findByText("Ver snapshot tecnico");
+    await screen.findByText("Ver instantánea técnica");
     expect(screen.queryByText(/HiGHS-TS3-007-MARKER/)).not.toBeInTheDocument();
 
-    await user.click(screen.getByText("Ver snapshot tecnico"));
+    await user.click(screen.getByText("Ver instantánea técnica"));
 
     expect(await screen.findByText(/HiGHS-TS3-007-MARKER/)).toBeVisible();
   });
@@ -2993,7 +2996,7 @@ describe("application shell", () => {
       await screen.findByRole("heading", { name: "Modelo en edición" }),
     ).toBeVisible();
     if (createDraft) {
-      await user.click(screen.getByRole("button", { name: "Crear draft" }));
+      await user.click(screen.getByRole("button", { name: "Crear borrador" }));
       expect(await screen.findByText("Guardado")).toBeVisible();
     }
     expect(
@@ -3012,7 +3015,7 @@ describe("application shell", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     expect(draftWrites).toBe(0);
     expect(diagramWrites).toBe(1);
@@ -3207,7 +3210,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     expect(screen.getByText("Estado: saved")).toBeVisible();
 
@@ -3418,7 +3421,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Agregar union" }));
@@ -3681,7 +3684,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Agregar embalse" }));
     await user.click(screen.getByRole("button", { name: "Agregar union" }));
@@ -3901,7 +3904,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Agregar embalse" }));
     await user.click(screen.getByRole("button", { name: "Agregar central" }));
@@ -4061,7 +4064,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Agregar embalse" }));
     await user.click(screen.getByRole("button", { name: "Agregar embalse" }));
@@ -4227,7 +4230,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     // Nothing is selected yet: the panel prompts for a selection.
     expect(
@@ -4372,7 +4375,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Agregar embalse" }));
     await user.click(screen.getByRole("button", { name: "Agregar union" }));
@@ -4532,7 +4535,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Agregar embalse" }));
     await user.click(screen.getByRole("button", { name: "Agregar union" }));
@@ -4691,7 +4694,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Agregar embalse" }));
     await user.click(screen.getByRole("button", { name: "Agregar central" }));
@@ -4851,7 +4854,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Agregar embalse" }));
     await user.click(screen.getByRole("button", { name: "Agregar union" }));
@@ -5009,7 +5012,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Agregar embalse" }));
     await user.click(screen.getByRole("button", { name: "Agregar union" }));
@@ -5275,7 +5278,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Agregar embalse" }));
     selectDiagramNode("reservoir_1");
@@ -5358,7 +5361,7 @@ describe("application shell", () => {
 
     // The saved version is now selectable as an existing curve version.
     selectDiagramNode("reservoir_1");
-    expect(screen.getByLabelText("Version de curva reservoir_1")).toHaveValue(
+    expect(screen.getByLabelText("Versión de curva reservoir_1")).toHaveValue(
       "900",
     );
 
@@ -5683,7 +5686,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Agregar union" }));
     await user.click(screen.getByRole("button", { name: "Agregar union" }));
@@ -5776,7 +5779,7 @@ describe("application shell", () => {
     await user.click(
       screen.getByRole("checkbox", { name: "Usar curva lineal por partes" }),
     );
-    expect(screen.getByLabelText("Version de curva unit_1")).toHaveValue("910");
+    expect(screen.getByLabelText("Versión de curva unit_1")).toHaveValue("910");
     await user.click(screen.getByRole("button", { name: "Guardar diagrama" }));
     expect(await screen.findByText("Estado: saved")).toBeVisible();
 
@@ -6832,7 +6835,7 @@ describe("application shell", () => {
     expect(
       await screen.findByRole("heading", { name: "Base case" }),
     ).toBeVisible();
-    expect(await screen.findByText("Version 1")).toBeVisible();
+    expect(await screen.findByText("Versión 1")).toBeVisible();
     expect(screen.getByText(/Summer case/)).toBeVisible();
   });
 
@@ -7177,14 +7180,14 @@ describe("application shell", () => {
     await user.click(screen.getByLabelText("system_case JSON"));
     await user.paste(JSON.stringify(validCase));
     await user.click(screen.getByRole("button", { name: "Crear version" }));
-    expect(await screen.findByText("Version 1")).toBeVisible();
-    await user.click(screen.getByRole("link", { name: "Version 1" }));
+    expect(await screen.findByText("Versión 1")).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "Versión 1" }));
     expect(
-      await screen.findByRole("heading", { name: "Version 1" }),
+      await screen.findByRole("heading", { name: "Versión 1" }),
     ).toBeVisible();
     expect(screen.getAllByText("expert_case").length).toBeGreaterThan(0);
     expect(screen.queryByText(/"time_series"/)).not.toBeInTheDocument();
-    await user.click(screen.getByText("Ver snapshot tecnico"));
+    await user.click(screen.getByText("Ver instantánea técnica"));
     expect(await screen.findByText(/"time_series"/)).toBeVisible();
 
     await user.click(screen.getByRole("link", { name: "Base case" }));
@@ -7200,7 +7203,7 @@ describe("application shell", () => {
       ),
     );
     await user.click(screen.getByRole("button", { name: "Subir version" }));
-    expect(await screen.findByText("Version 2")).toBeVisible();
+    expect(await screen.findByText("Versión 2")).toBeVisible();
 
     await user.click(
       screen.getByRole("button", { name: "Eliminar version 2" }),
@@ -7211,7 +7214,7 @@ describe("application shell", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "referenced by runs",
     );
-    expect(screen.getByText("Version 2")).toBeVisible();
+    expect(screen.getByText("Versión 2")).toBeVisible();
 
     await user.click(
       screen.getByRole("button", { name: "Eliminar version 1" }),
@@ -7220,7 +7223,7 @@ describe("application shell", () => {
       screen.getByRole("button", { name: "Confirmar eliminar version 1" }),
     );
     await waitFor(() => {
-      expect(screen.queryByText("Version 1")).not.toBeInTheDocument();
+      expect(screen.queryByText("Versión 1")).not.toBeInTheDocument();
     });
   });
 
@@ -7320,20 +7323,20 @@ describe("application shell", () => {
 
     render(<App />);
 
-    expect(await screen.findByText("Version 1")).toBeVisible();
-    await user.click(screen.getByRole("link", { name: "Version 1" }));
+    expect(await screen.findByText("Versión 1")).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "Versión 1" }));
     expect(
-      await screen.findByRole("heading", { name: "Version 1" }),
+      await screen.findByRole("heading", { name: "Versión 1" }),
     ).toBeVisible();
-    expect(screen.getByText("Draft estructurado")).toBeVisible();
+    expect(screen.getByText("Borrador estructurado")).toBeVisible();
     expect(screen.getByText("aaaa1111bbbb")).toBeVisible();
     expect(screen.getByText("dddd4444eeee")).toBeVisible();
 
     await user.click(screen.getByRole("link", { name: "Base case" }));
     await screen.findByRole("heading", { name: "Base case" });
-    await user.click(screen.getByRole("link", { name: "Version 2" }));
+    await user.click(screen.getByRole("link", { name: "Versión 2" }));
     expect(
-      await screen.findByRole("heading", { name: "Version 2" }),
+      await screen.findByRole("heading", { name: "Versión 2" }),
     ).toBeVisible();
     expect(screen.getAllByText("Sin datos de procedencia").length).toBe(2);
   });
@@ -7512,10 +7515,10 @@ describe("application shell", () => {
 
     render(<App />);
 
-    expect(await screen.findByText("Run 101")).toBeVisible();
-    const defaultItem = screen.getByText("Run 101").closest("li")!;
-    const stressItem = screen.getByText("Run 102").closest("li")!;
-    const legacyItem = screen.getByText("Run 103").closest("li")!;
+    expect(await screen.findByText("Ejecución 101")).toBeVisible();
+    const defaultItem = screen.getByText("Ejecución 101").closest("li")!;
+    const stressItem = screen.getByText("Ejecución 102").closest("li")!;
+    const legacyItem = screen.getByText("Ejecución 103").closest("li")!;
     expect(within(defaultItem).getByText(/Variante: Default/)).toBeVisible();
     expect(
       within(stressItem).getByText(/Variante: Stress prices/),
@@ -7626,7 +7629,7 @@ describe("application shell", () => {
       await screen.findByRole("heading", { name: "Ejecución 99" }),
     ).toBeVisible();
     await userEvent.click(screen.getByText("Detalle técnico y auditoría"));
-    expect(await screen.findByText("Diagrama hidraulico v3")).toBeVisible();
+    expect(await screen.findByText("Diagrama hidráulico v3")).toBeVisible();
     expect(screen.getByText("1111aaaa2222")).toBeVisible();
     expect(screen.getByText("4444dddd5555")).toBeVisible();
   });
@@ -7788,7 +7791,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Diagrama hidraulico" }),
+      await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     expect(await screen.findByText("Topologia desactualizada")).toBeVisible();
     expect(
@@ -7933,12 +7936,16 @@ describe("application shell", () => {
       screen.getByText("Crea un proyecto para comenzar a modelar escenarios."),
     ).toBeVisible();
 
+    await user.click(screen.getByRole("button", { name: "Nuevo proyecto" }));
+    expect(
+      screen.getByRole("dialog", { name: "Nuevo proyecto" }),
+    ).toBeVisible();
     await user.type(
       screen.getByLabelText("Nombre del proyecto"),
       "Hybrid PMGD",
     );
     await user.type(
-      screen.getByLabelText("Descripcion del proyecto"),
+      screen.getByLabelText("Descripción del proyecto"),
       "Analyst workspace",
     );
     await user.click(screen.getByRole("button", { name: "Crear proyecto" }));
@@ -7967,7 +7974,7 @@ describe("application shell", () => {
 
     await user.type(screen.getByLabelText("Nombre del escenario"), "Base case");
     await user.type(
-      screen.getByLabelText("Descripcion del escenario"),
+      screen.getByLabelText("Descripción del escenario"),
       "Initial modeling branch",
     );
     await user.click(screen.getByRole("button", { name: "Crear escenario" }));
@@ -7982,7 +7989,7 @@ describe("application shell", () => {
     ).toBeVisible();
     await user.click(screen.getByRole("link", { name: "Ejecuciones" }));
     expect(
-      screen.getByText("Aun no hay corridas para este escenario."),
+      screen.getByText("Aún no hay corridas para este escenario."),
     ).toBeVisible();
 
     window.history.pushState({}, "", "/react/scenarios/10");
@@ -8458,7 +8465,7 @@ describe("application shell", () => {
 
     await user.click(
       within(
-        screen.getByRole("navigation", { name: "Navegacion principal" }),
+        screen.getByRole("navigation", { name: "Navegación principal" }),
       ).getByRole("link", { name: "Proyectos" }),
     );
     await user.click(await screen.findByRole("link", { name: "Hybrid PMGD" }));
@@ -8713,7 +8720,7 @@ describe("application shell", () => {
     );
     expect(screen.queryByText("Publication Drafts")).not.toBeInTheDocument();
     expect(screen.queryByText("Crear publicacion")).not.toBeInTheDocument();
-    expect(screen.queryByText("Lanzar run")).not.toBeInTheDocument();
+    expect(screen.queryByText("Iniciar ejecución")).not.toBeInTheDocument();
 
     revoked = true;
     await user.click(screen.getByRole("link", { name: "Cliente" }));
@@ -8771,7 +8778,7 @@ describe("application shell", () => {
     ).toBeVisible();
     await user.type(screen.getByLabelText("Email"), "admin@example.local");
     await user.type(screen.getByLabelText("Nombre"), "Admin User");
-    await user.type(screen.getByLabelText("Password"), "admin pass");
+    await user.type(screen.getByLabelText("Contraseña"), "admin pass");
     await user.click(screen.getByRole("button", { name: "Crear admin" }));
 
     expect(
@@ -8836,10 +8843,10 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Iniciar sesion" }),
+      await screen.findByRole("heading", { name: "Iniciar sesión" }),
     ).toBeVisible();
     await user.type(screen.getByLabelText("Email"), "ada@example.local");
-    await user.type(screen.getByLabelText("Password"), "smoke-test-password");
+    await user.type(screen.getByLabelText("Contraseña"), "smoke-test-password");
     await user.click(screen.getByRole("button", { name: "Entrar" }));
 
     expect(
@@ -8850,7 +8857,7 @@ describe("application shell", () => {
     await user.click(screen.getByRole("button", { name: "Salir" }));
 
     expect(
-      await screen.findByRole("heading", { name: "Iniciar sesion" }),
+      await screen.findByRole("heading", { name: "Iniciar sesión" }),
     ).toBeVisible();
     expect(screen.queryByText("Ada Analyst")).not.toBeInTheDocument();
     const loginHeaders = new Headers(fetchMock.mock.calls[2][1].headers);
@@ -8906,7 +8913,7 @@ describe("application shell", () => {
 
     render(<App />);
 
-    expect(screen.getByRole("status")).toHaveTextContent("Cargando sesion");
+    expect(screen.getByRole("status")).toHaveTextContent("Cargando sesión");
 
     resolveRequest(
       new Response(
@@ -8926,7 +8933,7 @@ describe("application shell", () => {
     );
 
     expect(await screen.findByText("Ada Analyst")).toBeVisible();
-    expect(screen.getByText("analyst")).toBeVisible();
+    expect(screen.getByText("Analista")).toBeVisible();
   });
 
   it("renders login when no server session exists", async () => {
@@ -8945,7 +8952,7 @@ describe("application shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Iniciar sesion" }),
+      await screen.findByRole("heading", { name: "Iniciar sesión" }),
     ).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -8972,12 +8979,12 @@ describe("application shell", () => {
     render(<App />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "No se pudo cargar la sesion",
+      "No se pudo cargar la sesión",
     );
     await user.click(screen.getByRole("button", { name: "Reintentar" }));
 
     expect(
-      await screen.findByRole("heading", { name: "Iniciar sesion" }),
+      await screen.findByRole("heading", { name: "Iniciar sesión" }),
     ).toBeVisible();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -9158,12 +9165,12 @@ describe("application shell", () => {
       await screen.findByRole("heading", { name: "Hybrid PMGD" }),
     ).toBeVisible();
     await user.click(
-      screen.getByRole("link", { name: "Ver catalogo de series de tiempo" }),
+      screen.getByRole("link", { name: "Ver catálogo de series de tiempo" }),
     );
 
     expect(
       await screen.findByRole("heading", {
-        name: "Catalogo de series de tiempo",
+        name: "Catálogo de series de tiempo",
       }),
     ).toBeVisible();
     expect(window.location.pathname).toBe("/react/projects/1/time-series-sets");
@@ -9584,12 +9591,12 @@ describe("application shell", () => {
       await screen.findByRole("heading", { name: "Hybrid PMGD" }),
     ).toBeVisible();
     await user.click(
-      screen.getByRole("link", { name: "Ver catalogo de series de tiempo" }),
+      screen.getByRole("link", { name: "Ver catálogo de series de tiempo" }),
     );
 
     expect(
       await screen.findByRole("heading", {
-        name: "Series hidraulicas (origen legacy)",
+        name: "Series hidráulicas de versiones anteriores",
       }),
     ).toBeVisible();
     expect(
@@ -9763,11 +9770,11 @@ describe("application shell", () => {
       await screen.findByRole("heading", { name: "Hybrid PMGD" }),
     ).toBeVisible();
     await user.click(
-      screen.getByRole("link", { name: "Ver catalogo de series de tiempo" }),
+      screen.getByRole("link", { name: "Ver catálogo de series de tiempo" }),
     );
     expect(
       await screen.findByRole("heading", {
-        name: "Series hidraulicas (origen legacy)",
+        name: "Series hidráulicas de versiones anteriores",
       }),
     ).toBeVisible();
     expect(screen.getByText("Ya migrado a")).toBeVisible();

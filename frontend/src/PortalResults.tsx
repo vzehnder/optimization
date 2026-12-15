@@ -1,3 +1,4 @@
+import { chartPalette, useDarkMode } from "./appearance";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
@@ -75,6 +76,7 @@ function PortalKpiList({ kpis }: { kpis: PortalKpi[] }) {
 function PortalChartView({ chart }: { chart: PortalChart }) {
   const chartRef = useRef<HTMLDivElement | null>(null);
   const [renderError, setRenderError] = useState("");
+  const dark = useDarkMode();
   const traces = useMemo<PlotlyTrace[]>(
     () =>
       chart.series.map((series) => ({
@@ -113,8 +115,7 @@ function PortalChartView({ chart }: { chart: PortalChart }) {
             margin: { l: 62, r: 24, t: 48, b: 92 },
             yaxis: { title: units.length === 1 ? units[0] : "" },
             legend: { orientation: "h", yanchor: "top", y: -0.25 },
-            paper_bgcolor: "#ffffff",
-            plot_bgcolor: "#ffffff",
+            ...chartPalette(dark),
             uirevision: chart.id,
           },
           { responsive: true, displaylogo: false },
@@ -128,7 +129,7 @@ function PortalChartView({ chart }: { chart: PortalChart }) {
       disposed = true;
       if (window.Plotly) window.Plotly.purge(element);
     };
-  }, [chart, traces]);
+  }, [chart, traces, dark]);
 
   return (
     <section className="result-chart" aria-labelledby={`${chart.id}-chart`}>
