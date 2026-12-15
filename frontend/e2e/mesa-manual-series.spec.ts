@@ -54,6 +54,7 @@ test("Una serie manual se publica como apoyo y persiste en una pestaña sin dupl
   await dialog.getByRole("button", { name: "Publicar serie de apoyo" }).click();
   expect((await response).status()).toBe(201);
   await expect(dialog).not.toBeVisible();
+  await page.getByRole("button", { name: "Organizar mesa" }).click();
   await page
     .getByRole("button", { name: "Agregar pestaña", exact: true })
     .click();

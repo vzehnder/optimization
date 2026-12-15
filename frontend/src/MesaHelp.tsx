@@ -1,3 +1,4 @@
+import { Icon } from "./WorkspaceShell";
 import { useRef } from "react";
 import { createPortal } from "react-dom";
 
@@ -11,7 +12,7 @@ export function MesaHelp() {
         type="button"
         onClick={() => dialog.current?.showModal()}
       >
-        Cómo usar la mesa
+        <Icon name="help" /> <span>Cómo usar la mesa</span>
       </button>
       {createPortal(
         <dialog
@@ -30,13 +31,13 @@ export function MesaHelp() {
           </header>
           <ol>
             <li>
-              <strong>Organiza tus vistas.</strong> Agrega pestañas y vistas,
-              elige cuántas filas y columnas tendrá cada cuadrícula y alterna
-              Gráfico/Tabla. En Configurar → Elegir espacio, marca una celda o
-              dos esquinas para ocupar un rectángulo. Las celdas de otras vistas
-              están bloqueadas. Para reducir la cuadrícula, mueve o reduce antes
-              las vistas que quedarían fuera. Guardar mesa conserva la
-              distribución.
+              <strong>Organiza tus vistas.</strong> En Organizar mesa, agrega
+              pestañas, elige cuántas filas y columnas tendrá cada cuadrícula y
+              alterna Gráfico/Tabla. En Configurar → Elegir espacio, marca una
+              celda o dos esquinas para ocupar un rectángulo. Las celdas de
+              otras vistas están bloqueadas. Para reducir la cuadrícula, mueve o
+              reduce antes las vistas que quedarían fuera. Guardar mesa conserva
+              la distribución.
             </li>
             <li>
               <strong>Elige los ejes.</strong> En Configurar, selecciona las
@@ -96,12 +97,12 @@ export function MesaHelp() {
           </ol>
           <p>
             <strong>Red hidráulica:</strong> Editar activos hidráulicos permite
-            completar embalses, centrales, curvas, unidades y conexiones.
-            Guarda el diagrama, genera el preview y promueve la versión para
-            activarla en el escenario. Puedes elegir otra versión promovida en
-            ese editor. Preparar ejecución usa la red activa para la variante.
-            Las series manuales sirven de apoyo. El hidro simple v2 participa
-            en el caso eléctrico.
+            completar embalses, centrales, curvas, unidades y conexiones. Guarda
+            el diagrama, genera el preview y promueve la versión para activarla
+            en el escenario. Puedes elegir otra versión promovida en ese editor.
+            Preparar ejecución usa la red activa para la variante. Las series
+            manuales sirven de apoyo. El hidro simple v2 participa en el caso
+            eléctrico.
           </p>
           <p>
             <strong>Teclado:</strong> Tab recorre controles; las flechas, Inicio

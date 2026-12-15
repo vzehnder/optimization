@@ -1,3 +1,4 @@
+import { Icon } from "./WorkspaceShell";
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -193,7 +194,9 @@ export function MesaExecution({
     <section className="mesa-execution" aria-label="Ejecución del caso">
       <div className="mesa-execution-summary">
         <details className="mesa-execution-form">
-          <summary>Preparar ejecución</summary>
+          <summary>
+            <Icon name="play" /> Preparar ejecución
+          </summary>
           {enabled ? (
             <form
               onSubmit={(event) => {
@@ -307,7 +310,10 @@ export function MesaExecution({
             </p>
           )}
         </details>
-        <span aria-live="polite">
+        <span
+          aria-live="polite"
+          className={run ? "mesa-live-run" : "mesa-no-run"}
+        >
           {run ? (
             <>
               <strong>Ejecución #{run.id}</strong> ·{" "}

@@ -920,6 +920,7 @@ test("cuatro vistas conservan títulos, series y modos al bloquear una reducció
   }
   await page.getByRole("button", { name: "Guardar mesa", exact: true }).click();
   await expect(page.getByText("Mesa guardada", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Organizar mesa" }).click();
   await page.getByLabel("Filas", { exact: true }).selectOption("1");
   await expect(page.getByRole("alert")).toContainText("quedaría fuera");
   await page.getByLabel("Columnas", { exact: true }).selectOption("1");
@@ -927,6 +928,7 @@ test("cuatro vistas conservan títulos, series y modos al bloquear una reducció
   await expect(page.getByText("Mesa guardada", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.locator(".mesa-panel")).toHaveCount(4);
+  await page.getByRole("button", { name: "Organizar mesa" }).click();
   await expect(page.getByLabel("Filas", { exact: true })).toHaveValue("2");
   await expect(page.getByLabel("Columnas", { exact: true })).toHaveValue("2");
   await page.getByLabel("Filas", { exact: true }).selectOption("2");
@@ -951,6 +953,7 @@ test("dos pestañas personalizadas conservan su orden y distribución usando tec
   page,
 }) => {
   await openPersonalMesa(page, "Pestañas personales");
+  await page.getByRole("button", { name: "Organizar mesa" }).click();
   await page
     .getByRole("button", { name: "Agregar pestaña", exact: true })
     .focus();
@@ -1030,6 +1033,8 @@ test("un conflicto conserva la edición local y permite cargar la mesa guardada"
   ).toBeVisible();
   const other = await context.newPage();
   await other.goto(page.url());
+  await page.getByRole("button", { name: "Organizar mesa" }).click();
+  await other.getByRole("button", { name: "Organizar mesa" }).click();
   await expect(other.getByLabel("Filas", { exact: true })).toHaveValue("2");
   await expect(other.getByLabel("Columnas", { exact: true })).toHaveValue("2");
   await page.getByLabel("Filas", { exact: true }).selectOption("1");
@@ -1377,10 +1382,10 @@ test("mesa de optimización: demanda real en gráfico, tabla y recarga", async (
   await page.keyboard.press("Enter");
   const table = page.getByRole("table", { name: "Demanda medida · MW" });
   await expect(
-    table.getByRole("cell", { name: "10", exact: true }),
+    table.getByRole("cell", { name: "10 Real · Original", exact: true }),
   ).toBeVisible();
   await expect(
-    table.getByRole("cell", { name: "12", exact: true }),
+    table.getByRole("cell", { name: "12 Real · Original", exact: true }),
   ).toBeVisible();
   await expect(
     table.getByRole("cell", { name: "2026-10-20T00:00:00-03:00", exact: true }),
@@ -1395,6 +1400,8 @@ test("mesa de optimización: demanda real en gráfico, tabla y recarga", async (
   await page.screenshot({ path: testInfo.outputPath("mesa-tabla-390.png") });
   await page.reload();
   await expect(chart).toContainText("12 MW");
+  await page.getByRole("button", { name: "Más opciones" }).click();
+  await page.getByText("Detalles del caso", { exact: true }).click();
   await expect(
     page.getByText(
       `Caso #${fixture.case.id} · Variante Demanda alternativa · bess_system_dispatch.v2`,

@@ -124,9 +124,6 @@ export function MesaVariantSelector({
         >
           Producción
         </button>
-        <strong>
-          Modo activo: {mode === "production" ? "Producción" : "Análisis"}
-        </strong>
       </div>
       {!production && (
         <button
@@ -270,7 +267,9 @@ export function MesaVariantSelector({
           ))}
       </select>
       {state.data && (
-        <span>Revisión actual: {state.data.revision.revision_number}</span>
+        <span className="mesa-variant-revision">
+          Revisión actual: {state.data.revision.revision_number}
+        </span>
       )}
       {state.data?.revision.configuration.copy_origin && (
         <span>
@@ -292,12 +291,6 @@ export function MesaVariantSelector({
       >
         {mode === "production" ? "Copiar a análisis" : "Crear otra variante"}
       </button>
-      {mode === "analysis" && (
-        <p>
-          Cada variante es una alternativa para comparar. Guardar cambios crea
-          una revisión en el historial de esa misma variante.
-        </p>
-      )}
       {cloning && (
         <form
           role="dialog"
@@ -404,7 +397,7 @@ export function MesaVariantSelector({
         </form>
       )}
       {search.has("run") && (
-        <p>
+        <p className="mesa-selection-note">
           Preparación: {context.variant_name}. Gráficos: corrida histórica #
           {search.get("run")}.
         </p>

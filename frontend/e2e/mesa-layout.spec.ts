@@ -26,6 +26,7 @@ test("cuadrícula 6x6 mantiene los controles dentro del bloque y admite selecci�
 }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await openMesa(page);
+  await page.getByRole("button", { name: "Organizar mesa" }).click();
   await page.getByLabel("Filas", { exact: true }).selectOption("6");
   await page.getByLabel("Columnas", { exact: true }).selectOption("6");
   await expect(page.locator(".mesa-empty-cell")).toHaveCount(35);
@@ -62,6 +63,7 @@ test("cuadrícula 6x6 mantiene los controles dentro del bloque y admite selecci�
   await page.getByRole("button", { name: "Guardar mesa", exact: true }).click();
   await expect(page.getByText("Mesa guardada", { exact: true })).toBeVisible();
   await page.reload();
+  await page.getByRole("button", { name: "Organizar mesa" }).click();
   await expect(page.locator(".mesa-cell")).toHaveCSS(
     "grid-column",
     "4 / span 3",
@@ -85,6 +87,7 @@ test("rectángulos persistentes impiden solapamientos interiores y reducciones f
 }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await openMesa(page);
+  await page.getByRole("button", { name: "Organizar mesa" }).click();
   await page.getByLabel("Filas", { exact: true }).selectOption("3");
   await page.getByLabel("Columnas", { exact: true }).selectOption("3");
   await page
@@ -142,6 +145,7 @@ test("rectángulos persistentes impiden solapamientos interiores y reducciones f
   await page.getByRole("button", { name: "Guardar mesa", exact: true }).click();
   await expect(page.getByText("Mesa guardada", { exact: true })).toBeVisible();
   await page.reload();
+  await page.getByRole("button", { name: "Organizar mesa" }).click();
   await expect(cells.first()).toHaveCSS("grid-row", "1 / span 3");
   await expect(page.getByLabel("Columnas", { exact: true })).toHaveValue("3");
   await page.getByLabel("Filas", { exact: true }).selectOption("2");
@@ -173,6 +177,7 @@ test("selección por teclado, cancelación y liberación de celdas en una cuadr�
   page,
 }, testInfo) => {
   await openMesa(page);
+  await page.getByRole("button", { name: "Organizar mesa" }).click();
   await page
     .getByRole("button", { name: "Configurar Demanda Norte", exact: true })
     .click();

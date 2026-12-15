@@ -1,3 +1,4 @@
+import { Icon, Shortcuts } from "./WorkspaceShell";
 import { useRef, useState, type ReactNode } from "react";
 import { MesaInputEditor } from "./MesaInputEditor";
 import { MesaSourcePicker } from "./MesaSourcePicker";
@@ -261,8 +262,8 @@ function SeriesPanel({
       <header className="mesa-panel-heading">
         <div>
           <h2>{title}</h2>
-          <p>
-            {component.entity_id} ·{" "}
+          <p className="mesa-entity">
+            {family} · {component.entity_id} ·{" "}
             {comparisonMode
               ? `Entidad ejecutada: ${component.name}`
               : `Objeto ${component.linkable_object_id ?? "no disponible"}`}
@@ -289,14 +290,14 @@ function SeriesPanel({
             aria-pressed={mode === "chart"}
             onClick={() => setMode("chart")}
           >
-            Gráfico
+            <Icon name="data" /> Gráfico
           </button>
           <button
             type="button"
             aria-pressed={mode === "table"}
             onClick={() => setMode("table")}
           >
-            Tabla
+            <Icon name="table" /> Tabla
           </button>
           {actions}
         </div>
@@ -400,7 +401,10 @@ function SeriesPanel({
         )}
         {(mode === "chart" && seriesKeys.length > 1) ||
         (mode === "table" && !comparisonMode) ? (
-          <details className="mesa-series-details">
+          <details
+            className="mesa-series-details"
+            open={component.entity_type === "manual_series" || undefined}
+          >
             <summary>Detalle y procedencia de las series</summary>
             {seriesDetails}
           </details>
@@ -435,6 +439,7 @@ function MesaContent({
       : executionChartRange(initialExecutionWindow(data)),
   );
   const [manualCreate, setManualCreate] = useState(false);
+  const [showTools, setShowTools] = useState(false);
   const [sourcePicker, setSourcePicker] = useState(false);
   const [hydraulicEditor, setHydraulicEditor] = useState(false);
   const hydraulicTrigger = useRef<HTMLButtonElement>(null);
@@ -489,6 +494,11 @@ function MesaContent({
   });
   return (
     <>
+      <Shortcuts
+        projectId={context.project_id}
+        scenarioId={context.scenario_id}
+        variantId={context.variant_id}
+      />
       <nav className="mesa-context" aria-label="Contexto de la mesa">
         <Link to={`/projects/${context.project_id}`}>
           {context.project_name}
@@ -500,7 +510,16 @@ function MesaContent({
           {context.scenario_name}
         </Link>
       </nav>
-      <div className="mesa-case-execution">
+      <div className="mesa-case-execution" data-tools={showTools}>
+        <button
+          type="button"
+          className="mesa-more-tools"
+          aria-expanded={showTools}
+          onClick={() => setShowTools(!showTools)}
+        >
+          <Icon name="advanced" />{" "}
+          {showTools ? "Menos opciones" : "Más opciones"}
+        </button>
         <MesaVariantSelector
           context={context}
           draft={variantDraft}
@@ -512,10 +531,17 @@ function MesaContent({
             !!editor || hydraulicEditor || manualCreate || parameterDirty
           }
         />
-        <p>
-          Caso #{context.case_id} · Variante {context.variant_name} ·{" "}
-          {context.model_contract ?? "Modelo no disponible"}
-        </p>
+        <details className="mesa-case-info">
+          <summary>Detalles del caso</summary>
+          <p>
+            Caso #{context.case_id} · Variante {context.variant_name} ·{" "}
+            {context.model_contract ?? "Modelo no disponible"}
+          </p>
+          <p>
+            Cada variante permite comparar una alternativa. Al guardar cambios
+            se crea una revisión de esa variante.
+          </p>
+        </details>
         {context.operating_mode === "production" && context.production && (
           <>
             <MesaProductionOutputs key={context.case_id} context={context} />
@@ -633,8 +659,8 @@ function MesaContent({
       )}
       {!!data.runs?.length && (
         <div className="mesa-toolbar">
-          <label>
-            Resultados de ejecución
+          <label className="mesa-run-picker">
+            <span>Resultados de ejecución</span>
             <select
               value={search.get("run") ?? ""}
               onChange={(event) => {
@@ -648,7 +674,7 @@ function MesaContent({
               <option value="">Sin ejecución seleccionada</option>
               {data.runs.map((run) => (
                 <option key={run.id} value={run.id}>
-                  Run #{run.id} · Snapshot #{run.scenario_version_id}
+                  Ejecución #{run.id} · Versión #{run.scenario_version_id}
                   {run.variant_id ? ` · Variante #${run.variant_id}` : ""}
                   {run.variant_revision_id
                     ? ` · revisión #${run.variant_revision_id}`
@@ -671,6 +697,7 @@ function MesaContent({
                 ] as const
               ).map(([value, label]) => (
                 <button
+                  className={"compare-" + (value || "current")}
                   key={value}
                   type="button"
                   disabled={!!value && !runId}
@@ -708,7 +735,7 @@ function MesaContent({
                     )}
                   {comparison.data?.references?.map((r) => (
                     <option key={r.id} value={r.id}>
-                      Run #{r.id} · Snapshot #{r.scenario_version_id}
+                      Ejecución #{r.id} · Versión #{r.scenario_version_id}
                       {r.variant_id ? ` · Variante #${r.variant_id}` : ""}
                       {r.variant_revision_id
                         ? ` · revisión #${r.variant_revision_id}`
@@ -1015,7 +1042,6 @@ export function OptimizationMesaView({
     <section className="workspace-view mesa-view">
       <header className="workspace-heading">
         <h1>Mesa de optimización</h1>
-        <p>Consulta componentes, entradas y resultados con su procedencia.</p>
         <MesaHelp />
       </header>
       {!original && rangeStart && rangeEnd && (

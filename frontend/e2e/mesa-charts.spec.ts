@@ -12,6 +12,11 @@ test("series densas se agregan por ancho, muestran valores y recuperan detalle c
     const component = body.components[0];
     component.series.timezone = "UTC";
     component.series.role = "observation";
+    // Synthetic observations replace the fixture's adjustable input and its intervals.
+    component.series.adjustment_key = null;
+    component.series.real_layers = false;
+    component.series.real_layer_rows = [];
+    component.series.input_selection_rows = null;
     component.series.points = Array.from({ length: 2208 }, (_, i) => ({
       start: new Date(start + i * hour).toISOString(),
       end: new Date(start + (i + 1) * hour).toISOString(),

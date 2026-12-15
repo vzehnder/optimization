@@ -1,3 +1,4 @@
+import { Icon } from "./WorkspaceShell";
 import {
   useEffect,
   useRef,
@@ -411,6 +412,7 @@ function ConfiguredMesa({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
+  const [arranging, setArranging] = useState(false);
   const [layoutError, setLayoutError] = useState("");
   const tab = configuration.tabs.find(
     (item) => item.id === configuration.active_tab_id,
@@ -424,6 +426,16 @@ function ConfiguredMesa({
         a.placement!.column - b.placement!.column,
     );
   const available = firstFree(tab.layout, tab.panels);
+  // Enlarge the initial panel for reading without changing its saved placement.
+  const placement = visiblePanels[0]?.placement;
+  const single =
+    !arranging &&
+    tab.layout === "2x2" &&
+    visiblePanels.length === 1 &&
+    placement?.row === 1 &&
+    placement.column === 1 &&
+    (placement.row_span ?? 1) === 1 &&
+    (placement.column_span ?? 1) === 1;
   function changeGrid(nextRows: number, nextColumns: number) {
     const outside = visiblePanels.filter(
       (panel) => !fits(panel.placement!, nextRows, nextColumns),
@@ -589,6 +601,38 @@ function ConfiguredMesa({
           {creationAction}
           <button
             type="button"
+            aria-pressed={arranging}
+            aria-controls="mesa-layout-settings"
+            onClick={() => setArranging(!arranging)}
+          >
+            <Icon name="advanced" /> Organizar mesa
+          </button>
+          <button
+            type="button"
+            id="mesa-add-view"
+            disabled={
+              !data.components.length || !available || tab.panels.length >= 36
+            }
+            onClick={() => addView()}
+          >
+            <Icon name="plus" /> Agregar vista
+          </button>
+          <button
+            type="button"
+            className="mesa-save"
+            disabled={conflict}
+            onClick={() => void save()}
+          >
+            Guardar mesa
+          </button>
+        </div>
+        <div
+          id="mesa-layout-settings"
+          className="mesa-toolbar"
+          hidden={!arranging}
+        >
+          <button
+            type="button"
             disabled={configuration.tabs.length >= 24}
             onClick={() =>
               setEditingTab(
@@ -608,8 +652,6 @@ function ConfiguredMesa({
           <button type="button" onClick={() => setEditingTab(tab)}>
             Configurar pestaña
           </button>
-        </div>
-        <div className="mesa-toolbar">
           <div
             className="mesa-grid-controls"
             role="group"
@@ -646,24 +688,12 @@ function ConfiguredMesa({
               </select>
             </label>
           </div>
-          <button
-            type="button"
-            id="mesa-add-view"
-            disabled={
-              !data.components.length || !available || tab.panels.length >= 36
-            }
-            onClick={() => addView()}
-          >
-            Agregar vista
-          </button>
-          <p aria-live="polite">
-            {saving
-              ? "Guardando mesa…"
-              : notice || `Configuración personal · Revisión ${revision}`}
-          </p>
-          <button type="button" disabled={conflict} onClick={() => void save()}>
-            Guardar mesa
-          </button>
+          <span>Configuración personal · Revisión {revision}</span>
+        </div>
+        <div className="mesa-toolbar mesa-selection-actions">
+          {(saving || notice) && (
+            <p aria-live="polite">{saving ? "Guardando mesa…" : notice}</p>
+          )}
           {renderSelectionActions?.(visiblePanels)}
         </div>
         {layoutError && (
@@ -674,12 +704,17 @@ function ConfiguredMesa({
         <div
           className="mesa-grid"
           data-layout={tab.layout}
+          data-single={single}
           style={{
             gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr)) 20px`,
-            gridTemplateRows: Array.from({ length: rows }, (_, i) =>
-              tab.row_heights?.[i]
-                ? `${tab.row_heights[i]}px`
-                : "var(--mesa-grid-row-height, 236px)",
+            gridTemplateRows: Array.from(
+              { length: single ? 1 : rows },
+              (_, i) =>
+                tab.row_heights?.[i]
+                  ? `${tab.row_heights[i]}px`
+                  : single
+                    ? "clamp(340px, 47vh, 580px)"
+                    : "var(--mesa-grid-row-height, 236px)",
             ).join(" "),
           }}
           role="tabpanel"
@@ -752,7 +787,7 @@ function ConfiguredMesa({
               </button>
             );
           })}
-          {Array.from({ length: rows }, (_, index) => (
+          {Array.from({ length: single ? 1 : rows }, (_, index) => (
             <MesaRow
               key={`${tab.id}:${tab.layout}:${index}`}
               index={index}

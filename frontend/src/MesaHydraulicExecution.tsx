@@ -1,3 +1,4 @@
+import { Icon } from "./WorkspaceShell";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { executionChartRange } from "./mesaExecutionRange";
 import type { ChartRange } from "./mesaChartAggregation";
@@ -356,7 +357,9 @@ function HydraulicExecutionForm({
     >
       <div className="mesa-execution-summary">
         <details className="mesa-execution-form mesa-hydraulic-preparation">
-          <summary>Preparar ejecución</summary>
+          <summary>
+            <Icon name="play" /> Preparar ejecución
+          </summary>
           <p>
             Ejecuta la variante guardada para el período elegido. El CMg se toma
             de las series de cada central. Las fechas no crean revisiones de
@@ -718,7 +721,10 @@ function HydraulicExecutionForm({
             </div>
           </form>
         </details>
-        <span aria-live="polite">
+        <span
+          aria-live="polite"
+          className={run ? "mesa-live-run" : "mesa-no-run"}
+        >
           {run ? (
             <>
               <strong>Ejecución hidráulica #{run.id}</strong> ·{" "}

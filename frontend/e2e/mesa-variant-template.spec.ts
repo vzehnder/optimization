@@ -799,6 +799,9 @@ test("sube la plantilla corregida y reabre sus valores y vacíos en la mesa", as
     )
   ).json();
   await page.goto(`/react/scenarios/${fixture.scenario.id}?section=data`);
+  await page
+    .getByLabel("Variante activa", { exact: true })
+    .selectOption(String(fixture.variant.id));
   const excel = page.getByRole("button", { name: "Variantes por Excel" });
   await excel.click();
   const form = page.getByRole("form", { name: "Plantilla de variante" });
@@ -900,6 +903,7 @@ test("sube la plantilla corregida y reabre sus valores y vacíos en la mesa", as
     await dialog.getByLabel("Título").fill(title);
     await dialog.getByRole("button", { name: "Aplicar" }).click();
   }
+  await page.getByRole("button", { name: "Organizar mesa" }).click();
   await addPanel("solar_north", "Solar Norte", 2, 1);
   const solar = page.getByRole("region", {
     name: "Renovable · Solar Norte",

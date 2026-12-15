@@ -98,9 +98,101 @@ test("La ayuda acompaña el acceso desde el escenario y devuelve el foco sin per
   await expect(guide).not.toBeVisible();
   await expect(help).toBeFocused();
   await expect(
-    demand.getByRole("cell", { name: "12", exact: true }),
+    demand.getByRole("cell", { name: "12 Real · Original", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText("Cambios sin guardar", { exact: true }),
   ).toBeVisible();
+});
+
+test("Conserva el lavanda inicial, las preferencias y el acceso móvil al escenario", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await (
+    await page.request.get(
+      "/api/auth/mesa-fixture?case_name=Revisar%20aspecto&comparison=true",
+    )
+  ).json();
+  const csrf = await (await page.request.get("/api/auth/csrf")).json();
+  const signIn = await page.request.post("/api/auth/login", {
+    data: { email: "mesa@example.local", password: "mesa test pass" },
+    headers: { "X-CSRF-Token": csrf.csrf_token },
+  });
+  expect(signIn.ok()).toBeTruthy();
+  await page.goto(
+    `/react/scenarios/${fixture.scenario.id}/mesa?case=${fixture.case.id}&variant=${fixture.variant.id}&run=${fixture.run.id}`,
+  );
+  const graphic = page.getByRole("img", { name: "Demanda medida · MW" });
+  await expect(graphic).toBeVisible();
+  await expect(page.locator("html")).toHaveCSS(
+    "background-color",
+    "rgb(248, 243, 255)",
+  );
+  const before = (await graphic.boundingBox())!;
+  await page.getByRole("button", { name: "Contraer barra lateral" }).click();
+  await expect
+    .poll(async () => (await graphic.boundingBox())!.width)
+    .toBeGreaterThan(before.width);
+  await page.getByRole("button", { name: "Usar modo oscuro" }).click();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Expandir barra lateral" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Usar modo claro" }),
+  ).toBeVisible();
+  const audit = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(
+    audit.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical",
+    ),
+  ).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(graphic).toBeVisible();
+  const mobile = (await graphic.boundingBox())!;
+  expect(mobile.y + mobile.height).toBeLessThanOrEqual(844);
+  await page.getByRole("button", { name: "Más opciones" }).click();
+  await expect(
+    page.getByRole("button", { name: "Organizar mesa" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Menos opciones" }).click();
+  await page.getByRole("button", { name: "Usar modo claro" }).click();
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expect
+    .poll(() =>
+      graphic.locator("text").evaluateAll((labels) => {
+        const [from, to] = labels
+          .slice(-2)
+          .map((label) => label.getBoundingClientRect());
+        return to.left - from.right;
+      }),
+    )
+    .toBeGreaterThan(4);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await page.getByRole("button", { name: "Menú de navegación" }).click();
+  await page.getByRole("link", { name: "Ejecuciones", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Corridas" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Menú de navegación" }),
+  ).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "Menú de navegación" }).click();
+  await page.getByRole("link", { name: "Modelo", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Modelo en edición" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Menú de navegación" }).click();
+  const backToMesa = page.getByRole("link", {
+    name: "Abrir mesa de optimización",
+  });
+  await expect(backToMesa).toHaveAttribute(
+    "href",
+    `/react/scenarios/${fixture.scenario.id}/mesa?case=${fixture.case.id}&variant=${fixture.variant.id}`,
+  );
+  await backToMesa.click();
+  await expect(graphic).toBeVisible();
 });

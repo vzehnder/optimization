@@ -177,7 +177,8 @@ main:has(.mesa-view) {
   min-width: 0;
   max-width: 100%;
 }
-.mesa-replica details, .mesa-replica > section {
+.mesa-replica details,
+.mesa-replica > section {
   min-width: 0;
   margin-block: 0.75rem;
 }
@@ -475,7 +476,7 @@ main:has(.mesa-view) {
   background: var(--theme-hover);
 }
 .mesa-tabs button[aria-selected="true"] {
-  border-color: var(--theme-deep);
+  border-color: var(--theme-ink);
   color: var(--theme-on-accent);
   background: var(--theme-deep);
 }
@@ -585,7 +586,7 @@ body:has(.mesa-expanded-dialog[open]) {
 .mesa-editor .mesa-empty-cell:hover {
   border-color: var(--theme-accent);
   background: var(--theme-hover);
-  color: var(--theme-deep);
+  color: var(--theme-ink);
 }
 .mesa-empty-cell > span:first-child {
   font-size: 1.6rem;
@@ -659,7 +660,7 @@ body:has(.mesa-expanded-dialog[open]) {
 .mesa-space-legend .is-selected {
   background: var(--theme-selection);
   border: 2px solid var(--theme-accent);
-  color: var(--theme-deep);
+  color: var(--theme-ink);
 }
 .mesa-space-map .is-occupied,
 .mesa-space-legend .is-occupied {
@@ -724,7 +725,7 @@ body:has(.mesa-expanded-dialog[open]) {
   .workspace-view.mesa-view:has(.mesa-operating-modes):has(
       .mesa-grid[data-layout="2x2"]
     ) {
-    --mesa-grid-row-height: 180px;
+    --mesa-grid-row-height: 224px;
   }
   .workspace-view.mesa-view:has(.mesa-comparison-signal) {
     --mesa-grid-row-height: 242px;
@@ -1067,7 +1068,7 @@ body:has(.mesa-expanded-dialog[open]) {
 }
 
 .mesa-modes button[aria-pressed="true"] {
-  border-color: var(--theme-deep);
+  border-color: var(--theme-ink);
   background: var(--theme-deep);
   color: var(--theme-on-accent);
 }
@@ -1196,7 +1197,7 @@ body:has(.mesa-expanded-dialog[open]) {
   width: 110px;
   min-width: 0;
   padding: 0;
-  accent-color: var(--theme-deep);
+  accent-color: var(--theme-ink);
 }
 .mesa-wide-table-scroll {
   container-type: size;
@@ -1524,7 +1525,7 @@ body:has(.mesa-expanded-dialog[open]) {
   gap: 0.6rem;
   min-width: 0;
   margin-bottom: 0.8rem;
-  border: 1px solid var(--theme-border);
+  border: 1px solid var(--theme-line);
 }
 .mesa-state-dialog {
   width: min(760px, calc(100vw - 3rem));
@@ -1548,12 +1549,12 @@ body:has(.mesa-expanded-dialog[open]) {
 .mesa-state-table th,
 .mesa-state-table td {
   padding: 0.65rem;
-  border: 1px solid var(--theme-border);
+  border: 1px solid var(--theme-line);
 }
 .mesa-initial-states {
   margin-block: 0.8rem;
   padding: 0.7rem;
-  border: 1px solid var(--theme-border);
+  border: 1px solid var(--theme-line);
   border-radius: 0.5rem;
 }
 .mesa-source-form label {
@@ -1684,4 +1685,423 @@ body:has(.mesa-expanded-dialog[open]) {
 }
 .mesa-operational-dialog button {
   margin: 0.4rem;
+}
+
+/* Keep model actions separate from layout tools and saved panel geometry. */
+:root {
+  --chart-reference: #087e79;
+}
+:root[data-theme="dark"] {
+  --chart-reference: #5dd8cd;
+}
+.mesa-view.workspace-view {
+  gap: 0.7rem;
+}
+.mesa-view .workspace-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.mesa-view .workspace-heading > button,
+.mesa-variant-selector > button,
+.mesa-tab-actions button,
+.mesa-editor > .mesa-toolbar > button,
+.mesa-hydraulic-trigger {
+  font-size: 0.8125rem;
+  color: var(--theme-ink);
+  border: 1px solid var(--theme-line);
+  background: var(--theme-surface);
+  padding: 0.43rem 0.65rem;
+  font-weight: 550;
+}
+.mesa-view .workspace-heading > button {
+  background: transparent;
+  color: var(--theme-accent);
+  border: 0;
+}
+.mesa-view .ui-icon {
+  width: 1.05em;
+  height: 1.05em;
+}
+.mesa-view .workspace-heading > button:hover,
+.mesa-variant-selector > button:hover,
+.mesa-tab-actions button:hover,
+.mesa-hydraulic-trigger:hover,
+.mesa-editor > .mesa-toolbar > button:hover {
+  background: var(--theme-hover);
+}
+.mesa-context {
+  order: -1;
+  gap: 0.5rem;
+  color: var(--theme-muted);
+  font-size: 0.82rem;
+}
+.mesa-context a {
+  text-decoration: none;
+}
+.mesa-context a:hover {
+  text-decoration: underline;
+}
+.mesa-case-execution {
+  font-size: 0.82rem;
+  gap: 0.55rem 1.1rem;
+}
+.mesa-case-execution > *,
+.mesa-case-execution select,
+.mesa-variant-selector > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.mesa-variant-selector {
+  flex: 1 1 75%;
+  gap: 0.45rem 0.65rem;
+}
+.mesa-variant-selector select,
+.mesa-toolbar select {
+  color: var(--theme-ink);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-control-border);
+  font: inherit;
+  padding: 0.4rem 0.55rem;
+  border-radius: 7px;
+  min-width: 0;
+}
+.mesa-variant-selector select {
+  max-width: min(100%, 19rem);
+}
+.mesa-variant-selector > .mesa-selection-note {
+  font-size: 0.79rem;
+  color: var(--theme-muted);
+}
+.mesa-variant-revision,
+.mesa-note {
+  color: var(--theme-muted);
+  font-size: 0.79rem;
+}
+.mesa-operating-modes {
+  gap: 2px;
+  border-radius: 9px;
+  background: var(--theme-surface);
+  padding: 3px;
+  border: 1px solid var(--theme-line);
+}
+.mesa-operating-modes button[aria-pressed],
+.mesa-modes button[aria-pressed],
+.mesa-tabs button[role="tab"] {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--theme-muted);
+  font-weight: 550;
+  font-size: 0.8125rem;
+  padding: 0.35rem 0.6rem;
+}
+.mesa-modes button[aria-pressed="true"],
+.mesa-tabs button[aria-selected="true"],
+.mesa-tab-actions button[aria-pressed="true"],
+.mesa-operating-modes button[aria-pressed="true"] {
+  color: var(--theme-accent);
+  background: var(--theme-hover);
+  border-color: var(--theme-selection);
+  font-weight: 650;
+}
+.mesa-view button[aria-pressed="false"]:disabled {
+  opacity: 0.7;
+}
+.mesa-case-execution > .mesa-execution {
+  flex: 0 1 auto;
+  order: -1;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.mesa-case-execution > .mesa-variant-selector {
+  order: -2;
+}
+.mesa-case-execution
+  > .mesa-execution:not(:has(details[open], .mesa-live-run, [role="alert"])) {
+  margin-inline-start: auto;
+}
+.mesa-case-execution
+  > .mesa-execution:has(details[open], .mesa-live-run, [role="alert"]),
+.mesa-case-execution > details[open] {
+  flex: 1 1 100%;
+  background: var(--theme-surface);
+  padding: 1rem;
+  border: 1px solid var(--theme-line);
+  border-radius: 10px;
+}
+.mesa-no-run {
+  display: none;
+}
+.mesa-execution .mesa-execution-form > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: 8px;
+  background: var(--theme-button);
+  color: var(--theme-on-accent);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.mesa-execution .mesa-execution-form > summary:hover {
+  background: var(--theme-button-hover);
+}
+.mesa-execution .mesa-execution-form[open] > summary {
+  margin-bottom: 0.65rem;
+}
+.mesa-view .mesa-toolbar {
+  gap: 0.55rem 0.9rem;
+  min-width: 0;
+  flex-wrap: wrap;
+  border-radius: 10px;
+}
+.mesa-toolbar label select {
+  max-width: min(100%, 22rem);
+}
+.mesa-editor {
+  gap: 0.65rem;
+  grid-template-columns: minmax(10rem, 1fr) auto;
+}
+.mesa-tab-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+}
+.mesa-tabs button[aria-selected="true"] {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid var(--theme-accent);
+}
+.mesa-tab-actions .mesa-save {
+  color: var(--theme-accent);
+  font-weight: 650;
+}
+.mesa-view .mesa-selection-actions:empty {
+  display: none;
+}
+.mesa-view .mesa-selection-actions {
+  justify-content: flex-start;
+  background: none;
+  border: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.mesa-selection-actions p {
+  font-weight: 600;
+  color: var(--theme-accent);
+}
+.mesa-view .mesa-panel-heading h2 {
+  font-size: 1rem;
+}
+.mesa-panel-heading .mesa-entity {
+  font-size: 0.76rem;
+  color: var(--theme-muted);
+}
+.mesa-view .mesa-modes {
+  gap: 0.3rem;
+  min-width: 0;
+}
+.mesa-view .mesa-modes button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 641px) {
+  .mesa-grid[data-single="true"] .mesa-cell {
+    grid-column: 1/-2 !important;
+  }
+}
+.mesa-grid[data-single="true"] .mesa-empty-cell,
+.mesa-range-summary {
+  display: none;
+}
+.mesa-grid[data-single="true"] .mesa-panel {
+  padding: 1rem 1.2rem;
+  gap: 0.65rem;
+}
+.mesa-grid[data-single="true"] .mesa-chart-plot text,
+.mesa-expanded-dialog .mesa-chart-plot text {
+  font-size: 12px;
+}
+.mesa-grid[data-single="true"]
+  :is(.mesa-chart-legend, .mesa-axis-labels, .mesa-panel-footer) {
+  font-size: 0.79rem;
+}
+.mesa-grid[data-single="true"] .mesa-range-summary,
+.mesa-expanded-dialog .mesa-range-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem 2rem;
+  flex-wrap: wrap;
+  font-size: 0.79rem;
+  color: var(--theme-muted);
+  margin-block: 0.45rem;
+  font-variant-numeric: tabular-nums;
+}
+.mesa-range-summary strong {
+  margin-left: 0.35rem;
+  color: var(--theme-ink);
+  font-size: 0.95rem;
+}
+.mesa-grid[data-single="true"] .mesa-chart-legend {
+  margin-top: 0.45rem;
+}
+.mesa-panel .mesa-series-content {
+  scrollbar-width: thin;
+}
+.mesa-view .mesa-space-error {
+  color: var(--theme-error);
+}
+.mesa-more-tools {
+  display: none;
+}
+.mesa-view
+  .mesa-toolbar:has(.compare-current[aria-pressed="true"])
+  :is(.compare-before, .compare-after):disabled {
+  display: none;
+}
+@media (max-width: 1180px) {
+  .mesa-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mesa-tab-actions {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 760px) {
+  .mesa-case-execution {
+    gap: 0.55rem 0.75rem;
+  }
+  .mesa-variant-selector {
+    flex-basis: 100%;
+    gap: 0.45rem;
+  }
+  .mesa-case-execution
+    > .mesa-execution:not(:has(details[open], .mesa-live-run, [role="alert"])) {
+    margin-inline-start: 0;
+  }
+  .mesa-view .workspace-heading h1 {
+    font-size: 1.4rem;
+  }
+  .mesa-view .workspace-heading > button {
+    min-height: 35px;
+    min-width: 35px;
+    padding: 0.35rem;
+  }
+  .mesa-view .workspace-heading > button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .mesa-view .workspace-heading > button svg {
+    width: 20px;
+    height: 20px;
+  }
+  .mesa-view .mesa-toolbar label {
+    flex-wrap: wrap;
+  }
+  .mesa-toolbar label select,
+  .mesa-variant-selector select {
+    max-width: 100%;
+  }
+  .mesa-toolbar .mesa-run-picker,
+  .mesa-toolbar .mesa-run-picker select {
+    width: 100%;
+  }
+  .mesa-grid[data-single="true"] .mesa-panel {
+    padding: 0.8rem;
+  }
+  .mesa-grid[data-single="true"] .mesa-cell {
+    --mesa-panel-height: var(--mesa-mobile-height, 390px) !important;
+  }
+  .mesa-grid[data-single="true"] .mesa-range-summary {
+    gap: 0.5rem 1rem;
+  }
+  .mesa-view .mesa-modes button,
+  .mesa-tab-actions button,
+  .mesa-editor button[role="tab"] {
+    padding: 0.42rem 0.52rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .mesa-view .mesa-more-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    order: -1;
+    color: var(--theme-ink);
+    background: var(--theme-surface);
+    border: 1px solid var(--theme-line);
+    padding: 0.5rem 0.6rem;
+    font-size: 0.82rem;
+  }
+  .mesa-case-execution
+    > .mesa-execution:not(:has(details[open], .mesa-live-run, [role="alert"])) {
+    order: -2;
+  }
+  .mesa-case-execution > .mesa-variant-selector {
+    order: -3;
+  }
+  .mesa-case-execution[data-tools="false"]
+    > :is(.mesa-history, .mesa-case-info, .mesa-variant-parameters):not([open]),
+  .mesa-case-execution[data-tools="false"] > .mesa-hydraulic-trigger,
+  .mesa-case-execution[data-tools="false"]
+    .mesa-variant-selector
+    > :is(button, .mesa-variant-revision),
+  .mesa-view:has(.mesa-case-execution[data-tools="false"])
+    .mesa-tab-actions:not(:has([aria-pressed="true"]))
+    > button:not(.mesa-save),
+  .mesa-view:has(.mesa-case-execution[data-tools="false"])
+    .mesa-toolbar:has(.compare-current[aria-pressed="true"])
+    :is(.compare-before, .compare-after) {
+    display: none;
+  }
+  .mesa-case-execution[data-tools="false"] .mesa-variant-selector > label,
+  .mesa-run-picker > span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .mesa-case-execution[data-tools="false"] .mesa-variant-selector select {
+    flex: 1 1 6.7rem;
+  }
+  .mesa-view:has(.mesa-case-execution[data-tools="false"])
+    .mesa-editor:not(:has(.mesa-tab-actions [aria-pressed="true"])) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .mesa-view .mesa-toolbar {
+    padding: 0.5rem;
+    gap: 0.4rem;
+  }
+  .mesa-view .mesa-comparison-modes {
+    gap: 0.2rem;
+  }
+  .mesa-view .mesa-case-execution {
+    gap: 0.45rem 0.6rem;
+  }
+  .mesa-view .mesa-execution-form > summary {
+    padding: 0.55rem 0.65rem;
+    font-size: 0.82rem;
+  }
+  .mesa-grid[data-single="true"] .mesa-panel {
+    gap: 0.4rem;
+  }
+  .mesa-view .mesa-panel-heading .mesa-modes {
+    gap: 0.2rem;
+  }
+  .mesa-view .mesa-panel-heading .mesa-modes button {
+    padding: 0.38rem 0.43rem;
+  }
+  .mesa-panel-heading .ui-icon {
+    display: none;
+  }
 }

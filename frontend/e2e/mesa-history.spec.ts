@@ -164,6 +164,7 @@ test("CSV descarga las vistas visibles con todos sus intervalos y la referencia 
     expect(file.suggestedFilename()).toBe(`mesa-run-${fixture.run.id}.csv`);
     return (await readFile((await file.path())!, "utf8")).trim().split(/\r?\n/);
   };
+  await page.getByRole("button", { name: "Organizar mesa" }).click();
   await page
     .getByRole("button", { name: "Agregar pestaña", exact: true })
     .click();

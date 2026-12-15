@@ -7,6 +7,7 @@
   type PointerEvent,
 } from "react";
 import type { components } from "./api/schema";
+import { useDarkMode } from "./appearance";
 import { selectionLabel } from "./mesaInputSelection";
 import { measuredStroke, seriesAxis, type MesaAxis } from "./mesaChartData";
 import {
@@ -33,7 +34,7 @@ type Props = {
   range?: ChartRange | null;
 };
 const colors = [
-  "#087f80",
+  "var(--theme-accent)",
   "#a84416",
   "#6654a2",
   "#2168a6",
@@ -41,12 +42,29 @@ const colors = [
   "#557523",
 ];
 const referenceColors = [
-  "#ab5918",
+  "var(--chart-reference)",
   "#3375a6",
   "#388261",
   "#a14475",
   "#735b19",
   "#62519a",
+];
+
+const darkColors = [
+  "var(--theme-accent)",
+  "#ffad83",
+  "#a7b5ff",
+  "#81cbff",
+  "#ff99cf",
+  "#b2da7a",
+];
+const darkReferenceColors = [
+  "var(--chart-reference)",
+  "#92bbff",
+  "#76dea0",
+  "#efa3ce",
+  "#efd179",
+  "#b3a4f9",
 ];
 
 function LineSample({
@@ -135,18 +153,21 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
     return () => observer.disconnect();
   }, []);
 
+  const dark = useDarkMode();
   const source = useMemo(() => {
+    const primary = dark ? darkColors : colors;
+    const reference = dark ? darkReferenceColors : referenceColors;
     const signals = [...new Set(entries.map((entry) => entry.signalKey))];
     return entries.map((entry) => ({
       ...entry,
       axis: seriesAxis(entry.signalKey, axes),
-      color: (entry.side === "Antes" ? referenceColors : colors)[
-        signals.indexOf(entry.signalKey) % colors.length
+      color: (entry.side === "Antes" ? reference : primary)[
+        signals.indexOf(entry.signalKey) % primary.length
       ],
       aggregation: chartAggregation(entry.series.unit, entry.signalKey),
       points: chartPoints(entry.series),
     }));
-  }, [entries, axes]);
+  }, [entries, axes, dark]);
   const domain = useMemo(
     () =>
       requestedRange ??
@@ -194,6 +215,19 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
       }),
     [source, start, end, width, domain.start],
   );
+  const extrema = useMemo(() => {
+    if (source.length !== 1) return null;
+    let min = Infinity,
+      max = -Infinity;
+    for (const point of source[0].points) {
+      if (point.end <= start || point.start >= end) continue;
+      min = Math.min(min, point.value);
+      max = Math.max(max, point.value);
+    }
+    return Number.isFinite(min)
+      ? { min, max, unit: source[0].series.unit }
+      : null;
+  }, [source, start, end]);
   const hasData = visible.some((entry) => entry.points.length > 0);
   const scales = useMemo(
     () =>
@@ -546,10 +580,14 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
             )}
           {hasData && (
             <>
-              <text x={left} y={size.height - 6}>
+              <text x={width < 230 ? 2 : left} y={size.height - 6}>
                 {dateLabel(start)}
               </text>
-              <text x={right} y={size.height - 6} textAnchor="end">
+              <text
+                x={width < 230 ? size.width - 2 : right}
+                y={size.height - 6}
+                textAnchor="end"
+              >
                 {dateLabel(end)}
               </text>
               <rect
@@ -690,6 +728,22 @@ function InteractiveMesaChart({ entries, axes, range: requestedRange }: Props) {
           </span>
         ))}
       </div>
+      {extrema && hasData && (
+        <div className="mesa-range-summary">
+          <span>
+            Mínimo{" "}
+            <strong>
+              {valueLabel(extrema.min)} {extrema.unit}
+            </strong>
+          </span>
+          <span>
+            Máximo{" "}
+            <strong>
+              {valueLabel(extrema.max)} {extrema.unit}
+            </strong>
+          </span>
+        </div>
+      )}
     </div>
   );
 }
