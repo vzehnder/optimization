@@ -54,7 +54,8 @@ import {
   ConsoleShellView,
   OperatorConsoleEditorView,
 } from "./OperatorConsole";
-import { AnalystShell, ThemeButton } from "./WorkspaceShell";
+import { AnalystShell, Icon, ThemeButton } from "./WorkspaceShell";
+import guides from "../../docs/agents/guides.json";
 import { useDarkMode } from "./appearance";
 import "./styles.css";
 import "./workspaceShell.css";
@@ -135,6 +136,7 @@ function AuthFrame({ children }: { children: ReactNode }) {
           <ThemeButton />
         </div>
         {children}
+        <AgentDocumentation />
       </section>
     </main>
   );
@@ -289,6 +291,41 @@ function LogoutButton() {
   );
 }
 
+const guideRoutes = Object.entries(guides).map(([slug, pattern]) => ({
+  slug,
+  route: new RegExp(`^(?:${pattern})$`),
+}));
+
+function AgentDocumentation() {
+  const { pathname, search } = useLocation();
+  const path = pathname.replace(/\/+$/, "");
+  const section = new URLSearchParams(search).get("section");
+  const guide =
+    guideRoutes.find(({ route }) => route.test(`${path}?section=${section}`)) ??
+    guideRoutes.find(({ route }) => route.test(path));
+  const href = guide ? `/docs/agents/${guide.slug}` : "/docs/agents";
+  return (
+    <>
+      <link
+        rel="alternate"
+        type="text/markdown"
+        href={guide ? `${href}.md` : "/docs/agents/index.md"}
+      />
+      <a
+        className="agent-doc-link"
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        aria-label="Documentación"
+        title="Documentación (abre otra pestaña)"
+      >
+        <Icon name="help" />
+        <span>Documentación</span>
+      </a>
+    </>
+  );
+}
+
 function IdentityStrip({ user }: { user: CurrentUser }) {
   return (
     <div className="identity">
@@ -300,6 +337,7 @@ function IdentityStrip({ user }: { user: CurrentUser }) {
             ? "Analista"
             : "Externo"}
       </span>
+      <AgentDocumentation />
       <ThemeButton />
       <LogoutButton />
     </div>

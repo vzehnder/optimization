@@ -1,5 +1,6 @@
 fastapi
 httpx
+markdown-it-py>=3,<5
 openpyxl
 psycopg[binary]
 cryptography>=42

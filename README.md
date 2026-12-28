@@ -62,6 +62,32 @@ After `npm run build`, the normal FastAPI service serves the production React
 application at `http://127.0.0.1:8000/react`. The browser smoke test uses an
 isolated in-memory database and port `8123`; it does not modify application data.
 
+## Public documentation
+
+FastAPI serves `/llms.txt`, the HTML directory at `/docs/agents`, and the
+Markdown directory at `/docs/agents/index.md` without requiring JavaScript or
+a session. The sign-in screen and application header link to the reader.
+Download all public guides as a single Markdown file at
+`/docs/agents/completo.md` or one chapter at `/docs/agents/<slug>.md`.
+`/llms-full.txt` serves the same complete document as plain text.
+The combined file uses internal links for navigation between chapters.
+The HTTP Link header and React metadata point to the current task's Markdown.
+The public guides describe workflows only. Project data and OpenAPI keep
+their existing access checks.
+
+To publish a guide, add a reviewed Markdown file under `docs/agents/` with an
+H1, a short plain-text summary and the instructions separated by blank lines.
+Register its slug and route pattern in `docs/agents/guides.json`. This file is
+both the publication list and the shared route map. Patterns must match the
+whole path without `/react`, first with `?section=...` and then without it.
+Use `/docs/agents/<slug>.md` for links between guides. The reader converts
+these to HTML links automatically. Never include account or project data.
+
+Deploy `docs/agents/` with the backend and install `requirements.txt`. Restart
+FastAPI and rebuild React after changing the route map. Run
+`python -m unittest tests.test_agent_docs` and, from `frontend/`,
+`npm run test:browser -- e2e/agent-docs.spec.ts` for coverage.
+
 ## Optimization desk
 
 The optimization desk is available to analysts/admins from **Escenario → Mesa**,

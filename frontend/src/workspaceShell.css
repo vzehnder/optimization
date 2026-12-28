@@ -266,6 +266,39 @@ details > summary {
 .identity strong {
   overflow-wrap: anywhere;
 }
+.agent-doc-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 36px;
+  min-height: 36px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+}
+.topbar .agent-doc-link {
+  text-decoration: none;
+  border-radius: 0.45rem;
+}
+.auth-panel .agent-doc-link {
+  width: 100%;
+  margin-top: 1rem;
+  color: var(--theme-accent);
+}
+.topbar .agent-doc-link:hover {
+  background: var(--theme-deep-line);
+}
+@media (max-width: 960px) {
+  .topbar .agent-doc-link span {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .analyst-shell .brand-mark {
+    display: none;
+  }
+}
 .role-badge {
   font-size: 0.76rem;
   padding: 0.18rem 0.55rem;

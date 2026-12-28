@@ -1,0 +1,14 @@
+{
+  "proyectos": "/projects(?:/[0-9]+)?",
+  "escenarios": "/scenarios/[0-9]+",
+  "modelo": "/scenarios/[0-9]+/draft|/(?:projects|scenarios)/[0-9]+/.+/rules",
+  "series": "/time-series/(?:catalog|journey)|/projects/[0-9]+/(?:time-series-sets(?:/.*)?|linkable-objects/[0-9]+/time-series)|/scenarios/[0-9]+[?]section=data",
+  "hidraulica": "/scenarios/[0-9]+/hydraulic-diagram",
+  "versiones": "/scenario-versions/[0-9]+",
+  "mesa-optimizacion": "/scenarios/[0-9]+/mesa",
+  "resultados": "/runs/[0-9]+|/scenarios/[0-9]+[?]section=runs",
+  "comparaciones": "/scenarios/[0-9]+/runs/compare",
+  "informes": "/projects/[0-9]+[?]section=reports|/publications/[0-9]+/preview",
+  "portal": "/client(?:/.*)?",
+  "consola": "/console(?:/[0-9]+)?|/scenarios/[0-9]+/consoles/[0-9]+"
+}

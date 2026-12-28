@@ -29,6 +29,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from plotly.offline import get_plotlyjs
 from pydantic import BaseModel, ConfigDict, Field
 
+from app import agent_docs
 from app.auth import (
     AuthorizationService,
     INTERNAL_USER_ROLES,
@@ -1037,6 +1038,7 @@ def create_app(
             analyst_store.close()
 
     app = FastAPI(title="EnergyDispatch", lifespan=lifespan)
+    app.include_router(agent_docs.router)
     from app.component_rules import rule_router
     app.include_router(rule_router(analyst_store))
     from app.rule_compliance import compliance_router
@@ -1367,6 +1369,11 @@ def create_app(
             return await call_next(request)
 
         path = request.url.path
+        if request.method in {"GET", "HEAD"} and (
+            path in {"/llms.txt", "/llms-full.txt", agent_docs.BASE}
+            or path.startswith(f"{agent_docs.BASE}/")
+        ):
+            return await call_next(request)
         if path.startswith("/api/auth/"):
             request.state.current_user = current_user_from_request(request)
             if request.method not in {"GET", "HEAD", "OPTIONS"} and path != "/api/auth/csrf":
@@ -1659,19 +1666,19 @@ def create_app(
     async def favicon():
         return Response(status_code=204)
 
-    def react_entry_response() -> FileResponse:
+    def react_entry_response(request: Request) -> FileResponse:
         entry_path = configured_frontend_dist / "index.html"
         if not entry_path.is_file():
             raise HTTPException(status_code=503, detail="React application has not been built")
         return FileResponse(
             entry_path,
             media_type="text/html",
-            headers={"Cache-Control": "no-cache"},
+            headers={"Cache-Control": "no-cache", "Link": agent_docs.react_link_header(request)},
         )
 
     @app.get("/react", include_in_schema=False)
-    async def react_entry():
-        return react_entry_response()
+    async def react_entry(request: Request):
+        return react_entry_response(request)
 
     @app.get("/react/assets/{asset_path:path}", include_in_schema=False)
     async def react_asset(asset_path: str):
@@ -1685,8 +1692,8 @@ def create_app(
         )
 
     @app.get("/react/{spa_path:path}", include_in_schema=False)
-    async def react_spa_fallback(spa_path: str):
-        return react_entry_response()
+    async def react_spa_fallback(spa_path: str, request: Request):
+        return react_entry_response(request)
 
     @app.get("/login", include_in_schema=False)
     @app.get("/bootstrap", include_in_schema=False)

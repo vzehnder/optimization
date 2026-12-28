@@ -245,6 +245,9 @@ test("React auth handles bootstrap, login, refresh, roles, logout, and deactivat
   await expect(
     page.getByRole("heading", { name: "Iniciar sesión" }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Documentación", exact: true }),
+  ).toHaveAttribute("href", "/docs/agents");
 
   await page.getByLabel("Email").fill("ada@example.local");
   await page.getByLabel("Contraseña").fill("wrong-password");
@@ -1270,6 +1273,8 @@ test("React analyst workspace creates a project and scenario, then preserves dir
   const suffix = Date.now();
   const projectName = `Hybrid PMGD ${suffix}`;
   const scenarioName = `Base case ${suffix}`;
+  const guide = page.getByRole("link", { name: "Documentación", exact: true });
+  await expect(guide).toHaveAttribute("href", "/docs/agents/proyectos");
 
   await page.getByRole("button", { name: "Nuevo proyecto" }).click();
   await page.getByLabel("Nombre del proyecto").fill(projectName);
@@ -1293,6 +1298,7 @@ test("React analyst workspace creates a project and scenario, then preserves dir
 
   await expect(page).toHaveURL(/\/react\/scenarios\/\d+$/);
   await expect(page.getByRole("heading", { name: scenarioName })).toBeVisible();
+  await expect(guide).toHaveAttribute("href", "/docs/agents/escenarios");
   await page.getByRole("link", { name: "Avanzado", exact: true }).click();
   await expect(
     page.getByText("Aun no hay versiones inmutables."),
@@ -1303,8 +1309,18 @@ test("React analyst workspace creates a project and scenario, then preserves dir
   ).toBeVisible();
 
   const scenarioUrl = page.url();
+  const markdown = page.locator('head link[type="text/markdown"]');
+  await expect(markdown).toHaveAttribute("href", "/docs/agents/resultados.md");
+  const opened = page.waitForEvent("popup");
+  await guide.click();
+  const reader = await opened;
+  await expect(
+    reader.getByRole("heading", { name: "Ejecuciones y resultados" }),
+  ).toBeVisible();
+  await reader.close();
   await page.reload();
   await expect(page).toHaveURL(scenarioUrl);
+  await expect(markdown).toHaveAttribute("href", "/docs/agents/resultados.md");
   await expect(page.getByRole("heading", { name: scenarioName })).toBeVisible();
 
   await page.goBack();

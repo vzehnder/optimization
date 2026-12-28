@@ -55,6 +55,31 @@ function serveWorkspace(
 }
 
 describe("workspace task navigation", () => {
+  it("updates the documentation link and Markdown metadata as the section changes", async () => {
+    window.history.replaceState({}, "", "/react/scenarios/10?section=runs");
+    serveWorkspace();
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Invierno" });
+
+    function expectGuide(name: string) {
+      expect(
+        screen.getByRole("link", { name: "Documentación" }),
+      ).toHaveAttribute("href", `/docs/agents/${name}`);
+      const links = document.head.querySelectorAll(
+        'link[rel="alternate"][type="text/markdown"]',
+      );
+      expect(links).toHaveLength(1);
+      expect(links[0]).toHaveAttribute("href", `/docs/agents/${name}.md`);
+    }
+
+    expectGuide("resultados");
+    await user.click(screen.getByRole("link", { name: "Datos" }));
+    expectGuide("series");
+    await user.click(screen.getByRole("link", { name: "Modelo" }));
+    expectGuide("modelo");
+  });
+
   it("lets an analyst reach the model when execution history is unavailable", async () => {
     window.history.replaceState({}, "", "/react/scenarios/10?section=runs");
     serveWorkspace((path) =>
