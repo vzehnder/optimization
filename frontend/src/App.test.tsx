@@ -3068,6 +3068,14 @@ describe("application shell", () => {
         updated_by: "internal_analyst",
       },
       revision: "1",
+      validation: {
+        ok: true,
+        stale: false,
+        summary: "Hydraulic v3 payload validated",
+        errors: [],
+        warnings: [],
+        system_case: { case_name: "saved_hydraulic_case" },
+      },
       nodes: [] as Array<{
         layout_item_id: number;
         entity_type: string;
@@ -3213,6 +3221,12 @@ describe("application shell", () => {
       await screen.findByRole("heading", { name: "Diagrama hidráulico" }),
     ).toBeVisible();
     expect(screen.getByText("Estado: saved")).toBeVisible();
+    expect(screen.getByText("Hydraulic v3 payload validated")).toBeVisible();
+    expect(screen.queryByText(/saved_hydraulic_case/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mostrar preview" }));
+    expect(screen.getByText(/saved_hydraulic_case/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Ocultar preview" }));
+    expect(screen.queryByText(/saved_hydraulic_case/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Agregar embalse" }));
     await user.click(screen.getByRole("button", { name: "Agregar union" }));
@@ -3235,8 +3249,14 @@ describe("application shell", () => {
     // The plant label now appears both in the node list and the plant panel.
     expect(screen.getAllByText("Plant Laja").length).toBeGreaterThan(0);
 
+    await user.click(screen.getByRole("button", { name: "Mostrar preview" }));
+    expect(screen.getByText(/saved_hydraulic_case/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Recargar diagrama" }));
     await waitFor(() => expect(reloadCount).toBeGreaterThan(0));
+    expect(
+      await screen.findByRole("button", { name: "Mostrar preview" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(/saved_hydraulic_case/)).not.toBeInTheDocument();
     selectDiagramNode("plant_1");
     expect(screen.getByLabelText("Etiqueta plant_1")).toHaveValue("Plant Laja");
   });

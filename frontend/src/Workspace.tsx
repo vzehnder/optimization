@@ -7626,7 +7626,7 @@ export function HydraulicDiagramEditor({
     useState<HydraulicDiagramValidation | null>(() =>
       visibleHydraulicValidation(initialDiagram.validation),
     );
-  const [showV3Preview, setShowV3Preview] = useState(true);
+  const [showV3Preview, setShowV3Preview] = useState(false);
   const v3PreviewVisible = showV3Preview && Boolean(validation?.system_case);
   const v3PreviewAvailable = Boolean(
     validation?.system_case && !validation.stale,
@@ -7672,6 +7672,7 @@ export function HydraulicDiagramEditor({
       setRevision(savedDiagram.revision);
       setViewport(defaultHydraulicViewport(savedDiagram));
       setValidation(visibleHydraulicValidation(savedDiagram.validation));
+      setShowV3Preview(false);
       setSaveStatus("saved");
       setError("");
       onSaved?.();
@@ -7697,6 +7698,7 @@ export function HydraulicDiagramEditor({
       setRevision(serverDiagram.revision);
       setViewport(defaultHydraulicViewport(serverDiagram));
       setValidation(visibleHydraulicValidation(serverDiagram.validation));
+      setShowV3Preview(false);
       setSaveStatus("saved");
       setError("");
       onSaved?.();
@@ -7759,6 +7761,7 @@ export function HydraulicDiagramEditor({
     mutationFn: () => validateHydraulicDiagram(scenario.id),
     onSuccess: (serverValidation) => {
       setValidation(serverValidation);
+      setShowV3Preview(false);
       setError("");
     },
     onError: (mutationError) => {
